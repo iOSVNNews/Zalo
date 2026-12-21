@@ -1,7 +1,7 @@
 name: PV Album
 on:
   push:
-    branches: [fix/album-ui-7221220]
+    branches: [fix/album-ui-7221220, fix/glass-wallpaper-tabs]
 permissions:
   contents: read
 jobs:

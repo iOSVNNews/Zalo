@@ -36,6 +36,8 @@ FOUNDATION_EXPORT NSURL *PVXAppWallVideoURL(void);
 FOUNDATION_EXPORT void PVXApplyChatWallpaper(UIViewController *chat);
 /// Whole-app wallpaper behind the five tab screens; their lists become see-through.
 FOUNDATION_EXPORT void PVXApplyAppWallpaper(UIViewController *vc);
+/// The app wallpaper once more behind the whole tab bar controller (top bar, under the tab bar, every tab).
+FOUNDATION_EXPORT void PVXApplyTabWallpaper(UITabBarController *tabs);
 /// Refresh the primary list after scrolling or row reuse.
 FOUNDATION_EXPORT void PVXWallList(UIScrollView *sv);
 /// Direct cell/header transparency when wallpaper is active (ZaloLiquidGlass technique).

@@ -406,7 +406,50 @@ void PVGlassHeader(UIViewController *vc) {
 
 static char kTabTitleKey;
 
+static BOOL PVTabLookMatches(UITabBarAppearance *a, UITabBarAppearance *ref) {
+    if (!a) return YES;
+    if (a.backgroundImage || a.shadowImage) return NO;
+    if ((a.backgroundEffect == nil) != (ref.backgroundEffect == nil)) return NO;
+    UIColor *c = a.backgroundColor, *r = ref.backgroundColor;
+    if (!c || !r) return (c == nil || CGColorGetAlpha(c.CGColor) < .01) == (r == nil || CGColorGetAlpha(r.CGColor) < .01);
+    return [c isEqual:r];
+}
+static UITabBarAppearance *PVTabGlassCopy(UITabBarAppearance *a) {
+    UITabBarAppearance *c = a ? [a copy] : [UITabBarAppearance new];
+    [c configureWithDefaultBackground];   // iOS 26: the system's Liquid Glass bar; item colours stay
+    c.shadowColor = UIColor.clearColor;
+    return c;
+}
+/// iOS 26 draws the floating tab bar in Liquid Glass unless the app gives it a
+/// solid look; Zalo does (solid dark on most tabs). Put the system glass back,
+/// every time, since Zalo sets its look again when screens change.
+static void PVTabBarGlass(UITabBar *bar) {
+    if (@available(iOS 26.0, *)) {
+        if (!PVGlassHeaderOn()) return;
+        static UITabBarAppearance *ref;
+        if (!ref) { ref = [UITabBarAppearance new]; [ref configureWithDefaultBackground]; }
+        if (!PVTabLookMatches(bar.standardAppearance, ref) || !PVTabLookMatches(bar.scrollEdgeAppearance, ref)) {
+            bar.standardAppearance = PVTabGlassCopy(bar.standardAppearance);
+            bar.scrollEdgeAppearance = PVTabGlassCopy(bar.scrollEdgeAppearance ?: bar.standardAppearance);
+        }
+        if (bar.backgroundImage) bar.backgroundImage = nil;
+        if (bar.barTintColor) bar.barTintColor = nil;
+        if (bar.backgroundColor && CGColorGetAlpha(bar.backgroundColor.CGColor) > .01) bar.backgroundColor = nil;
+        if (!bar.translucent) bar.translucent = YES;
+        // A solid plate Zalo laid under the items (its own view, not UIKit's).
+        for (UIView *v in bar.subviews) {
+            NSString *n = NSStringFromClass(v.class);
+            if (v.hidden || [n hasPrefix:@"_"] || [n hasPrefix:@"UI"] || [v isKindOfClass:UIControl.class] ||
+                v.bounds.size.width < bar.bounds.size.width * .9 || v.bounds.size.height < bar.bounds.size.height * .6) continue;
+            BOOL plate = [v isKindOfClass:UIImageView.class] ||
+                (v.backgroundColor && CGColorGetAlpha(v.backgroundColor.CGColor) > .45 && !v.subviews.count);
+            if (plate) v.hidden = YES;
+        }
+    }
+}
+
 void PVGlassTabBar(UITabBar *bar) {
+    PVTabBarGlass(bar);
     BOOL bare = [NSUserDefaults.standardUserDefaults boolForKey:PVGlassIconTabsKey];
     for (UITabBarItem *item in bar.items) {
         NSString *saved = objc_getAssociatedObject(item, &kTabTitleKey);

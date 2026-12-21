@@ -49,6 +49,11 @@ static BOOL screenEligible(UIViewController *vc) {
     UINavigationController *nav = vc.navigationController;
     if (!nav || nav.parentViewController != vc.tabBarController || !vc.tabBarController || nav.topViewController != vc) return NO;
     NSString *name = [NSStringFromClass(vc.class) componentsSeparatedByString:@"."].lastObject;
+    NSString *low = name.lowercaseString;
+    // Trang cá nhân (own or a friend's) opened from a tab: same wallpaper as the tabs.
+    if (([low containsString:@"profile"] || [low containsString:@"personal"] || [low containsString:@"userpage"]) &&
+        ![low containsString:@"edit"] && ![low containsString:@"setting"] && ![low containsString:@"photo"] &&
+        ![low containsString:@"viewer"] && ![low containsString:@"picker"]) return YES;
     return [@[@"ContactListViewController",@"FriendListViewController",@"GroupListViewController",
               @"ZSContactListViewController",@"ZSFriendListViewController",@"ZSGroupListViewController"] containsObject:name];
 }
@@ -143,13 +148,98 @@ static void place(PVPane *panel, UIView *host, CGRect frame, CGFloat radius) {
     if (panel.layer.cornerRadius != radius) panel.layer.cornerRadius = radius;
 }
 
+// One decoder per wallpaper file. Every wall view (each tab, the tab bar
+// controller, a chat) shows the same AVPlayer through its own layer, so iOS
+// never runs out of video decoders and a screen coming back after a chat is
+// not left black by a player that failed while it was off screen.
+@class PVLoopWallView;
+@interface PVWallPlayer : NSObject
+@property(nonatomic,strong) NSURL *url;
+@property(nonatomic,strong) AVQueuePlayer *player;
+@property(nonatomic,strong) AVPlayerLooper *looper;
+@property(nonatomic,strong) NSHashTable *views;
++ (instancetype)forURL:(NSURL *)url;
++ (void)flushAll;
+- (void)update;
+@end
 @interface PVLoopWallView : UIImageView
 - (instancetype)initWithVideo:(NSURL *)url poster:(UIImage *)poster soften:(BOOL)soften;
 - (void)stopLoop;
+- (void)attachPlayer:(AVPlayer *)player;
 @end
+static NSMutableDictionary<NSString *,PVWallPlayer *> *wallPlayers;
+@implementation PVWallPlayer
++ (void)watchApp {
+    static dispatch_once_t once;
+    dispatch_once(&once,^{
+        NSNotificationCenter *c = NSNotificationCenter.defaultCenter;
+        [c addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
+            for (PVWallPlayer *p in wallPlayers.allValues) [p.player pause];
+        }];
+        void (^wake)(NSNotification *) = ^(NSNotification *n){
+            for (PVWallPlayer *p in wallPlayers.allValues) {
+                // A layer can stay black after the app comes back: hand it the player again.
+                for (PVLoopWallView *v in p.views.allObjects) [v attachPlayer:p.player];
+                [p update];
+            }
+        };
+        [c addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:wake];
+        [c addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:wake];
+    });
+}
++ (instancetype)forURL:(NSURL *)url {
+    if (!url.path) return nil;
+    if (!wallPlayers) wallPlayers = [NSMutableDictionary new];
+    PVWallPlayer *p = wallPlayers[url.path];
+    if (!p) {
+        p = [PVWallPlayer new];
+        p.url = url;
+        p.views = NSHashTable.weakObjectsHashTable;
+        [p build];
+        wallPlayers[url.path] = p;
+        [self watchApp];
+    }
+    return p;
+}
++ (void)flushAll {
+    for (PVWallPlayer *p in wallPlayers.allValues) {
+        for (PVLoopWallView *v in p.views.allObjects) [v attachPlayer:nil];
+        [p.player pause]; [p.looper disableLooping];
+    }
+    [wallPlayers removeAllObjects];
+}
+- (void)build {
+    AVPlayerItem *item = [AVPlayerItem playerItemWithURL:_url];
+    _player = [AVQueuePlayer new];
+    _player.muted = YES;
+    _player.actionAtItemEnd = AVPlayerActionAtItemEndNone;
+    _player.preventsDisplaySleepDuringVideoPlayback = NO;
+    _looper = [AVPlayerLooper playerLooperWithPlayer:_player templateItem:item];
+}
+- (BOOL)broken {
+    return _player.status == AVPlayerStatusFailed || _player.error ||
+           _looper.status == AVPlayerLooperStatusFailed ||
+           _player.currentItem.status == AVPlayerItemStatusFailed;
+}
+- (void)rebuild {
+    PVLog(@"ui: wallpaper video player rebuilt (%@)", _player.error.localizedDescription ?: _player.currentItem.error.localizedDescription ?: @"-");
+    [_player pause]; [_looper disableLooping];
+    [self build];
+    for (PVLoopWallView *v in _views.allObjects) [v attachPlayer:_player];
+}
+- (void)update {
+    BOOL shown = NO;
+    for (UIView *v in _views.allObjects) if (v.window && !v.hidden) { shown = YES; break; }
+    BOOL awake = UIApplication.sharedApplication.applicationState != UIApplicationStateBackground;
+    if (shown && awake) {
+        if ([self broken]) [self rebuild];
+        if (_player.rate == 0) [_player play];
+    } else [_player pause];
+}
+@end
+
 @implementation PVLoopWallView {
-    AVQueuePlayer *_player;
-    AVPlayerLooper *_looper;
+    PVWallPlayer *_shared;
     AVPlayerLayer *_layer;
     UIView *_dim;
     BOOL _stopped;
@@ -162,13 +252,9 @@ static void place(PVPane *panel, UIView *host, CGRect frame, CGFloat radius) {
         self.contentMode = UIViewContentModeScaleAspectFill;
         self.clipsToBounds = YES;
         self.autoresizingMask = UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
-        AVPlayerItem *item = [AVPlayerItem playerItemWithURL:url];
-        _player = [AVQueuePlayer new];
-        _player.muted = YES;
-        _player.actionAtItemEnd = AVPlayerActionAtItemEndNone;
-        _player.preventsDisplaySleepDuringVideoPlayback = NO;
-        _looper = [AVPlayerLooper playerLooperWithPlayer:_player templateItem:item];
-        _layer = [AVPlayerLayer playerLayerWithPlayer:_player];
+        _shared = [PVWallPlayer forURL:url];
+        [_shared.views addObject:self];
+        _layer = [AVPlayerLayer playerLayerWithPlayer:_shared.player];
         _layer.videoGravity = AVLayerVideoGravityResizeAspectFill;
         [self.layer addSublayer:_layer];
         if (soften) {
@@ -180,34 +266,48 @@ static void place(PVPane *panel, UIView *host, CGRect frame, CGFloat radius) {
             }];
             [self addSubview:_dim];
         }
-        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(appPaused) name:UIApplicationDidEnterBackgroundNotification object:nil];
-        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(appActive) name:UIApplicationDidBecomeActiveNotification object:nil];
-        if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive) [_player play];
     }
     return self;
 }
+- (void)attachPlayer:(AVPlayer *)player {
+    if (_stopped) player = nil;
+    _layer.player = nil;
+    _layer.player = player;
+}
+// The video is laid out against the whole screen, not this view, so every wall
+// (tab, top bar strip, tab bar controller) shows the same picture in the same place.
+- (void)align {
+    CGRect r = self.bounds;
+    UIWindow *w = self.window;
+    if (w && !CGRectIsEmpty(w.bounds)) r = [self convertRect:w.bounds fromView:w];
+    if (CGRectEqualToRect(_layer.frame,r)) return;
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    _layer.frame = r;
+    [CATransaction commit];
+}
 - (void)layoutSubviews {
     [super layoutSubviews];
-    [CATransaction begin]; [CATransaction setDisableActions:YES];
-    _layer.frame = self.bounds;
-    [CATransaction commit];
+    [self align];
     if (_dim && self.subviews.lastObject != _dim) [self bringSubviewToFront:_dim];
 }
-- (void)appPaused { [_player pause]; }
-- (void)appActive { if (!_stopped && self.window) [_player play]; }
 - (void)didMoveToWindow {
     [super didMoveToWindow];
-    if (!_stopped && self.window && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) [_player play];
-    else if (!self.window) [_player pause];
+    if (_stopped) return;
+    if (self.window && _layer.player != _shared.player) [self attachPlayer:_shared.player];
+    [self align];
+    [_shared update];
+}
+- (void)setHidden:(BOOL)hidden {
+    [super setHidden:hidden];
+    if (!_stopped) [_shared update];
 }
 - (void)stopLoop {
+    if (_stopped) return;
     _stopped = YES;
-    [NSNotificationCenter.defaultCenter removeObserver:self];
-    [_player pause];
-    [_looper disableLooping];
     _layer.player = nil;
-    _looper = nil;
-    _player = nil;
+    [_shared.views removeObject:self];
+    [_shared update];
+    _shared = nil;
 }
 - (void)dealloc { [self stopLoop]; }
 @end
@@ -743,19 +843,31 @@ static void applySearch(UIViewController *vc, PVSurfaceState *state) {
     if (tail) [state.tools sample:state.sample inWall:state.wall];
 }
 
+static BOOL pvBarLookClear(UIBarAppearance *a) {
+    if (!a) return YES;
+    if (a.backgroundImage || a.backgroundEffect) return NO;
+    return !a.backgroundColor || CGColorGetAlpha(a.backgroundColor.CGColor) < .01;
+}
+static UINavigationBarAppearance *pvClearCopy(UINavigationBarAppearance *a) {
+    UINavigationBarAppearance *c = a ? [a copy] : [UINavigationBarAppearance new];
+    [c configureWithTransparentBackground];   // background and shadow only; titles stay
+    c.shadowColor = UIColor.clearColor;
+    return c;
+}
 static void pvMakeNavBarClear(UINavigationBar *navBar) {
     if (!navBar) return;
-    static char kNavClearedKey;
-    if (!objc_getAssociatedObject(navBar, &kNavClearedKey)) {
-        objc_setAssociatedObject(navBar, &kNavClearedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        UINavigationBarAppearance *app = [UINavigationBarAppearance new];
-        [app configureWithTransparentBackground];
-        app.shadowColor = UIColor.clearColor;
+    // Zalo sets its own solid bar look again on some screens (the #222 strip on
+    // Tin nhắn), so check every time instead of only once.
+    if (!pvBarLookClear(navBar.standardAppearance) || !pvBarLookClear(navBar.scrollEdgeAppearance) ||
+        !pvBarLookClear(navBar.compactAppearance)) {
+        UINavigationBarAppearance *app = pvClearCopy(navBar.standardAppearance);
         navBar.standardAppearance = app;
-        navBar.scrollEdgeAppearance = app;
+        navBar.scrollEdgeAppearance = pvClearCopy(navBar.scrollEdgeAppearance ?: navBar.standardAppearance);
         navBar.compactAppearance = app;
-        navBar.translucent = YES;
     }
+    if (navBar.barTintColor) navBar.barTintColor = nil;
+    if ([navBar backgroundImageForBarMetrics:UIBarMetricsDefault]) [navBar setBackgroundImage:nil forBarMetrics:UIBarMetricsDefault];
+    if (!navBar.translucent) navBar.translucent = YES;
     if (neutralFor(navBar.backgroundColor, navBar.traitCollection)) {
         navBar.backgroundColor = UIColor.clearColor;
         navBar.opaque = NO;
@@ -850,7 +962,7 @@ void PVXApplyAppWallpaper(UIViewController *vc) {
                 [sub isKindOfClass:UITabBar.class] || [sub isKindOfClass:UILabel.class] ||
                 [sub isKindOfClass:UIImageView.class] || [sub isKindOfClass:UIControl.class]) continue;
             if (sub.frame.origin.y <= topLimit && sub.bounds.size.width >= root.bounds.size.width * 0.85 &&
-                sub.bounds.size.height >= 34.0 && sub.bounds.size.height <= 130.0) {
+                sub.bounds.size.height >= 34.0 && sub.bounds.size.height <= 210.0) {
                 [s clearPanel:sub];
                 clearShells(s, sub, root.bounds.size.width, 0);
             }
@@ -938,6 +1050,17 @@ static UIViewController *pvOwningVC(UIView *v) {
     }
     return nil;
 }
+// A screen that belongs to one of the tabs (the tab's root, or a page inside it
+// such as Danh bạ's friend list). Zalo shows its whole tab bar controller as a
+// presented screen, so the "presented and short" test below used to block every
+// list page that sits under a header — those rows stayed solid grey/black.
+static BOOL pvWallScreen(UIViewController *vc) {
+    for (int i = 0; vc && i < 6; i++, vc = vc.parentViewController) {
+        if ([vc isKindOfClass:UINavigationController.class] || [vc isKindOfClass:UITabBarController.class]) return NO;
+        if (screenEligible(vc)) return YES;
+    }
+    return NO;
+}
 static BOOL pvBlockedVC(UIViewController *vc) {
     if (!vc) return NO;
     NSString *cls = NSStringFromClass(vc.class);
@@ -945,6 +1068,10 @@ static BOOL pvBlockedVC(UIViewController *vc) {
         [vc isKindOfClass:UIActivityViewController.class] || [vc isKindOfClass:UIImagePickerController.class] ||
         [vc isKindOfClass:UIDocumentPickerViewController.class]) return YES;
     NSString *low = cls.lowercaseString;
+    if (pvWallScreen(vc)) {
+        return [low containsString:@"popup"] || [low containsString:@"popover"] || [low containsString:@"alert"] ||
+               [low containsString:@"sheet"] || [low containsString:@"picker"];
+    }
     if ([low containsString:@"photo"] || [low containsString:@"media"] || [low containsString:@"viewer"] ||
         [low containsString:@"camera"] || [low containsString:@"gallery"] || [low containsString:@"picker"] ||
         [low containsString:@"sheet"] || [low containsString:@"popup"] || [low containsString:@"popover"] ||
@@ -1067,6 +1194,37 @@ BOOL PVXShouldKeepCellClear(UIView *cell, UIColor *color) {
     if (!objc_getAssociatedObject(cell, &pvCellClearedKey)) return NO;
     return pvCellWallActive(cell) && neutralFor(color, cell.traitCollection);
 }
+static PVSurfaceState *looseState;   // lists cleared from their cells; put back by PVXRefreshSurfaces
+static void pvClearListChrome(UIView *cell, UIViewController *vc) {
+    UIView *list = cell.superview;
+    for (int i = 0; list && i < 4 && !isList(list); i++) list = list.superview;
+    if (!list || !isList(list) || !pvWallScreen(vc)) return;
+    static char listStampKey;
+    CFTimeInterval now = CACurrentMediaTime();
+    NSNumber *stamp = objc_getAssociatedObject(list,&listStampKey);
+    if (stamp && now - stamp.doubleValue < .5) return;
+    objc_setAssociatedObject(list,&listStampKey,@(now),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (!looseState) looseState = [PVSurfaceState new];
+    [looseState clearPanel:list];
+    UIView *bg = [(id)list backgroundView];
+    if (bg && ![bg isKindOfClass:PVLoopWallView.class] && ![bg isKindOfClass:UIImageView.class]) {
+        [looseState clearPanel:bg]; clearShells(looseState,bg,list.bounds.size.width,0);
+    }
+    if ([list isKindOfClass:UITableView.class]) {
+        UIView *ends[2] = { ((UITableView *)list).tableHeaderView, ((UITableView *)list).tableFooterView };
+        for (int i = 0; i < 2; i++) {
+            UIView *h = ends[i];
+            if (!h) continue;
+            [looseState clearPanel:h]; clearShells(looseState,h,list.bounds.size.width,0);
+        }
+    }
+    // Wide plain containers between the list and its screen (a page inside Danh bạ's pager).
+    UIView *top = vc.viewIfLoaded;
+    for (UIView *v = list.superview; v && top && v != top.superview && [v isDescendantOfView:top]; v = v.superview) {
+        if ([v isKindOfClass:UIScrollView.class] && !isList(v)) { [looseState clearPanel:v]; continue; }
+        if (v.bounds.size.width >= list.bounds.size.width*.78) [looseState clearPanel:v];
+    }
+}
 void PVXMakeCellTransparent(UIView *cell) {
 #if !TARGET_OS_SIMULATOR
     if (cell.window && ([cell isKindOfClass:UITableViewCell.class] || [cell isKindOfClass:UICollectionViewCell.class])) {
@@ -1101,6 +1259,7 @@ void PVXMakeCellTransparent(UIView *cell) {
     }
 #endif
     if (!pvCellWallActive(cell)) return;
+    if ([prefs() boolForKey:@"pvx.appwall"]) pvClearListChrome(cell, pvOwningVC(cell));
     UIView *content = [cell respondsToSelector:@selector(contentView)] ? [(id)cell contentView] : nil;
     UIView *existingBg = [cell respondsToSelector:@selector(backgroundView)] ? [(id)cell backgroundView] : nil;
     CFTimeInterval now = CACurrentMediaTime();
@@ -1153,8 +1312,73 @@ void PVXMakeCellTransparent(UIView *cell) {
     }
 }
 
+// One wallpaper behind the whole tab bar controller: it fills the status bar,
+// the top bar and the space under the floating tab bar on every tab, and it is
+// still there when a chat is closed (the tab's own wall may be rebuilt late).
+static char tabWallKey, tabStampKey;
+static NSHashTable<UITabBarController *> *tabHosts;
+void PVXApplyTabWallpaper(UITabBarController *tc) {
+    if (!tc.isViewLoaded) return;
+    UIView *host = tc.view;
+    PVSurfaceState *s = objc_getAssociatedObject(tc,&tabWallKey);
+    BOOL on = [prefs() boolForKey:@"pvx.appwall"];
+    if (on && !appImage) appImage = [UIImage imageWithContentsOfFile:PVXAppWallURL().path];
+    BOOL video = on && [NSFileManager.defaultManager fileExistsAtPath:PVXAppWallVideoURL().path];
+    if (!on || (!appImage && !video)) {
+        if (s) { [s reset]; objc_setAssociatedObject(tc,&tabWallKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+        return;
+    }
+    if (host.bounds.size.width < 250 || host.bounds.size.height < 400) return;
+    CFTimeInterval now = CACurrentMediaTime();
+    NSNumber *stamp = objc_getAssociatedObject(tc,&tabStampKey);
+    if (s && s.wall.superview == host && stamp && now - stamp.doubleValue < .25 &&
+        CGRectEqualToRect(s.wall.frame,host.bounds) && host.subviews.firstObject == s.wall) return;
+    objc_setAssociatedObject(tc,&tabStampKey,@(now),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (!s) {
+        s = [PVSurfaceState new];
+        s.root = host;
+        s.wall = backdrop(appImage,video ? PVXAppWallVideoURL() : nil,[prefs() boolForKey:@"pvx.appwalldim"]);
+        objc_setAssociatedObject(tc,&tabWallKey,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (!tabHosts) tabHosts = NSHashTable.weakObjectsHashTable;
+        [tabHosts addObject:tc];
+    }
+    if (s.wall.superview != host) [host insertSubview:s.wall atIndex:0];
+    else if (host.subviews.firstObject != s.wall) [host sendSubviewToBack:s.wall];
+    if (!CGRectEqualToRect(s.wall.frame,host.bounds)) s.wall.frame = host.bounds;
+    [s clearPanel:host];
+    // A top strip Zalo lays over the whole tab bar controller (search + buttons).
+    CGFloat topLimit = (host.window ? host.window.safeAreaInsets.top : 48.0) + 64.0;
+    for (UIView *sub in host.subviews) {
+        if (sub == s.wall || sub.hidden || [sub isKindOfClass:UITabBar.class] || [sub isKindOfClass:UIControl.class] ||
+            [sub isKindOfClass:UIImageView.class] || [sub isKindOfClass:UILabel.class]) continue;
+        if (CGRectGetMinY(sub.frame) <= topLimit && sub.bounds.size.width >= host.bounds.size.width*.85 &&
+            sub.bounds.size.height >= 34 && sub.bounds.size.height <= 210) {
+            [s clearPanel:sub]; clearShells(s,sub,host.bounds.size.width,0);
+        }
+    }
+    // Plain containers from the tab bar controller down to the shown tab's first screen.
+    UIViewController *shown = tc.selectedViewController;
+    UIViewController *first = [shown isKindOfClass:UINavigationController.class] ?
+        ((UINavigationController *)shown).viewControllers.firstObject : shown;
+    UIView *page = first.viewIfLoaded;
+    if (page.window && [page isDescendantOfView:host])
+        for (UIView *v = page.superview; v && v != host; v = v.superview)
+            if (v.bounds.size.width >= host.bounds.size.width*.9) [s clearPanel:v];
+    if ([shown isKindOfClass:UINavigationController.class] &&
+        ((UINavigationController *)shown).topViewController == first)
+        pvMakeNavBarClear(((UINavigationController *)shown).navigationBar);
+}
+
 void PVXRefreshSurfaces(void) {
     appImage = chatImage = nil;
+    [looseState reset]; looseState = nil;
+    for (UITabBarController *tc in tabHosts.allObjects) {
+        PVSurfaceState *s = objc_getAssociatedObject(tc,&tabWallKey);
+        [s reset];
+        objc_setAssociatedObject(tc,&tabWallKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    [PVWallPlayer flushAll];   // a new video may sit at the same path
+    for (UITabBarController *tc in tabHosts.allObjects) PVXApplyTabWallpaper(tc);
     [UIView performWithoutAnimation:^{
         for (UIViewController *vc in tabs.allObjects) {
             PVSurfaceState *s = objc_getAssociatedObject(vc,&rootKey);

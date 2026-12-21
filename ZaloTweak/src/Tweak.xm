@@ -828,11 +828,29 @@ static BOOL PVIsChatScreen(UIViewController *vc) {
     return base && [vc isKindOfClass:base];
 }
 
+static void PVWallTabsOf(UIViewController *vc) {
+    UITabBarController *tc = [vc isKindOfClass:UITabBarController.class] ? (UITabBarController *)vc : vc.tabBarController;
+    if (tc) PVXApplyTabWallpaper(tc);
+}
+// Class names of screens opened inside a tab, once each, so a log shows which
+// screen a missing wallpaper is on.
+static void PVNoteScreen(UIViewController *vc) {
+    if (!vc.tabBarController || !vc.navigationController || vc.navigationController.topViewController != vc) return;
+    static NSMutableSet<NSString *> *seen;
+    if (!seen) seen = [NSMutableSet set];
+    NSString *name = NSStringFromClass(vc.class);
+    if (seen.count >= 40 || [seen containsObject:name]) return;
+    [seen addObject:name];
+    PVLog(@"ui: screen=%@ depth=%lu", name, (unsigned long)vc.navigationController.viewControllers.count);
+}
+
 %hook UIViewController
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
+    PVWallTabsOf(self);
     if (!PVIsChatScreen(self)) PVXApplyAppWallpaper(self);
     PVGlassHeader(self);
+    PVNoteScreen(self);
     if (!PVIsChatScreen(self)) return;
     [PVChat setCurrent:self];
     [PVBookUI attachFloatButtonTo:self];
@@ -845,6 +863,7 @@ static BOOL PVIsChatScreen(UIViewController *vc) {
 - (void)viewDidLayoutSubviews {
     %orig;
     if (PVIsChatScreen(self) && PVChat.current == self) [PVBookUI attachFloatButtonTo:self];
+    PVWallTabsOf(self);
     if (!PVIsChatScreen(self)) PVXApplyAppWallpaper(self);
     PVGlassHeader(self);
 }
