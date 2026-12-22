@@ -2,7 +2,12 @@
 #import "PVOriginal.h"
 #import "PVBook.h"
 #import "PVBookUI.h"
+#if !TARGET_OS_SIMULATOR
+#import "PVLog.h"
+#endif
 #import <Photos/Photos.h>
+
+NSString *const PVOriginalKeyForce = @"pv.photo.forceoriginal";
 #import <PhotosUI/PhotosUI.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <ImageIO/ImageIO.h>
@@ -83,15 +88,197 @@ static NSURL *PVStoreOriginal(NSURL *source, NSString *suggested, NSURL *folder,
 @property(nonatomic,strong) NSProgress *load;
 @end
 
+static BOOL PVHookClsBool(Class cls, NSString *selName, BOOL val) {
+    if (!cls) return NO;
+    SEL sel = NSSelectorFromString(selName);
+    Method m = class_getClassMethod(cls, sel);
+    if (!m || method_getNumberOfArguments(m) != 2) return NO;
+    char *rt = method_copyReturnType(m);
+    BOOL ok = rt && (rt[0] == 'B' || rt[0] == 'c');
+    if (rt) free(rt);
+    if (!ok) return NO;
+    IMP orig = method_getImplementation(m);
+    Class meta = object_getClass(cls);
+    IMP rep = imp_implementationWithBlock(^BOOL(id self_) {
+        if ([PVOriginal forceOriginal]) return val;
+        return ((BOOL (*)(id, SEL))orig)(self_, sel);
+    });
+    if (!class_addMethod(meta, sel, rep, method_getTypeEncoding(m))) method_setImplementation(m, rep);
+    return YES;
+}
+static BOOL PVHookClsInt(Class cls, NSString *selName, int val) {
+    if (!cls) return NO;
+    SEL sel = NSSelectorFromString(selName);
+    Method m = class_getClassMethod(cls, sel);
+    if (!m || method_getNumberOfArguments(m) != 2) return NO;
+    char *rt = method_copyReturnType(m);
+    BOOL ok = rt && rt[0] == 'i';
+    if (rt) free(rt);
+    if (!ok) return NO;
+    IMP orig = method_getImplementation(m);
+    Class meta = object_getClass(cls);
+    IMP rep = imp_implementationWithBlock(^int(id self_) {
+        if ([PVOriginal forceOriginal]) return val;
+        return ((int (*)(id, SEL))orig)(self_, sel);
+    });
+    if (!class_addMethod(meta, sel, rep, method_getTypeEncoding(m))) method_setImplementation(m, rep);
+    return YES;
+}
+static BOOL PVHookClsFloat(Class cls, NSString *selName, float val) {
+    if (!cls) return NO;
+    SEL sel = NSSelectorFromString(selName);
+    Method m = class_getClassMethod(cls, sel);
+    if (!m || method_getNumberOfArguments(m) != 2) return NO;
+    char *rt = method_copyReturnType(m);
+    BOOL ok = rt && rt[0] == 'f';
+    if (rt) free(rt);
+    if (!ok) return NO;
+    IMP orig = method_getImplementation(m);
+    Class meta = object_getClass(cls);
+    IMP rep = imp_implementationWithBlock(^float(id self_) {
+        if ([PVOriginal forceOriginal]) return val;
+        return ((float (*)(id, SEL))orig)(self_, sel);
+    });
+    if (!class_addMethod(meta, sel, rep, method_getTypeEncoding(m))) method_setImplementation(m, rep);
+    return YES;
+}
+static BOOL PVHookClsDoubleMin(Class cls, NSString *selName, double minVal) {
+    if (!cls) return NO;
+    SEL sel = NSSelectorFromString(selName);
+    Method m = class_getClassMethod(cls, sel);
+    if (!m || method_getNumberOfArguments(m) != 2) return NO;
+    char *rt = method_copyReturnType(m);
+    BOOL ok = rt && rt[0] == 'd';
+    if (rt) free(rt);
+    if (!ok) return NO;
+    IMP orig = method_getImplementation(m);
+    Class meta = object_getClass(cls);
+    IMP rep = imp_implementationWithBlock(^double(id self_) {
+        double cur = ((double (*)(id, SEL))orig)(self_, sel);
+        if ([PVOriginal forceOriginal] && cur < minVal) return minVal;
+        return cur;
+    });
+    if (!class_addMethod(meta, sel, rep, method_getTypeEncoding(m))) method_setImplementation(m, rep);
+    return YES;
+}
+
 static char ownerKey;
 @implementation PVOriginal
++ (BOOL)forceOriginal {
+    return [NSUserDefaults.standardUserDefaults boolForKey:PVOriginalKeyForce];
+}
 + (BOOL)cloudAvailable {
     Class<PVAlbumConfig> config = NSClassFromString(@"ZCFPickerConfig");
     return [config respondsToSelector:@selector(canSendOriginal)] && [config canSendOriginal];
 }
 + (NSInteger)albumQuality {
+    // When experimental force-original (ZepLaoModMilanVu style) is ON, always ask for 2.
+    if ([self forceOriginal]) return 2;
     // Never cache an entitlement across a change of account or plan.
     return [self cloudAvailable] ? 2 : 1;
+}
++ (void)installForceHooks {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        [NSUserDefaults.standardUserDefaults registerDefaults:@{ PVOriginalKeyForce: @NO }];
+        NSUInteger ok = 0, total = 0;
+        Class qCfg = NSClassFromString(@"CommFeatureBase.ZCFQualityPickerConfig") ?:
+                     NSClassFromString(@"_TtC15CommFeatureBase22ZCFQualityPickerConfig") ?:
+                     NSClassFromString(@"ZCFQualityPickerConfig");
+        total += 3;
+        ok += PVHookClsBool(qCfg, @"enableSendOriginal", YES);
+        ok += PVHookClsInt(qCfg, @"allowRememberQuality", 1);
+        ok += PVHookClsFloat(qCfg, @"originalCompressQuality", 1.0f);
+
+        Class pCfg = NSClassFromString(@"ZCFPickerConfig");
+        total += 6;
+        ok += PVHookClsBool(pCfg, @"enableOriginalPicker", YES);
+        ok += PVHookClsBool(pCfg, @"canSendOriginal", YES);
+        ok += PVHookClsBool(pCfg, @"canUploadOriginalQuality", YES);
+        ok += PVHookClsDoubleMin(pCfg, @"originalQuality", 1.0);
+        ok += PVHookClsDoubleMin(pCfg, @"limitOriginalPhotoSize", 104857600.0);
+        ok += PVHookClsDoubleMin(pCfg, @"limitOriginalPhotoDimension", 8192.0);
+
+        // Selectors NOT already hooked in Tweak.xm:
+        Class unities = NSClassFromString(@"UXMediaPickerUnities");
+        total += 1;
+        ok += PVHookClsBool(unities, @"hasClickOptionOriginal", YES);
+        if (unities) {
+            Class meta = object_getClass(unities);
+            SEL sShow = NSSelectorFromString(@"showQualityPickerWithCurrentQuality:entryPoint:animatingPromote:changeBlock:");
+            Method mShow = class_getClassMethod(unities, sShow);
+            total++;
+            if (mShow && method_getNumberOfArguments(mShow) == 6) {
+                IMP orig = method_getImplementation(mShow);
+                IMP rep = imp_implementationWithBlock(^(id self_, NSInteger q, id entry, BOOL anim, id blk) {
+                    if ([PVOriginal forceOriginal]) q = 2;
+                    ((void (*)(id, SEL, NSInteger, id, BOOL, id))orig)(self_, sShow, q, entry, anim, blk);
+                });
+                if (!class_addMethod(meta, sShow, rep, method_getTypeEncoding(mShow))) method_setImplementation(mShow, rep);
+                ok++;
+            }
+            SEL sPrep1 = NSSelectorFromString(@"prepareSendingDataForMediaItems:pickerType:pickerQuality:ownerId:toUserId:isSendToGroup:completion:");
+            Method mPrep1 = class_getClassMethod(unities, sPrep1);
+            total++;
+            if (mPrep1 && method_getNumberOfArguments(mPrep1) == 9) {
+                IMP orig = method_getImplementation(mPrep1);
+                IMP rep = imp_implementationWithBlock(^(id self_, id items, NSUInteger pType, NSInteger q, id owner, id toUser, BOOL isGroup, id comp) {
+                    if ([PVOriginal forceOriginal]) q = 2;
+                    ((void (*)(id, SEL, id, NSUInteger, NSInteger, id, id, BOOL, id))orig)(self_, sPrep1, items, pType, q, owner, toUser, isGroup, comp);
+                });
+                if (!class_addMethod(meta, sPrep1, rep, method_getTypeEncoding(mPrep1))) method_setImplementation(mPrep1, rep);
+                ok++;
+            }
+            SEL sPrep2 = NSSelectorFromString(@"prepareSendingDataForMediaItems:pickerType:pickerQuality:ownerId:toListDestId:listDestType:completion:");
+            Method mPrep2 = class_getClassMethod(unities, sPrep2);
+            total++;
+            if (mPrep2 && method_getNumberOfArguments(mPrep2) == 9) {
+                IMP orig = method_getImplementation(mPrep2);
+                IMP rep = imp_implementationWithBlock(^(id self_, id items, NSUInteger pType, NSInteger q, id owner, id listId, id listType, id comp) {
+                    if ([PVOriginal forceOriginal]) q = 2;
+                    ((void (*)(id, SEL, id, NSUInteger, NSInteger, id, id, id, id))orig)(self_, sPrep2, items, pType, q, owner, listId, listType, comp);
+                });
+                if (!class_addMethod(meta, sPrep2, rep, method_getTypeEncoding(mPrep2))) method_setImplementation(mPrep2, rep);
+                ok++;
+            }
+            SEL sInfo = NSSelectorFromString(@"getSendingInfoForItem:pickerType:pickerQuality:ownerId:toUserId:isSendToGroup:shouldRemoveEditPhoto:");
+            Method mInfo = class_getClassMethod(unities, sInfo);
+            total++;
+            if (mInfo && method_getNumberOfArguments(mInfo) == 9) {
+                IMP orig = method_getImplementation(mInfo);
+                IMP rep = imp_implementationWithBlock(^id(id self_, id item, NSUInteger pType, NSInteger q, id owner, id toUser, BOOL isGroup, BOOL rmEdit) {
+                    if ([PVOriginal forceOriginal]) q = 2;
+                    return ((id (*)(id, SEL, id, NSUInteger, NSInteger, id, id, BOOL, BOOL))orig)(self_, sInfo, item, pType, q, owner, toUser, isGroup, rmEdit);
+                });
+                if (!class_addMethod(meta, sInfo, rep, method_getTypeEncoding(mInfo))) method_setImplementation(mInfo, rep);
+                ok++;
+            }
+        }
+        Class chatMgr = NSClassFromString(@"ChatDataManager");
+        SEL sMax = NSSelectorFromString(@"getMaxFileSizeWithPickerQuality:");
+        Method mMax = class_getClassMethod(chatMgr, sMax);
+        total++;
+        if (mMax && method_getNumberOfArguments(mMax) == 3) {
+            char *rt = method_copyReturnType(mMax);
+            BOOL intRet = rt && (rt[0] == 'q' || rt[0] == 'Q' || rt[0] == 'l' || rt[0] == 'L');
+            if (rt) free(rt);
+            if (intRet) {
+                IMP orig = method_getImplementation(mMax);
+                Class meta = object_getClass(chatMgr);
+                IMP rep = imp_implementationWithBlock(^long long(id self_, NSInteger q) {
+                    long long cur = ((long long (*)(id, SEL, NSInteger))orig)(self_, sMax, q);
+                    if ([PVOriginal forceOriginal] && q == 2 && cur < 104857600LL) return 104857600LL;
+                    return cur;
+                });
+                if (!class_addMethod(meta, sMax, rep, method_getTypeEncoding(mMax))) method_setImplementation(mMax, rep);
+                ok++;
+            }
+        }
+#if !TARGET_OS_SIMULATOR
+        PVLog(@"photo: forceOriginal hooks=%lu/%lu on=%d qCfg=%d pCfg=%d",
+              (unsigned long)ok, (unsigned long)total, [self forceOriginal], qCfg != Nil, pCfg != Nil);
+#endif
+    });
 }
 + (PHPickerConfiguration *)pickerConfiguration {
     PHPickerConfiguration *config = [[PHPickerConfiguration alloc] initWithPhotoLibrary:PHPhotoLibrary.sharedPhotoLibrary];

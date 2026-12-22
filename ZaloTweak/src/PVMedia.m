@@ -847,13 +847,17 @@ static void PVModelURLs(void *obj, int depth, NSMutableArray<NSURL *> *out, NSMu
 }
 - (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; _items = PVMedia.shared.recentVideos; [self.tableView reloadData]; }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 2; }
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == 0 ? 4 : MAX(1, (NSInteger)_items.count); }
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == 0 ? 5 : MAX(1, (NSInteger)_items.count); }
 - (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { return s == 0 ? @"Story, ảnh, video Nhật ký" : @"Video vừa xem trong Zalo"; }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
-    if (s == 0) return @"Bật để ưu tiên Gốc trong album chat khi Zalo cho phép. Nếu tài khoản chưa có quyền gửi Gốc, album dùng HD. Muốn gửi tệp ảnh không nén lại, mở nút cặp trong chat rồi chọn Gửi ảnh gốc. Kiểm tra người nhận và thông tin ảnh trước khi xác nhận. Khi xem Story, ảnh hay video toàn màn hình sẽ có nút ⬇︎ để tải về Ảnh. Xem Story ẩn danh: người đăng không thấy bạn trong danh sách đã xem (bật trước khi mở Story; lượt xem đã gửi trước đó không gỡ được).";
+    if (s == 0) return @"Bật 'Ưu tiên Gốc · zCloud' để dùng mức cao nhất Zalo cho phép (HD nếu chưa có zCloud). Công tắc 'Ép Gốc (thử nghiệm)' mặc định TẮT: thử ép quality=2 kiểu ZepLaoModMilanVu để tự so chất lượng ảnh trên máy thật (nếu server chặn zCloud, ảnh có thể kém hơn HD). Muốn gửi ảnh gốc nguyên bản không nén lại, dùng nút cặp trong chat → Gửi ảnh gốc.";
     return @"Kiểm tra thời gian và nguồn trước khi chọn. Danh sách gần đây có thể chứa clip tải trước. Nút Tệp cho phép chọn video gốc để lưu vào Ảnh.";
 }
 - (void)safariToggled:(UISwitch *)sw { [NSUserDefaults.standardUserDefaults setBool:sw.on forKey:PVLinkKeySafari]; }
+- (void)forceOriginalToggled:(UISwitch *)sw {
+    [NSUserDefaults.standardUserDefaults setBool:sw.on forKey:PVOriginalKeyForce];
+    [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationNone];
+}
 - (void)originalToggled:(UISwitch *)sw { [NSUserDefaults.standardUserDefaults setBool:sw.on forKey:PVMediaKeyOriginal]; }
 - (void)anonToggled:(UISwitch *)sw { [NSUserDefaults.standardUserDefaults setBool:sw.on forKey:PVStoryKeyAnon]; }
 - (void)saveToggled:(UISwitch *)sw { [NSUserDefaults.standardUserDefaults setBool:sw.on forKey:PVMediaKeySave]; }
@@ -863,7 +867,7 @@ static void PVModelURLs(void *obj, int depth, NSMutableArray<NSURL *> *out, NSMu
     c.detailTextLabel.font = [UIFont systemFontOfSize:14];
     c.detailTextLabel.textColor = UIColor.secondaryLabelColor;
     c.imageView.tintColor = PVBizOrange();
-    if (ip.section == 0 && ip.row == 3) {
+    if (ip.section == 0 && ip.row == 4) {
         c.textLabel.text = @"Mở link bằng Safari";
         c.detailTextLabel.text = @"Link web ngoài mở ra Safari, trang của Zalo vẫn mở trong app";
         c.imageView.image = PVTile(@"safari.fill");
@@ -873,11 +877,22 @@ static void PVModelURLs(void *obj, int depth, NSMutableArray<NSURL *> *out, NSMu
         c.accessoryView = sw; c.selectionStyle = UITableViewCellSelectionStyleNone;
         return c;
     }
+    if (ip.section == 0 && ip.row == 3) {
+        c.textLabel.text = @"Ép Gốc (thử nghiệm)";
+        c.detailTextLabel.numberOfLines = 0;
+        c.detailTextLabel.text = @"Kiểu ZepLaoModMilanVu · mặc định tắt. Có thể bị server nén kém hơn HD nếu chưa có zCloud.";
+        c.imageView.image = PVTile(@"sparkles");
+        UISwitch *sw = [UISwitch new]; sw.onTintColor = PVBizOrange();
+        sw.on = [PVOriginal forceOriginal];
+        [sw addTarget:self action:@selector(forceOriginalToggled:) forControlEvents:UIControlEventValueChanged];
+        c.accessoryView = sw; c.selectionStyle = UITableViewCellSelectionStyleNone;
+        return c;
+    }
     if (ip.section == 0 && ip.row == 2) {
         c.textLabel.text = @"Ưu tiên Gốc · zCloud";
         c.detailTextLabel.numberOfLines = 0;
-        c.detailTextLabel.text = [PVOriginal cloudAvailable] ? @"Album hỗ trợ gửi Gốc khi bật" :
-            @"Album chỉ có HD. Dùng nút cặp để gửi tệp gốc.";
+        c.detailTextLabel.text = [PVOriginal forceOriginal] ? @"Đang bật Ép Gốc (thử nghiệm)" :
+            ([PVOriginal cloudAvailable] ? @"Album hỗ trợ gửi Gốc khi bật" : @"Album chỉ có HD. Dùng nút cặp để gửi tệp gốc.");
         c.imageView.image = PVTile(@"photo.badge.checkmark");
         UISwitch *sw = [UISwitch new]; sw.onTintColor = PVBizOrange();
         sw.on = PVMedia.shared.sendOriginal;

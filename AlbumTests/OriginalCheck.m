@@ -41,6 +41,10 @@ static void exercise(Receiver *chat) {
     allowed = NO; CHECK([PVOriginal albumQuality] == 1);
     allowed = YES; CHECK([PVOriginal albumQuality] == 2);
     allowed = NO; CHECK([PVOriginal albumQuality] == 1);
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:PVOriginalKeyForce];
+    CHECK([PVOriginal forceOriginal] && [PVOriginal albumQuality] == 2);
+    [NSUserDefaults.standardUserDefaults setBool:NO forKey:PVOriginalKeyForce];
+    CHECK(![PVOriginal forceOriginal] && [PVOriginal albumQuality] == 1);
     current = chat;
     thread = @"chat-A";
     UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(180,120)];

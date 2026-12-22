@@ -2020,6 +2020,7 @@ static int PVIgnoringTouches(void) { return UIApplication.sharedApplication.isIg
     PVGlassStartSystem();
     PVXApplyPendingRestore();   // a restored backup goes in place before Zalo opens its data
     PVXStart();
+    [PVOriginal installForceHooks];
     PVStyleStart();
     PVUStart();
     PVFontLoad();
