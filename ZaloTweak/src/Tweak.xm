@@ -886,6 +886,7 @@ static BOOL gMenuOpening;
 - (void)layoutSubviews {
     %orig;
     PVXGlassBoard((UIView *)self);
+    PVXVoiceBoard((UIView *)self);
 }
 - (void)didAddSubview:(UIView *)view {
     %orig;
@@ -897,7 +898,7 @@ static BOOL gMenuOpening;
     PVXGlassBoard(board);
     __weak UIView *weak = board;   // its page slides in and fills up afterwards
     for (NSNumber *wait in @[ @0.05, @0.35 ])
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (weak) PVXGlassBoard(weak); });
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (weak) { PVXGlassBoard(weak); PVXVoiceBoard(weak); } });
     return shown;
 }
 %end

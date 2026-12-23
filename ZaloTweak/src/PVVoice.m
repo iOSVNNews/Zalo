@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #import "PVVoice.h"
 #import "PVBookUI.h"
+#import "PVBook.h"
 #import "PVLog.h"
 #import "PVMenu.h"
 #import "PVCallGuard.h"
@@ -443,26 +444,34 @@ static PVVoice *gPicking;   // the pickers hold their delegate weakly
            (NSClassFromString(@"_TtC15CommFeatureBase9AudioItem") != nil);
 }
 
-+ (void)offerFrom:(UIViewController *)chat {
++ (void)pick:(BOOL)video from:(UIViewController *)chat {
     if (![self canSendFrom:chat]) { [PVBookUI toast:@"Chat này không gửi được tin thoại"]; return; }
     PVVoice *picking = [PVVoice new];
     picking.chat = chat;
     gPicking = picking;
-    PVMenuItem *video = [PVMenuItem row:@"Video trong Ảnh" symbol:@"video.fill" tone:PVTonePink value:nil tap:^(UIView *from) {
+    UIViewController *shown;
+    if (video) {
         PHPickerConfiguration *config = [PHPickerConfiguration new];
         config.filter = [PHPickerFilter videosFilter];
         config.preferredAssetRepresentationMode = PHPickerConfigurationAssetRepresentationModeCurrent;
         PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:config];
         picker.delegate = picking;
-        [PVBizTop() presentViewController:picker animated:YES completion:nil];
-    }];
-    video.detail = @"Lấy tiếng trong video đã quay hoặc đã lưu";
-    PVMenuItem *file = [PVMenuItem row:@"Tệp âm thanh, video" symbol:@"folder.fill" tone:PVToneBlue value:nil tap:^(UIView *from) {
+        shown = picker;
+    } else {
         UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc]
             initForOpeningContentTypes:@[ UTTypeAudio, UTTypeMovie ] asCopy:YES];
         picker.delegate = picking;
-        [PVBizTop() presentViewController:picker animated:YES completion:nil];
-    }];
+        shown = picker;
+    }
+    [PVBizTop() presentViewController:shown animated:YES completion:nil];
+}
+
++ (void)offerFrom:(UIViewController *)chat {
+    if (![self canSendFrom:chat]) { [PVBookUI toast:@"Chat này không gửi được tin thoại"]; return; }
+    __weak UIViewController *open = chat;
+    PVMenuItem *video = [PVMenuItem row:@"Video trong Ảnh" symbol:@"video.fill" tone:PVTonePink value:nil tap:^(UIView *from) { [PVVoice pick:YES from:open]; }];
+    video.detail = @"Lấy tiếng trong video đã quay hoặc đã lưu";
+    PVMenuItem *file = [PVMenuItem row:@"Tệp âm thanh, video" symbol:@"folder.fill" tone:PVToneBlue value:nil tap:^(UIView *from) { [PVVoice pick:NO from:open]; }];
     file.detail = @"MP3, M4A, WAV, MP4… trong ứng dụng Tệp";
     PVMenuItem *good = [PVMenuItem toggle:@"Tiếng sát bản gốc" symbol:@"waveform.badge.plus" tone:PVToneOrange detail:@"Stereo. Clip dài hơn 24 giây chia thành nhiều tin"
         isOn:^BOOL { return best(); } flip:^(BOOL on) { [NSUserDefaults.standardUserDefaults setBool:on forKey:kBest]; }];
@@ -624,3 +633,137 @@ BOOL PVXVoiceOurs(NSString *path) {
     }
 }
 @end
+
+
+#pragma mark - On Zalo's own recording board
+
+// Zalo's board has its round button in the middle and, only while something is recorded, one
+// on each side of it. Before that the place on the left is free, and this button stands there.
+@interface PVVoiceSide : UIView
+- (instancetype)initOn:(UIView *)board;
+@end
+@interface NSObject (PVVoiceBoardState)
+- (BOOL)isVoiceBoardRecording;
+@end
+@implementation PVVoiceSide { UIButton *_button; UILabel *_word; NSTimer *_look; __weak UIView *_board; }
+static const CGFloat kSide = 54;
+- (instancetype)initOn:(UIView *)board {
+    if (!(self = [super initWithFrame:CGRectMake(0, 0, 96, kSide + 26)])) return nil;
+    _board = board;
+    UIButtonConfiguration *look = nil;
+    SEL glass = NSSelectorFromString(@"glassButtonConfiguration");
+    if ([UIButtonConfiguration respondsToSelector:glass]) look = ((id (*)(id, SEL))objc_msgSend)(UIButtonConfiguration.class, glass);
+    if (![look isKindOfClass:UIButtonConfiguration.class]) look = [UIButtonConfiguration grayButtonConfiguration];
+    look.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+    look.image = [UIImage systemImageNamed:@"film" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:21 weight:UIImageSymbolWeightSemibold]];
+    look.baseForegroundColor = PVBizOrange();
+    look.contentInsets = NSDirectionalEdgeInsetsZero;
+    _button = [UIButton buttonWithConfiguration:look primaryAction:nil];
+    _button.frame = CGRectMake((96 - kSide) / 2, 0, kSide, kSide);
+    _button.accessibilityLabel = @"Gửi giọng nói từ video hoặc nhạc";
+    _button.showsMenuAsPrimaryAction = YES;
+    __weak typeof(self) weak = self;
+    _button.menu = [UIMenu menuWithTitle:@"Gửi thành tin thoại" children:@[ [UIDeferredMenuElement elementWithUncachedProvider:^(void (^give)(NSArray<UIMenuElement *> *)) {
+        UIAction *video = [UIAction actionWithTitle:@"Video trong Ảnh" image:[UIImage systemImageNamed:@"video"] identifier:nil handler:^(UIAction *x) { [PVVoice pick:YES from:[weak chat]]; }];
+        UIAction *file = [UIAction actionWithTitle:@"Tệp nhạc, video" image:[UIImage systemImageNamed:@"folder"] identifier:nil handler:^(UIAction *x) { [PVVoice pick:NO from:[weak chat]]; }];
+        UIAction *good = [UIAction actionWithTitle:@"Tiếng sát bản gốc" image:nil identifier:nil handler:^(UIAction *x) { [NSUserDefaults.standardUserDefaults setBool:!best() forKey:kBest]; }];
+        good.state = best() ? UIMenuElementStateOn : UIMenuElementStateOff;
+        give(@[ video, file, [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[ good ]] ]);
+    }] ]];
+    _word = [[UILabel alloc] initWithFrame:CGRectMake(0, kSide + 4, 96, 20)];
+    _word.text = @"Video, nhạc";
+    _word.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    _word.textColor = UIColor.labelColor;
+    _word.textAlignment = NSTextAlignmentCenter;
+    _word.isAccessibilityElement = NO;
+    [self addSubview:_button]; [self addSubview:_word];
+    self.hidden = YES;
+    return self;
+}
+- (UIViewController *)chat {
+    for (UIResponder *r = self; r; r = r.nextResponder)
+        if ([r isKindOfClass:UIViewController.class] && [PVVoice canSendFrom:(UIViewController *)r]) return (UIViewController *)r;
+    return [PVVoice canSendFrom:PVChat.current] ? PVChat.current : nil;
+}
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    [_look invalidate]; _look = nil;
+    if (!self.window) return;
+    __weak typeof(self) weak = self;        // the board says nothing when its buttons come and go
+    _look = [NSTimer timerWithTimeInterval:.2 repeats:YES block:^(NSTimer *t) { if (weak) [weak place]; else [t invalidate]; }];
+    [NSRunLoop.mainRunLoop addTimer:_look forMode:NSRunLoopCommonModes];
+    [self place];
+}
+static id part(UIView *board, NSString *name) {
+    Ivar ivar = class_getInstanceVariable(object_getClass(board), [@"$__lazy_storage_$_" stringByAppendingString:name].UTF8String);
+    id it = ivar ? object_getIvar(board, ivar) : nil;
+    return [it isKindOfClass:UIView.class] ? it : nil;
+}
+// Whatever can be seen or pressed there already.
+static BOOL taken(UIView *v, UIView *board, CGRect at, UIView *mine, int depth) {
+    for (UIView *sub in v.subviews) {
+        if (sub == mine || sub.hidden || sub.alpha < .05) continue;
+        BOOL solid = [sub isKindOfClass:UIControl.class] || ([sub isKindOfClass:UILabel.class] && ((UILabel *)sub).text.length) || [NSStringFromClass(sub.class) isEqualToString:@"VoiceBoardButton"];
+        if (solid) {
+            CGRect r = [sub convertRect:sub.bounds toView:board];
+            if ([sub isKindOfClass:UILabel.class]) {     // a label is often wider than its words
+                CGFloat w = MIN(r.size.width, [(UILabel *)sub sizeThatFits:CGSizeMake(r.size.width, CGFLOAT_MAX)].width);
+                NSTextAlignment how = ((UILabel *)sub).textAlignment;
+                r.origin.x += how == NSTextAlignmentCenter ? (r.size.width - w) / 2 : how == NSTextAlignmentRight ? r.size.width - w : 0;
+                r.size.width = w;
+            }
+            if (CGRectIntersectsRect(r, at)) return YES;
+        } else if (depth > 0 && taken(sub, board, at, mine, depth - 1)) return YES;
+    }
+    return NO;
+}
+- (void)place {
+    UIView *board = _board, *middle = board ? part(board, @"middleButton") : nil;
+    UIViewController *chat = [self chat];
+    CGSize s = board.bounds.size;
+    BOOL busy = [chat respondsToSelector:@selector(isVoiceBoardRecording)] && ((BOOL (*)(id, SEL))objc_msgSend)(chat, @selector(isVoiceBoardRecording));
+    CGPoint at = CGPointZero;
+    BOOL free = NO, wordless = NO;
+    if (chat && !busy && s.width > 260 && s.height > 110) {
+        CGRect mid = middle.superview && middle.bounds.size.width > 30 ? [middle convertRect:middle.bounds toView:board] : CGRectMake(s.width / 2 - 40, s.height / 2 - 40, 80, 80);
+        // Beside the round button with its words, then without them, then in a corner above.
+        for (int way = 0; way < 6 && !free; way++) {
+            BOOL right = way & 1, corner = way >= 4;
+            wordless = way >= 2;
+            CGFloat x = right ? (CGRectGetMaxX(mid) + s.width) / 2 : CGRectGetMinX(mid) / 2;
+            CGRect mine = corner ? CGRectMake(right ? s.width - kSide - 12 : 12, 8, kSide, kSide)
+                : wordless ? CGRectMake(x - kSide / 2, CGRectGetMidY(mid) - kSide / 2, kSide, kSide)
+                : CGRectMake(x - 48, CGRectGetMidY(mid) - kSide / 2, 96, kSide + 26);
+            at = CGPointMake(CGRectGetMidX(mine), CGRectGetMinY(mine) + (kSide + 26) / 2);
+            free = CGRectContainsRect(CGRectInset(board.bounds, 2, 0), mine) && !CGRectIntersectsRect(mine, mid) && !taken(board, board, mine, self, 4);
+        }
+    }
+    _word.hidden = wordless;
+    if (free && !CGPointEqualToPoint(self.center, at)) self.center = at;
+    if (self.hidden == free) {
+        self.hidden = !free;
+        static int told;
+        if (told++ < 6) PVLog(@"voice: board button shown=%d board=%dx%d", free, (int)s.width, (int)s.height);
+    }
+}
+@end
+
+static UIView *recordingBoard(UIView *v, int depth) {
+    for (UIView *sub in v.subviews) {
+        if ([NSStringFromClass(sub.class) hasSuffix:@"VoiceBoardView"]) return sub;
+        UIView *deeper = depth > 0 ? recordingBoard(sub, depth - 1) : nil;
+        if (deeper) return deeper;
+    }
+    return nil;
+}
+void PVXVoiceBoard(UIView *keyboard) {
+    static char sideKey;
+    UIView *board = recordingBoard(keyboard, 3);
+    if (!board) return;
+    PVVoiceSide *side = objc_getAssociatedObject(board, &sideKey);
+    if (!side) {
+        side = [[PVVoiceSide alloc] initOn:board];
+        objc_setAssociatedObject(board, &sideKey, side, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (side.superview != board) [board addSubview:side];
+}

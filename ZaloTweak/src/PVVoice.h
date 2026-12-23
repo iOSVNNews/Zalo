@@ -8,7 +8,11 @@
 /// NO when this screen cannot send a voice message.
 + (BOOL)canSendFrom:(UIViewController *)chat;
 + (void)offerFrom:(UIViewController *)chat;
++ (void)pick:(BOOL)video from:(UIViewController *)chat;   // straight to Photos, or to Files
 @end
+
+/// Puts the "Video, nhạc" button on Zalo's recording board, when that is what the keyboard shows.
+FOUNDATION_EXPORT void PVXVoiceBoard(UIView *keyboard);
 
 /// The file behind a voice message made here, for Zalo's uploader; else nil.
 FOUNDATION_EXPORT NSString *PVXVoiceFile(id chat);

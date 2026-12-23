@@ -12,6 +12,10 @@
 
 Trên màn hình chính ứng dụng tên **Zalỏ**.
 
+## Bản 3.35.68
+
+- **Gửi giọng nói từ video, nhạc nằm ngay trong bảng ghi âm:** bấm micro ở ô nhập, nút "Video, nhạc" ở cạnh nút ghi âm. Đang ghi âm thì nút tự ẩn. Mục này bỏ khỏi nút cặp trong chat, vẫn còn trong Zalỏ Business.
+
 ## Bản 3.35.67
 
 - **Sao lưu có cả video trong chat:** Zalo để video đã xem trong chat và một phần ảnh ở thư mục Caches, bản sao lưu trước đây bỏ qua cả thư mục đó. Giờ lấy đúng hai kho này. Video chưa mở lần nào thì chưa có trên máy, nên không có để sao lưu.

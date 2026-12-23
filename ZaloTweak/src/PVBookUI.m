@@ -788,8 +788,6 @@ enum { SInfo, STags, SNote, SOrders, SAppts, SActions, SCount };
     if (chat)
         [items addObject:[PVMenuItem toggle:@"Ép gửi ảnh gốc" symbol:@"photo.stack.fill" tone:PVToneBlue detail:@"Gửi thành ảnh, giữ đủ độ phân giải"
             isOn:^BOOL { return PVOriginal.fullPhotos; } flip:^(BOOL on) { PVOriginal.fullPhotos = on; }]];
-    if ([PVVoice canSendFrom:chat])
-        [items addObject:[PVMenuItem row:@"Gửi giọng nói" symbol:@"waveform" tone:PVTonePink value:@"video, nhạc" tap:^(UIView *from) { if (open) [PVVoice offerFrom:open]; }]];
     [items addObject:[PVMenuItem row:@"Mẫu trả lời" symbol:@"text.bubble.fill" tone:PVToneBlue value:nil tap:^(UIView *from) {
         PVTemplatesController *tc = [PVTemplatesController new];
         tc.picking = YES; tc.name = name;
