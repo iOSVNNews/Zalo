@@ -106,7 +106,7 @@ BOOL PVWallVideoLighten(NSURL *file) {
 
 void PVWallVideoTidy(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        for (NSURL *file in @[ PVXAppWallVideoURL(), PVXWallVideoURL() ]) {
+        for (NSURL *file in @[ PVXAppWallVideoURL(), PVXWallVideoURL(), PVXCallWallVideoURL() ]) {
             NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
             if (!PVAppInFront() || PVCallNear() || ![NSFileManager.defaultManager fileExistsAtPath:file.path]) continue;
             // Each file is tried twice at most.

@@ -38,6 +38,12 @@ FOUNDATION_EXPORT NSURL *PVXWallURL(void);
 FOUNDATION_EXPORT NSURL *PVXWallVideoURL(void);
 FOUNDATION_EXPORT NSURL *PVXAppWallURL(void);
 FOUNDATION_EXPORT NSURL *PVXAppWallVideoURL(void);
+/// The call page's own picture or film. Without one it shows the whole app's.
+FOUNDATION_EXPORT NSURL *PVXCallWallURL(void);
+FOUNDATION_EXPORT NSURL *PVXCallWallVideoURL(void);
+FOUNDATION_EXPORT BOOL PVXOwnCallWall(void);
+/// Liquid Glass under the recording capsule. NO when there is none: the dark plate stays.
+FOUNDATION_EXPORT BOOL PVXGlassPill(UIView *pill, CGFloat radius);
 FOUNDATION_EXPORT void PVXApplyChatWallpaper(UIViewController *chat);
 /// Whole-app wallpaper behind the five tab screens; their lists become see-through.
 FOUNDATION_EXPORT void PVXApplyAppWallpaper(UIViewController *vc);

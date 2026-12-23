@@ -12,6 +12,13 @@
 
 Trên màn hình chính ứng dụng tên **Zalỏ**.
 
+## Bản 3.35.74
+
+- **Tắt cuộc gọi xong tiếng vẫn ở chế độ thoại:** việc nạp lại nhạc chuông sau mỗi cuộc gọi đã vô tình bật lại âm thanh kiểu thoại, nên video, tin thoại phát nhỏ ở loa trong. Giờ không bật lại nữa, và vài giây sau khi cuộc gọi kết thúc âm thanh được trả về bình thường.
+- **Nền màn hình gọi chuyển động** khi nền cả ứng dụng là video (trước chỉ hiện ảnh tĩnh).
+- **Ba nền tách riêng:** "Nền cả ứng dụng", "Nền tin nhắn", "Nền cuộc gọi" trong Hình nền & kính. Chỗ nào có nền riêng thì nền chung tự nhường.
+- **Liquid Glass** cho viên đếm giờ ghi âm.
+
 ## Bản 3.35.73
 
 - **Màn hình cuộc gọi:** nền xanh thay bằng hình nền của bạn, các nút tròn và dòng "Bạn đang dùng loa ngoài" là Liquid Glass, nút kết thúc là kính đỏ. Nút đang bật vẫn màu trắng để dễ nhận. Ảnh nền gọi đã chọn riêng thì giữ nguyên.

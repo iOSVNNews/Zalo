@@ -2,6 +2,7 @@
 // PVCallGuard — see PVCallGuard.h. Written for Zalỏ Business by iOSVN.
 #import "PVCallGuard.h"
 #import "PVOwnCall.h"
+#import "PVAutoReply.h"
 #import "PVRecorder.h"
 #import "PVLog.h"
 #import <QuartzCore/QuartzCore.h>
@@ -446,6 +447,22 @@ static void stopRecordingAfter(void) {           // every second, main thread
     PVCallNote(@"recording stopped with the call", 0);
     [PVRecorder.shared stopCurrent];
 }
+// Zalo leaves the session set for talking when a call is over. Whatever plays next then came
+// from the earpiece, with the volume of a call. Once nothing of the call is left the session
+// goes back to what it is when Zalo starts.
+static void giveSoundBack(BOOL first) {
+    if (liveCall() || talking() || PVOwnCallOn()) return;
+    dispatch_async(PVAudioQueue(), ^{
+        AVAudioSession *s = AVAudioSession.sharedInstance;
+        if (PVCallNear() || PVAutoReply.shared.holdsAudio || ![s.category isEqualToString:AVAudioSessionCategoryPlayAndRecord]) return;
+        // Later on it could be a voice message being recorded: then only a call's own mode counts.
+        if (!first && ![s.mode isEqualToString:AVAudioSessionModeVoiceChat] && ![s.mode isEqualToString:AVAudioSessionModeVideoChat]) return;
+        NSError *error = nil;
+        [s setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:nil];
+        BOOL ok = [s setCategory:AVAudioSessionCategorySoloAmbient mode:AVAudioSessionModeDefault options:0 error:&error];
+        noteState(@"sound given back", ok ? 0 : (long)error.code);
+    });
+}
 // iOS freezes an app whose sound has stopped. A clock that ticks every second shows it.
 static void beat(void) {
     static dispatch_source_t clock;              // main thread only
@@ -466,6 +483,9 @@ static void beat(void) {
         static int idle;
         idle = atomic_load(&gLent) || ourCall() ? 0 : idle + 1;
         if (idle >= 2) lend();
+        static int over;
+        over = liveCall() || talking() || PVOwnCallOn() ? 0 : over + 1;
+        if (over == 3 || over == 6 || over == 10) giveSoundBack(over == 3);
         if (liveCall()) atomic_store(&gLiveAt, CACurrentMediaTime());
         else if (CACurrentMediaTime() - atomic_load(&gLiveAt) > 12) {
             atomic_store(&gHurt, false); atomic_store(&gMends, 0);

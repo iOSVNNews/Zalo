@@ -44,6 +44,7 @@ static NSString *const kChatFollows = @"pvx.chatfollows";  // BOOL: chats use th
 static NSString *const kWallDim = @"pvx.walldim";          // BOOL, default YES
 static NSString *const kAppWall = @"pvx.appwall";          // BOOL: whole-app wallpaper file present and on
 static NSString *const kAppWallDim = @"pvx.appwalldim";    // BOOL, default YES
+static NSString *const kCallWall = @"pvx.callwall";        // BOOL: the call page has its own wallpaper
 static NSString *const kRestore = @"pvx.restore";          // {stage, group} waiting for the next launch
 
 static NSUserDefaults *PVXD(void) { return NSUserDefaults.standardUserDefaults; }
@@ -796,33 +797,46 @@ static PVMenuItem *PVXShade(BOOL chat) {
 }
 @end
 
+// Three places for a wallpaper. A chat or call page with its own keeps it, whatever the whole
+// app shows; one without follows the app.
+typedef NS_ENUM(NSInteger, PVXWall) { PVXWallApp, PVXWallChat, PVXWallCall };
+static NSString *PVXWallKey(PVXWall w) { return w == PVXWallApp ? kAppWall : w == PVXWallChat ? kWall : kCallWall; }
+static NSURL *PVXWallPicture(PVXWall w) { return w == PVXWallApp ? PVXAppWallURL() : w == PVXWallChat ? PVXWallURL() : PVXCallWallURL(); }
+static NSURL *PVXWallFilm(PVXWall w) { return w == PVXWallApp ? PVXAppWallVideoURL() : w == PVXWallChat ? PVXWallVideoURL() : PVXCallWallVideoURL(); }
+static BOOL PVXWallOwn(PVXWall w) {
+    if (![PVXD() boolForKey:PVXWallKey(w)]) return NO;
+    return w != PVXWallChat || ![PVXD() boolForKey:kAppWall] || ![PVXD() boolForKey:kChatFollows];
+}
+static void PVXWallUse(PVXWall w, BOOL on) {
+    [PVXD() setBool:on forKey:PVXWallKey(w)];
+    if (w == PVXWallChat && on) [PVXD() setBool:NO forKey:kChatFollows];   // picking one means wanting to see it
+    PVXRefreshSurfaces();
+}
+
 @interface PVXLookCtl : PVMenuController <PHPickerViewControllerDelegate, UIColorPickerViewControllerDelegate>
 @end
 @implementation PVXLookCtl {
-    BOOL _pickApp;   // the photo picker is choosing the whole-app wallpaper
+    PVXWall _picking;   // what the photo picker is open for
 }
 - (void)viewDidLoad { [super viewDidLoad]; self.title = @"Hình nền & kính"; }
-- (PVMenuItem *)wall:(NSString *)title app:(BOOL)app {
-    BOOL set = [PVXD() boolForKey:app ? kAppWall : kWall];
+- (PVMenuItem *)wall:(PVXWall)w {
+    BOOL own = PVXWallOwn(w), app = [PVXD() boolForKey:kAppWall];
     __weak typeof(self) weak = self;
-    PVMenuItem *item = [PVMenuItem row:title symbol:@"photo.fill" tone:PVToneBlue value:set ? @"Đổi" : @"Chọn" tap:^(UIView *from) { [weak chooseWall:app from:from]; }];
-    if (set) item.picture = PVXSmall(app ? PVXAppWallURL() : PVXWallURL());
+    NSString *title = w == PVXWallApp ? @"Nền cả ứng dụng" : w == PVXWallChat ? @"Nền tin nhắn" : @"Nền cuộc gọi";
+    NSString *symbol = w == PVXWallApp ? @"photo.fill" : w == PVXWallChat ? @"bubble.left.and.bubble.right.fill" : @"phone.fill";
+    NSString *value = own ? @"Nền riêng" : w == PVXWallApp ? @"Chọn" : w == PVXWallCall && PVStyleHasCallPicture() ? @"Theo Phong cách" : app ? @"Theo nền chung" : @"Chọn";
+    if (own && w == PVXWallApp) value = @"Đổi";
+    PVMenuItem *item = [PVMenuItem row:title symbol:symbol tone:w == PVXWallApp ? PVToneBlue : w == PVXWallChat ? PVToneTeal : PVToneGreen value:value tap:^(UIView *from) { [weak chooseWall:w from:from]; }];
+    if (own) item.picture = PVXSmall(PVXWallPicture(w));
     return item;
 }
 - (NSArray<PVMenuSection *> *)sections {
     __weak typeof(self) weak = self;
-    BOOL app = [PVXD() boolForKey:kAppWall];
-    NSMutableArray *walls = [NSMutableArray arrayWithObject:[self wall:@"Nền cả ứng dụng" app:YES]];
-    if (app) {
-        [walls addObject:PVXShade(NO)];
-        PVMenuItem *follow = PVXSwitch(@"Khung chat dùng chung nền này", @"bubble.left.and.bubble.right.fill", PVToneGreen, nil, kChatFollows);
-        follow.flip = ^(BOOL on) { PVXSet(kChatFollows, on); dispatch_async(dispatch_get_main_queue(), ^{ [weak refresh]; }); };
-        [walls addObject:follow];
-    }
-    if (!app || ![PVXD() boolForKey:kChatFollows]) {
-        [walls addObject:[self wall:@"Nền riêng cho khung chat" app:NO]];
-        if ([PVXD() boolForKey:kWall]) [walls addObject:PVXShade(YES)];
-    }
+    NSMutableArray *walls = [NSMutableArray arrayWithObject:[self wall:PVXWallApp]];
+    if ([PVXD() boolForKey:kAppWall]) [walls addObject:PVXShade(NO)];
+    [walls addObject:[self wall:PVXWallChat]];
+    if (PVXWallOwn(PVXWallChat)) [walls addObject:PVXShade(YES)];
+    [walls addObject:[self wall:PVXWallCall]];
     NSString *hex = [PVXD() stringForKey:kAccent];
     UIColor *own = PVXHex(hex);
     PVMenuItem *accent = [PVMenuItem row:@"Màu nhấn" symbol:@"paintpalette.fill" tone:PVTonePink value:own ? [@"#" stringByAppendingString:hex] : @"Xanh Zalo" tap:^(UIView *from) { [weak chooseColor]; }];
@@ -839,7 +853,7 @@ static PVMenuItem *PVXShade(BOOL chat) {
         [colours addObject:back];
     }
     return @[
-        [PVMenuSection title:@"Hình nền" style:PVMenuRows items:walls footer:nil],
+        [PVMenuSection title:@"Hình nền" style:PVMenuRows items:walls footer:@"Chỗ nào đặt nền riêng thì dùng nền đó, chỗ còn lại theo nền cả ứng dụng."],
         [PVMenuSection title:@"Màu sắc" style:PVMenuRows items:colours footer:nil],
         [PVMenuSection title:@"Kính Liquid Glass" style:PVMenuRows items:@[
             PVXSwitch(@"Các tab và danh sách", @"rectangle.stack.fill", PVToneTeal, nil, PVInboxGlassKey),
@@ -857,23 +871,27 @@ static PVMenuItem *PVXShade(BOOL chat) {
         ] footer:nil],
     ];
 }
-- (void)pick:(PHPickerFilter *)filter app:(BOOL)app {
+- (void)pick:(PHPickerFilter *)filter wall:(PVXWall)w {
     PHPickerConfiguration *cfg = [PHPickerConfiguration new]; cfg.filter = filter; cfg.selectionLimit = 1;
     PHPickerViewController *p = [[PHPickerViewController alloc] initWithConfiguration:cfg]; p.delegate = self;
-    _pickApp = app;
+    _picking = w;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self presentViewController:p animated:YES completion:nil]; });
 }
-- (void)chooseWall:(BOOL)app from:(UIView *)from {
-    NSString *onKey = app ? kAppWall : kWall;
-    NSURL *file = app ? PVXAppWallURL() : PVXWallURL(), *vfile = app ? PVXAppWallVideoURL() : PVXWallVideoURL();
-    UIAlertController *s = [UIAlertController alertControllerWithTitle:app ? @"Nền cả ứng dụng" : @"Nền khung chat" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    [s addAction:[UIAlertAction actionWithTitle:@"Chọn ảnh" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [self pick:PHPickerFilter.imagesFilter app:app]; }]];
-    [s addAction:[UIAlertAction actionWithTitle:@"Chọn video (lặp, tắt tiếng)" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [self pick:PHPickerFilter.videosFilter app:app]; }]];
-    if ([PVXD() boolForKey:onKey])
-        [s addAction:[UIAlertAction actionWithTitle:@"Bỏ nền" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
-            [PVXD() setBool:NO forKey:onKey]; PVXRefreshSurfaces();
+- (void)chooseWall:(PVXWall)w from:(UIView *)from {
+    BOOL own = PVXWallOwn(w), app = [PVXD() boolForKey:kAppWall];
+    NSURL *file = PVXWallPicture(w), *film = PVXWallFilm(w);
+    UIAlertController *s = [UIAlertController alertControllerWithTitle:w == PVXWallApp ? @"Nền cả ứng dụng" : w == PVXWallChat ? @"Nền tin nhắn" : @"Nền cuộc gọi" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    [s addAction:[UIAlertAction actionWithTitle:@"Chọn ảnh" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [self pick:PHPickerFilter.imagesFilter wall:w]; }]];
+    [s addAction:[UIAlertAction actionWithTitle:@"Chọn video (lặp, tắt tiếng)" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [self pick:PHPickerFilter.videosFilter wall:w]; }]];
+    if (!own && w != PVXWallApp && [NSFileManager.defaultManager fileExistsAtPath:file.path])
+        [s addAction:[UIAlertAction actionWithTitle:@"Dùng lại nền riêng đã chọn" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { PVXWallUse(w, YES); [self refresh]; }]];
+    if (own && w != PVXWallApp && app)
+        [s addAction:[UIAlertAction actionWithTitle:@"Theo nền cả ứng dụng" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { PVXWallUse(w, NO); [self refresh]; }]];
+    if (own)
+        [s addAction:[UIAlertAction actionWithTitle:@"Xoá nền này" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+            PVXWallUse(w, NO);
             [NSFileManager.defaultManager removeItemAtURL:file error:nil];
-            [NSFileManager.defaultManager removeItemAtURL:vfile error:nil];
+            [NSFileManager.defaultManager removeItemAtURL:film error:nil];
             [self refresh];
             [PVBookUI toast:@"Đã gỡ nền đã chọn"];
         }]];
@@ -896,7 +914,7 @@ static PVMenuItem *PVXShade(BOOL chat) {
     [self refresh];
     [PVBookUI toast:@"Thoát hẳn Zalỏ rồi mở lại để đổi màu"];
 }
-- (void)savePickedWallpaper:(UIImage *)img app:(BOOL)app {
+- (void)savePickedWallpaper:(UIImage *)img wall:(PVXWall)w {
     if (!img || !isfinite(img.size.width) || !isfinite(img.size.height) || img.size.width<=0 || img.size.height<=0) {
         dispatch_async(dispatch_get_main_queue(),^{ [PVBookUI toast:@"Không tải được ảnh. Hãy thử một ảnh khác."]; });
         return;
@@ -905,16 +923,15 @@ static PVMenuItem *PVXShade(BOOL chat) {
     CGSize s = CGSizeMake(MAX(1,round(img.size.width * k)), MAX(1,round(img.size.height * k)));
     UIGraphicsImageRendererFormat *fmt = [UIGraphicsImageRendererFormat preferredFormat]; fmt.scale = 1; fmt.opaque = YES;
     UIImage *small = [[[UIGraphicsImageRenderer alloc] initWithSize:s format:fmt] imageWithActions:^(UIGraphicsImageRendererContext *ctx) { [img drawInRect:CGRectMake(0, 0, s.width, s.height)]; }];
-    BOOL ok = [UIImageJPEGRepresentation(small, 0.88) writeToURL:app ? PVXAppWallURL() : PVXWallURL() options:NSDataWritingAtomic|NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:nil];
-    if (ok) [NSFileManager.defaultManager removeItemAtURL:app ? PVXAppWallVideoURL() : PVXWallVideoURL() error:nil];
+    BOOL ok = [UIImageJPEGRepresentation(small, 0.88) writeToURL:PVXWallPicture(w) options:NSDataWritingAtomic|NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:nil];
+    if (ok) [NSFileManager.defaultManager removeItemAtURL:PVXWallFilm(w) error:nil];
     dispatch_async(dispatch_get_main_queue(), ^{
-        // Picking a chat picture means wanting to see it.
-        if (ok) { [PVXD() setBool:YES forKey:app ? kAppWall : kWall]; if (!app) [PVXD() setBool:NO forKey:kChatFollows]; PVXRefreshSurfaces(); }
+        if (ok) PVXWallUse(w, YES);
         [self refresh];
-        [PVBookUI toast:!ok ? @"Không lưu được ảnh" : app ? @"Đã đặt ảnh nền, quay về các tab để xem" : @"Đã đặt ảnh nền, mở một khung chat để xem"];
+        [PVBookUI toast:!ok ? @"Không lưu được ảnh" : w == PVXWallApp ? @"Đã đặt ảnh nền, quay về các tab để xem" : w == PVXWallChat ? @"Đã đặt ảnh nền, mở một khung chat để xem" : @"Đã đặt ảnh nền cuộc gọi"];
     });
 }
-- (void)savePickedVideo:(NSURL *)url app:(BOOL)app {
+- (void)savePickedVideo:(NSURL *)url wall:(PVXWall)w {
     NSNumber *size = nil;
     if (!url.isFileURL || ![url getResourceValue:&size forKey:NSURLFileSizeKey error:nil] ||
         !size.unsignedLongLongValue || size.unsignedLongLongValue > 120ULL*1024*1024) {
@@ -926,7 +943,7 @@ static PVMenuItem *PVXShade(BOOL chat) {
         dispatch_async(dispatch_get_main_queue(),^{ [PVBookUI toast:@"Video không đọc được hoặc được bảo vệ."]; });
         return;
     }
-    NSURL *dst = app ? PVXAppWallVideoURL() : PVXWallVideoURL();
+    NSURL *dst = PVXWallFilm(w);
     NSFileManager *fm = NSFileManager.defaultManager;
     [fm removeItemAtURL:dst error:nil];
     NSError *err = nil;
@@ -941,25 +958,24 @@ static PVMenuItem *PVXShade(BOOL chat) {
         CGImageRef cg = [gen copyCGImageAtTime:CMTimeMakeWithSeconds(0.1, 600) actualTime:NULL error:nil];
         if (cg) {
             UIImage *poster = [UIImage imageWithCGImage:cg]; CGImageRelease(cg);
-            [UIImageJPEGRepresentation(poster, 0.82) writeToURL:app ? PVXAppWallURL() : PVXWallURL() options:NSDataWritingAtomic|NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:nil];
+            [UIImageJPEGRepresentation(poster, 0.82) writeToURL:PVXWallPicture(w) options:NSDataWritingAtomic|NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:nil];
         }
     }
     dispatch_async(dispatch_get_main_queue(), ^{
-        // Picking a chat picture means wanting to see it.
-        if (ok) { [PVXD() setBool:YES forKey:app ? kAppWall : kWall]; if (!app) [PVXD() setBool:NO forKey:kChatFollows]; PVXRefreshSurfaces(); }
+        if (ok) PVXWallUse(w, YES);
         [self refresh];
-        [PVBookUI toast:!ok ? @"Không lưu được video nền." : app ? @"Đã đặt video nền cả app" : @"Đã đặt video nền khung chat"];
+        [PVBookUI toast:!ok ? @"Không lưu được video nền." : w == PVXWallApp ? @"Đã đặt video nền cả app" : w == PVXWallChat ? @"Đã đặt video nền tin nhắn" : @"Đã đặt video nền cuộc gọi"];
     });
 }
 - (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
     [picker dismissViewControllerAnimated:YES completion:nil];
     if (!results.count) return;
     NSItemProvider *ip = results.firstObject.itemProvider;
-    BOOL app = _pickApp;
+    PVXWall w = _picking;
     if ([ip hasItemConformingToTypeIdentifier:UTTypeMovie.identifier]) {
         [ip loadFileRepresentationForTypeIdentifier:UTTypeMovie.identifier completionHandler:^(NSURL *url, NSError *err) {
             if (!url || err) { dispatch_async(dispatch_get_main_queue(),^{ [PVBookUI toast:@"Không tải được video đã chọn."]; }); return; }
-            [self savePickedVideo:url app:app];
+            [self savePickedVideo:url wall:w];
         }];
         return;
     }
@@ -981,14 +997,14 @@ static PVMenuItem *PVXShade(BOOL chat) {
                     if (cg) { decoded = [UIImage imageWithCGImage:cg]; CGImageRelease(cg); }
                 }
             }
-            [self savePickedWallpaper:decoded app:app];
+            [self savePickedWallpaper:decoded wall:w];
         }];
     };
     if ([ip canLoadObjectOfClass:UIImage.class]) {
         [ip loadObjectOfClass:UIImage.class completionHandler:^(id<NSItemProviderReading> obj, NSError *e) {
             UIImage *img = [(id)obj isKindOfClass:UIImage.class] ? (UIImage *)obj : nil;
             if (!e && img && isfinite(img.size.width) && isfinite(img.size.height) && img.size.width>0 && img.size.height>0) {
-                [self savePickedWallpaper:img app:app];
+                [self savePickedWallpaper:img wall:w];
             } else {
                 fallbackFile();
             }

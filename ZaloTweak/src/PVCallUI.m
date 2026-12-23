@@ -36,7 +36,7 @@
 #import "PVExtras.h"
 #import "PVUtility.h"
 
-NSString *PVVersion(void) { return @"3.35.73"; }
+NSString *PVVersion(void) { return @"3.35.74"; }
 #import <AVKit/AVKit.h>
 #import <AVFoundation/AVFoundation.h>
 
@@ -842,6 +842,12 @@ static NSString *PVCount(NSUInteger n, NSString *unit) { return n ? [NSString st
     self.isAccessibilityElement = YES;
     self.accessibilityTraits = UIAccessibilityTraitButton;
     return self;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    BOOL glass = PVXGlassPill(self, 15);
+    self.backgroundColor = glass ? UIColor.clearColor : [UIColor colorWithWhite:0.07 alpha:0.82];
+    self.layer.borderWidth = glass ? 0 : 0.5;
 }
 - (void)didMoveToWindow {
     [super didMoveToWindow];

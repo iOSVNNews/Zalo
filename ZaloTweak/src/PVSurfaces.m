@@ -14,7 +14,7 @@
 NSString *const PVInboxGlassKey = @"pvx.glass.inbox";
 static char rootKey, listKey, chatKey, rowKey, barKey;
 static NSHashTable<UIViewController *> *tabs, *chats;
-static UIImage *appImage, *chatImage;
+static UIImage *appImage, *chatImage, *callImage;
 static NSUserDefaults *prefs(void) { return NSUserDefaults.standardUserDefaults; }
 // The three switches asked for on every colour change and every scrolled frame.
 // Reading them from the defaults each time adds up to a dropped frame.
@@ -88,6 +88,15 @@ NSURL *PVXAppWallURL(void) {
 }
 NSURL *PVXAppWallVideoURL(void) {
     return [PVXWallURL().URLByDeletingLastPathComponent URLByAppendingPathComponent:@"app-wallpaper.mp4"];
+}
+NSURL *PVXCallWallURL(void) {
+    return [PVXWallURL().URLByDeletingLastPathComponent URLByAppendingPathComponent:@"call-wallpaper.jpg"];
+}
+NSURL *PVXCallWallVideoURL(void) {
+    return [PVXWallURL().URLByDeletingLastPathComponent URLByAppendingPathComponent:@"call-wallpaper.mp4"];
+}
+BOOL PVXOwnCallWall(void) {
+    return [prefs() boolForKey:@"pvx.callwall"] && [NSFileManager.defaultManager fileExistsAtPath:PVXCallWallURL().path];
 }
 // Our changes often run inside a transition or keyboard animation. Without this
 // the old solid colours fade out and new backgrounds slide or grow into place.
@@ -385,6 +394,7 @@ void PVXSetDimLevel(BOOL chat, double level) {
 - (AVPlayer *)wallPlayer;
 - (void)follow:(PVLoopWallView *)other;
 - (void)refreshVideo;
+@property(nonatomic) BOOL idle;            // nobody can see it now
 @end
 static __weak PVLoopWallView *frontWall;   // the mod's own screen, while it is up
 static void resumeWalls(void);
@@ -483,7 +493,12 @@ static AVPlayerItem *pictureOnly(NSURL *url) {
     if (_dim && self.subviews.lastObject != _dim) [self bringSubviewToFront:_dim];
 }
 // A wall hidden behind the mod's sheet would only fight it for the video decoder.
-- (BOOL)behind { return frontWall && frontWall != self && frontWall.window && frontWall.window == self.window; }
+- (void)setIdle:(BOOL)idle {
+    if (_idle == idle) return;
+    _idle = idle;
+    if (idle) [self pause]; else [self resume];
+}
+- (BOOL)behind { return _idle || (frontWall && frontWall != self && frontWall.window && frontWall.window == self.window); }
 // Zalo's own audio handling can pause the muted wallpaper.
 - (void)resume {
     if (!_stopped && self.window && !self.behind && _player.rate == 0 &&
@@ -587,6 +602,7 @@ static __weak UIViewController *mainTabs;
 @property(nonatomic) BOOL header;
 @property(nonatomic) BOOL shaded;  // replaces a blue header: white words sit on it
 @property(nonatomic) BOOL hushed;  // behind a search: blurred
+@property(nonatomic) BOOL alone;   // in a window of its own (a call): fills its place, the film is the app's
 - (instancetype)initWithPicture:(UIImage *)image soften:(NSInteger)soften;
 - (void)align;
 - (void)refreshVideo;
@@ -689,7 +705,11 @@ static void bindChatPlayer(UIViewController *chat, UIImageView *view) {
 - (void)align {
     CGRect full = self.bounds;
     UIView *live = nil;
-    if (self.window) {
+    if (_alone && self.window) {
+        // The app's film plays in the window underneath; one film can be drawn in both.
+        UIView *main = frontWall.window ? frontWall : objc_getAssociatedObject(mainTabs,&sharedKey);
+        if ([main isKindOfClass:PVLoopWallView.class] && main.window) { live = main; [(PVLoopWallView *)main resume]; }
+    } else if (self.window) {
         UIView *screen = _header ? [self chatSource] : nil;
         for (UIView *v = self.superview; v && !screen && !_chatOnly; v = v.superview)
             for (UIView *sub in v.subviews)
@@ -756,6 +776,16 @@ static void bindChatPlayer(UIViewController *chat, UIImageView *view) {
 // Once a second, look again at every visible slice. Nothing lays the header out
 // after a cancelled or slow interactive swipe back, so a slice could keep
 // showing a player that stopped (a still picture from the search bar up).
+static __weak PVLoopWallView *callFilm;    // the call page's own one
+static void watchCallFilm(void) {
+    PVLoopWallView *film = callFilm;
+    if (!film) return;
+    BOOL seen = film.window != nil;
+    for (UIView *v = film; v && seen; v = v.superview) seen = !v.hidden && v.alpha > .02;
+    CGRect r = seen ? [film convertRect:film.bounds toView:nil] : CGRectZero;
+    film.idle = r.size.width < 200;        // also while the call is only a small badge
+    [film resume];
+}
 static void watchCovers(void) {
     static NSTimer *timer;
     if (timer) return;
@@ -763,6 +793,7 @@ static void watchCovers(void) {
         if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
         for (PVWallSlice *cover in covers.allObjects)
             if (cover.window && !cover.hidden) [cover align];
+        watchCallFilm();
     }];
     timer.tolerance = 0.3;
     [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
@@ -5303,7 +5334,7 @@ void PVXRefreshSurfaces(void) {
     [looseBars reset]; looseBars = nil;
     for (PVSurfaceState *state in extras.allObjects) [state reset];
     [extras removeAllObjects];
-    appImage = chatImage = nil;
+    appImage = chatImage = callImage = nil;
     [UIView performWithoutAnimation:^{
         for (PVWallSlice *cover in covers.allObjects) {
             UIView *host = cover.superview;
@@ -5793,36 +5824,69 @@ void PVXCallNote(UIView *note) {
         if (mine.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) mine.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     });
 }
-// The blue behind a voice call gives way to the app's wallpaper. A picture the other person or
-// Zalo set for calls, one chosen in Zalỏ, and a video call's empty background all stay.
+// The blue behind a voice call gives way to the call page's own wallpaper, or else to the
+// app's. A picture the other person or Zalo set for calls, one chosen under "Phong cách của
+// tôi", and a video call's empty background all stay.
 void PVXCallBack(UIView *back, int plain) {
-    static char plainKey;
+    static char plainKey, wallKey;
     if (plain >= 0) objc_setAssociatedObject(back,&plainKey,@(plain),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    BOOL want = [objc_getAssociatedObject(back,&plainKey) boolValue] && [prefs() boolForKey:@"pvx.appwall"] && !PVStyleHasCallPicture();
-    PVWallSlice *cover = coverIn(back);
-    if (want && !appImage) appImage = wallImage(PVXAppWallURL());
-    if (!want || !appImage) { if (cover && !cover.hidden) { cover.hidden = YES; [cover displayVideo:nil]; } return; }
+    BOOL own = PVXOwnCallWall();
+    BOOL want = [objc_getAssociatedObject(back,&plainKey) boolValue] && (own || [prefs() boolForKey:@"pvx.appwall"]) && !PVStyleHasCallPicture();
+    if (want && own && !callImage) callImage = wallImage(PVXCallWallURL());
+    if (want && !own && !appImage) appImage = wallImage(PVXAppWallURL());
+    UIImage *picture = own ? callImage : appImage;
+    UIView *wall = objc_getAssociatedObject(back,&wallKey);
+    if (wall && (wall.superview != back || (want && own == [wall isKindOfClass:PVWallSlice.class]))) {
+        if ([wall isKindOfClass:PVLoopWallView.class]) [(PVLoopWallView *)wall stopLoop];
+        [wall removeFromSuperview];
+        objc_setAssociatedObject(back,&wallKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        wall = nil;
+    }
+    if (!want || !picture) {
+        if (!wall || wall.hidden) return;
+        wall.hidden = YES;
+        if ([wall isKindOfClass:PVWallSlice.class]) [(PVWallSlice *)wall displayVideo:nil];
+        else watchCallFilm();
+        return;
+    }
     unanimated(^{
-        PVWallSlice *mine = cover;
+        UIView *mine = wall;
         if (!mine) {
-            mine = [[PVWallSlice alloc] initWithPicture:appImage soften:1];
+            NSURL *film = own && [NSFileManager.defaultManager fileExistsAtPath:PVXCallWallVideoURL().path] ? PVXCallWallVideoURL() : nil;
+            mine = own ? backdrop(picture,film,0) : [[PVWallSlice alloc] initWithPicture:picture soften:1];
             mine.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
             mine.frame = back.bounds;
             mine.autoresizingMask = UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
             UIView *shade = [[UIView alloc] initWithFrame:mine.bounds];
             shade.autoresizingMask = mine.autoresizingMask;
-            shade.backgroundColor = [UIColor colorWithWhite:0 alpha:.3];
+            shade.backgroundColor = [UIColor colorWithWhite:0 alpha:own ? .38 : .3];
             shade.layer.zPosition = 1;
             [mine addSubview:shade];
             if (!covers) covers = NSHashTable.weakObjectsHashTable;
-            [covers addObject:mine]; watchCovers();
+            if (!own) { ((PVWallSlice *)mine).alone = YES; [covers addObject:(PVWallSlice *)mine]; }
+            else if (film) callFilm = (PVLoopWallView *)mine;
+            watchCovers();
+            objc_setAssociatedObject(back,&wallKey,mine,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             [back addSubview:mine];
-            PVLog(@"ui: cover extra=%@ glass=%d", NSStringFromClass(back.class), liquidOn());
+            PVLog(@"ui: cover extra=%@ glass=%d own=%d film=%d", NSStringFromClass(back.class), liquidOn(), own,
+                  own ? film != nil : [NSFileManager.defaultManager fileExistsAtPath:PVXAppWallVideoURL().path]);
         }
         mine.hidden = NO;
         if (back.subviews.lastObject != mine && mayMove(mine)) [back bringSubviewToFront:mine];
-        [mine align];
+        if (own) watchCallFilm(); else [(PVWallSlice *)mine align];
     });
+}
+BOOL PVXGlassPill(UIView *pill, CGFloat radius) {
+    if (!liquidOn()) { [objc_getAssociatedObject(pill,&backingKey) removeFromSuperview]; return NO; }
+    if (pill.bounds.size.width < 20) return YES;
+    unanimated(^{
+        PVPane *mine = backing(pill,pill.bounds,radius,YES);
+        if (mine.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) mine.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        static UIColor *smoke; static dispatch_once_t once;
+        dispatch_once(&once,^{ smoke = [UIColor colorWithWhite:0 alpha:.28]; });   // the pill also lies over light pages
+        [mine stain:smoke];
+    });
+    return YES;
 }
 
 #pragma mark - Beside and inside a message
