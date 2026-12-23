@@ -5619,3 +5619,131 @@ void PVXGlassDate(CALayer *text, int shown) {
         if ([objc_getAssociatedObject(pane,&goingKey) boolValue]) pane.hidden = YES;
     }];
 }
+
+#pragma mark - "Cập nhật trạng thái"
+
+// Zalo's server draws this page: its colour, its cards and its snow are layers of its own page
+// engine. The page keeps its white words and signs, so our picture and glass stay dark here.
+static __weak UIViewController *statusPage;
+static double statusAsked;
+static char statusKey;
+void PVXStatusAsked(void) { statusAsked = CACurrentMediaTime(); }
+static BOOL pageLayer(CALayer *layer) {
+    NSString *name = NSStringFromClass(layer.class);
+    return [name hasPrefix:@"ZINSIOS"] && [name containsString:@"Background"];
+}
+static BOOL pageFill(UIView *v) {
+    if (v.layer.backgroundColor && CGColorGetAlpha(v.layer.backgroundColor) > .02) return YES;
+    for (CALayer *layer in v.layer.sublayers) if (pageLayer(layer) && !layer.hidden) return YES;
+    return NO;
+}
+// A moving picture (the snow) can be the background of a view as well: that one stays.
+static void dropPageFill(UIView *v) {
+    dropFill(v);
+    for (CALayer *layer in v.layer.sublayers) {
+        if (!pageLayer(layer)) continue;
+        layer.backgroundColor = nil;
+        BOOL keep = NO;
+        for (CALayer *part in layer.sublayers) {
+            NSString *name = NSStringFromClass(part.class);
+            if ([name containsString:@"Gradient"] || [name hasSuffix:@"BackgroundImageLayer"]) part.hidden = YES; else keep = YES;
+        }
+        if (!keep) layer.hidden = YES;
+    }
+}
+static void statusWalk(UIView *v, CGSize page, BOOL wall, int depth, int *left, int *cards) {
+    for (UIView *sub in v.subviews) {
+        if (--*left < 0) return;
+        if (sub.hidden || [sub isKindOfClass:PVPane.class] || [sub isKindOfClass:PVWallSlice.class] || [sub isKindOfClass:UIVisualEffectView.class] ||
+            [sub isKindOfClass:UILabel.class] || [sub isKindOfClass:UIImageView.class]) continue;
+        CGSize size = sub.bounds.size;
+        if (size.width >= page.width*.95 && size.height >= page.height*.6) { if (wall && pageFill(sub)) dropPageFill(sub); }
+        else if (liquidOn() && size.width >= page.width*.8 && size.width < page.width*.97 && size.height >= 80 &&
+                 (pageFill(sub) || objc_getAssociatedObject(sub,&backingKey))) {
+            CGFloat radius = sub.layer.cornerRadius;
+            for (CALayer *layer in sub.layer.sublayers) if (pageLayer(layer)) radius = MAX(radius,layer.cornerRadius);
+            dropPageFill(sub);
+            PVPane *pane = backing(sub,sub.bounds,radius >= 4 ? radius : 14,YES);
+            if (pane.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) pane.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+            (*cards)++;
+            continue;
+        }
+        if (depth < 24) statusWalk(sub,page,wall,depth+1,left,cards);
+    }
+}
+static void statusDress(UIViewController *vc) {
+    UIView *root = vc.viewIfLoaded;
+    if (!root.window) return;
+    BOOL wall = [prefs() boolForKey:@"pvx.appwall"];
+    if (wall && !appImage) appImage = wallImage(PVXAppWallURL());
+    if (!appImage) wall = NO;
+    if (!wall && !liquidOn()) return;
+    __block int cards = 0;
+    unanimated(^{
+        if (wall) {
+            PVWallSlice *cover = coverIn(root);
+            if (!cover) {
+                cover = [[PVWallSlice alloc] initWithPicture:appImage soften:1];
+                cover.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+                cover.frame = root.bounds;
+                cover.autoresizingMask = UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+                UIView *shade = [[UIView alloc] initWithFrame:cover.bounds];
+                shade.autoresizingMask = cover.autoresizingMask;
+                shade.backgroundColor = [UIColor colorWithWhite:0 alpha:.26];
+                shade.layer.zPosition = 1;
+                [cover addSubview:shade];
+                if (!covers) covers = NSHashTable.weakObjectsHashTable;
+                [covers addObject:cover]; watchCovers();
+                [root insertSubview:cover atIndex:0];
+            }
+            lowest(cover,root);
+            [cover align];
+        }
+        int left = 1600;
+        statusWalk(root,root.bounds.size,wall,0,&left,&cards);
+    });
+    if (cards && ![objc_getAssociatedObject(vc,&statusKey) isEqual:@2]) {
+        objc_setAssociatedObject(vc,&statusKey,@2,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        PVLog(@"ui: cover extra=%@ glass=%d", NSStringFromClass(vc.class), MIN(cards,999));
+    }
+}
+static BOOL statusWords(UIView *v, int depth, int *left) {
+    for (UIView *sub in v.subviews) {
+        if (--*left < 0) return NO;
+        NSString *words = sub.accessibilityLabel;
+        if (words.length < 60 && ([words containsString:@"Cập nhật trạng thái"] || [words containsString:@"Hiển thị trong 24 giờ"])) return YES;
+        if (depth < 24 && statusWords(sub,depth+1,left)) return YES;
+    }
+    return NO;
+}
+static int statusWhy(UIViewController *vc) {
+    if (CACurrentMediaTime()-statusAsked < 4 && statusAsked > 0) return 1;
+    if ([vc respondsToSelector:@selector(apiInfo)]) {
+        id info = ((id (*)(id,SEL))objc_msgSend)(vc,@selector(apiInfo));
+        NSString *about = [info isKindOfClass:NSDictionary.class] ? [info description].lowercaseString : @"";
+        if ([about containsString:@"emoji"] && [about containsString:@"status"] && ![about containsString:@"detail"]) return 2;
+    }
+    int left = 500;
+    return vc.viewIfLoaded.window && statusWords(vc.view,0,&left) ? 3 : 0;
+}
+// Asked as the page comes up, once it is loaded, and whenever it draws a part anew.
+void PVXStatusPage(UIViewController *vc) {
+    NSNumber *known = objc_getAssociatedObject(vc,&statusKey);
+    if (!known) {
+        int why = statusWhy(vc);
+        if (!why) return;
+        objc_setAssociatedObject(vc,&statusKey,@1,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        PVLog(@"ui: cover extra=%@ why=%d", NSStringFromClass(vc.class), why);
+    }
+    statusPage = vc;
+    __weak UIViewController *weak = vc;
+    statusDress(vc);
+    for (NSNumber *wait in @[ @.05, @.3, @.9 ])
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(wait.doubleValue*NSEC_PER_SEC)),dispatch_get_main_queue(),^{ if (weak) statusDress(weak); });
+}
+void PVXStatusPart(void) {
+    static BOOL waiting;
+    if (waiting || !statusPage) return;
+    waiting = YES;
+    dispatch_async(dispatch_get_main_queue(),^{ waiting = NO; if (statusPage) statusDress(statusPage); });
+}

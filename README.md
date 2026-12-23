@@ -12,6 +12,10 @@
 
 Trên màn hình chính ứng dụng tên **Zalỏ**.
 
+## Bản 3.35.72
+
+- **Trang "Cập nhật trạng thái"** hiện hình nền của bạn thay cho màu xanh, và các khung biểu tượng là Liquid Glass. Tuyết rơi và chữ của Zalo giữ nguyên.
+
 ## Bản 3.35.71
 
 - **Liquid Glass** cho viên ngày hiện cạnh thanh cuộn khi lướt tin nhắn ("T4, 23/12").

@@ -1822,6 +1822,18 @@ static void PVCloseWeb(UIViewController *vc, int tries) {
 - (void)setPosition:(CGPoint)at { %orig; PVXGlassDate((CALayer *)self, -1); }
 - (void)setBounds:(CGRect)bounds { %orig; PVXGlassDate((CALayer *)self, -1); }
 %end
+// "Cập nhật trạng thái", a page drawn by Zalo's server.
+%hook _TtC15ZSOCEmojiStatus18EmojiStatusManager
+- (void)openEmojiStatusComposerWithSource:(long long)source { PVXStatusAsked(); %orig; }
+%end
+%hook ZInstantActionListViewController
+- (void)viewWillAppear:(BOOL)animated { %orig; PVXStatusPage((UIViewController *)self); }
+- (void)zinstantActionListView:(id)view didLoadWithRoot:(id)root { %orig; PVXStatusPage((UIViewController *)self); }
+- (void)zinstantActionListView:(id)view didUpdateViewWithRoot:(id)root { %orig; PVXStatusPage((UIViewController *)self); }
+%end
+%hook ZINSIOSView
+- (void)reloadView { %orig; PVXStatusPart(); }
+%end
 %hook TimeTableItemCell
 - (void)layoutSubviews { %orig; PVXGlassDay((UIView *)self); }
 %end
