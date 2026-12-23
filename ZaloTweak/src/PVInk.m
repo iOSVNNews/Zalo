@@ -333,6 +333,22 @@ static BOOL mayChange(id item) {
     fight[1] = @(fight[1].intValue+1);
     return YES;
 }
+// The same for what the glass code and the words change while a view is being laid out. A row
+// used again while scrolling gets there now and then, an endless loop within a blink.
+BOOL PVInkMay(id item) {
+    static char countKey;
+    NSMutableArray<NSNumber *> *count = objc_getAssociatedObject(item,&countKey);
+    double at = CACurrentMediaTime();
+    if (!count) objc_setAssociatedObject(item,&countKey,count = [@[ @(at), @0 ] mutableCopy],OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (at-count[0].doubleValue > 2) { count[0] = @(at); count[1] = @0; }
+    else if (count[1].intValue >= 24) {
+        static int told;
+        if (count[1].intValue == 24 && told++ < 8) { count[1] = @25; PVLog(@"ui: loop stopped at %@",NSStringFromClass([item class])); }
+        return NO;
+    }
+    count[1] = @(count[1].intValue+1);
+    return YES;
+}
 // A button puts its own picture into its image view each time it is laid out. Changing it
 // there made the button lay itself out again, for ever: the app stood still. So the button
 // is given the coloured picture itself. YES: the view belongs to a button, leave it alone.
@@ -372,7 +388,7 @@ static void inkView(UIImageView *view) {
         return;
     }
     out = inkedImage(now,lead);
-    if (!out) return;
+    if (!out || !PVInkMay(view)) return;
     objc_setAssociatedObject(view,&srcKey,now,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(view,&outKey,out,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(view,&inkKey,gInk,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -627,6 +643,7 @@ void PVInkLabel(UIView *view) {
         }];
         next = made;
     }
+    if (next && !PVInkMay(label)) return;
     if (next) label.attributedText = next;
     objc_setAssociatedObject(label,&wordKey,label.attributedText,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }

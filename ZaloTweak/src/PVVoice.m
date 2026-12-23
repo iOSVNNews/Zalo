@@ -27,6 +27,7 @@ static const double kMostBytes = 280000;
 // Close to the original: 24 seconds a message keep both channels at 96 kbit/s and more.
 // The other choice: fewer messages, one channel at 50.
 static NSString *const kBest = @"pvvoice.best";
+// On unless somebody switched it off in Zalỏ Business.
 static BOOL best(void) { id v = [NSUserDefaults.standardUserDefaults objectForKey:kBest]; return !v || [v boolValue]; }
 static double partLength(void) { return best() ? 24 : 45; }
 static UInt32 bitsFor(double seconds) { return (UInt32)MIN(kBits, kMostBytes * 8 / MAX(1, seconds)); }
@@ -666,9 +667,7 @@ static const CGFloat kSide = 54;
     _button.menu = [UIMenu menuWithTitle:@"Gửi thành tin thoại" children:@[ [UIDeferredMenuElement elementWithUncachedProvider:^(void (^give)(NSArray<UIMenuElement *> *)) {
         UIAction *video = [UIAction actionWithTitle:@"Video trong Ảnh" image:[UIImage systemImageNamed:@"video"] identifier:nil handler:^(UIAction *x) { [PVVoice pick:YES from:[weak chat]]; }];
         UIAction *file = [UIAction actionWithTitle:@"Tệp nhạc, video" image:[UIImage systemImageNamed:@"folder"] identifier:nil handler:^(UIAction *x) { [PVVoice pick:NO from:[weak chat]]; }];
-        UIAction *good = [UIAction actionWithTitle:@"Tiếng sát bản gốc" image:nil identifier:nil handler:^(UIAction *x) { [NSUserDefaults.standardUserDefaults setBool:!best() forKey:kBest]; }];
-        good.state = best() ? UIMenuElementStateOn : UIMenuElementStateOff;
-        give(@[ video, file, [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[ good ]] ]);
+        give(@[ video, file ]);
     }] ]];
     _word = [[UILabel alloc] initWithFrame:CGRectMake(0, kSide + 4, 96, 20)];
     _word.text = @"Video, nhạc";

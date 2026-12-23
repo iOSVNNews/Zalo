@@ -12,6 +12,11 @@
 
 Trên màn hình chính ứng dụng tên **Zalỏ**.
 
+## Bản 3.35.69
+
+- **Chốt chặn đơ khi phối màu:** ba chỗ còn lại đổi màu trong lúc xếp hình (dòng tin cuối ở danh sách chat, biểu tượng cạnh tên, nút tròn cạnh tin nhắn) nay tự dừng nếu Zalo cứ đổi ngược lại, thay vì lặp mãi. Nhật ký lỗi ghi tên chỗ bị dừng.
+- **Giọng nói từ video luôn dùng tiếng sát bản gốc:** nút "Video, nhạc" chỉ còn hai lựa chọn. Muốn ít tin hơn thì tắt trong Zalỏ Business → Gửi giọng nói.
+
 ## Bản 3.35.68
 
 - **Gửi giọng nói từ video, nhạc nằm ngay trong bảng ghi âm:** bấm micro ở ô nhập, nút "Video, nhạc" ở cạnh nút ghi âm. Đang ghi âm thì nút tự ẩn. Mục này bỏ khỏi nút cặp trong chat, vẫn còn trong Zalỏ Business.

@@ -3388,7 +3388,7 @@ void PVXGlassSigns(UIView *line) {
         BOOL shown = [sign isKindOfClass:UIImageView.class] && !sign.hidden && sign.alpha > .05 && sign.image &&
             sign.superview && sign.bounds.size.width >= 8 && sign.bounds.size.width <= 28 && liquidOn() && !PVXPlainLook(line,NO);
         if (!shown) { pane.hidden = YES; continue; }
-        if (sign.image.renderingMode != UIImageRenderingModeAlwaysTemplate) sign.image = [sign.image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+        if (sign.image.renderingMode != UIImageRenderingModeAlwaysTemplate && PVInkMay(sign)) sign.image = [sign.image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
         UIColor *ink = line.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark ? [UIColor colorWithWhite:.93 alpha:1] : [UIColor colorWithWhite:.2 alpha:1];
         if (![sign.tintColor isEqual:ink]) sign.tintColor = ink;
         if (!pane) {
@@ -3543,10 +3543,10 @@ static BOOL dropPlates(UIView *v, CGRect *plate) {
     if ([v isKindOfClass:UIButton.class]) {
         UIButton *button = (UIButton *)v;
         UIImage *back = [button backgroundImageForState:UIControlStateNormal], *bare = back ? PVInkWithoutPlate(back) : nil;
-        if (bare) { [button setBackgroundImage:bare forState:UIControlStateNormal]; *plate = button.bounds; had = YES; }
+        if (bare && PVInkMay(button)) { [button setBackgroundImage:bare forState:UIControlStateNormal]; *plate = button.bounds; had = YES; }
         UIImage *sign = [button imageForState:UIControlStateNormal];
         bare = sign && sign.renderingMode != UIImageRenderingModeAlwaysTemplate ? PVInkWithoutPlate(sign) : nil;
-        if (bare) {
+        if (bare && PVInkMay(button)) {
             CGSize s = sign.size;
             CGRect in = button.imageView.frame;
             if (!had) *plate = in.size.width > 4 ? in : CGRectMake((v.bounds.size.width-s.width)/2,(v.bounds.size.height-s.height)/2,s.width,s.height);
@@ -3555,7 +3555,7 @@ static BOOL dropPlates(UIView *v, CGRect *plate) {
         }
     } else if ([v isKindOfClass:UIImageView.class]) {
         UIImage *bare = ((UIImageView *)v).image ? PVInkWithoutPlate(((UIImageView *)v).image) : nil;
-        if (bare) { ((UIImageView *)v).image = bare; *plate = v.bounds; had = YES; }
+        if (bare && PVInkMay(v)) { ((UIImageView *)v).image = bare; *plate = v.bounds; had = YES; }
     }
     return had;
 }
@@ -4338,7 +4338,7 @@ static void signDisc(UIImageView *v) {
         UIImage *bare = nil;
         if (flatFill(v) && (v.contentMode == UIViewContentModeCenter || v.image.size.width < s.width*.8 ||
                             v.image.renderingMode == UIImageRenderingModeAlwaysTemplate)) known = YES;
-        else if (signPlates && (bare = PVInkWithoutPlate(v.image))) { v.image = bare; known = YES; }
+        else if (signPlates && (bare = PVInkWithoutPlate(v.image)) && PVInkMay(v)) { v.image = bare; known = YES; }
         if (!known) return;
         objc_setAssociatedObject(v,&plateKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
