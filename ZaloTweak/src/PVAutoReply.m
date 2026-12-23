@@ -117,7 +117,7 @@ static NSString *PVFold(NSString *s) {
 - (BOOL)shouldStayQuiet { return UIApplication.sharedApplication.applicationState == UIApplicationStateActive && !self.always; }
 - (NSArray<NSString *> *)recentLog { return [_log copy]; }
 - (void)note:(NSString *)line {
-    PVLog(@"autoreply: %@", line);
+    PVLog(@"autoreply: %@", [line hasPrefix:@"  "] ? line : @"step");   // the other lines name who wrote: only the list in the app has them
     dispatch_async(dispatch_get_main_queue(), ^{
         [self->_log insertObject:[NSString stringWithFormat:@"%@  %@", [NSDateFormatter localizedStringFromDate:[NSDate date] dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterShortStyle], line] atIndex:0];
         if (self->_log.count > 50) [self->_log removeLastObject];

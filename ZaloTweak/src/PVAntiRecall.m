@@ -360,7 +360,6 @@ static NSDictionary *PVWithMedia(NSDictionary *cached, id e) {
     NSDictionary *media = snap[@"media"];
     if ([media[@"id"] length]) [PVKeep recalled:media done:^(NSString *file) { [self attach:file to:keys]; }];
     PVLog(@"recall: record %@", media[@"kind"] ?: @"text");   // what it was, for the exported log
-    PVLog(@"recall: KEPT recalled message from %@ (%@)", snap[@"name"], keys.firstObject);
     [self scheduleSave];
     dispatch_async(dispatch_get_main_queue(), ^{ [NSNotificationCenter.defaultCenter postNotificationName:PVRecallDidChange object:self]; });
 }
@@ -420,7 +419,7 @@ static NSDictionary *PVWithMedia(NSDictionary *cached, id e) {
     NSArray *keys = PVKeysFor(e);
     NSDictionary *cached = [self cachedForKeys:keys];
     BOOL mine = PVIsMine(e);
-    PVLog(@"recall: entity %@ mine=%d cached=%d text=%d", keys.firstObject, mine, cached != nil, !PVIsPlaceholder(text));
+    PVLog(@"recall: entity mine=%d cached=%d text=%d", mine, cached != nil, !PVIsPlaceholder(text));
     if (mine || !keys.count) return;
     if (cached) { [self file:PVWithMedia(cached, e)]; return; }
     if (PVIsPlaceholder(text)) text = PVStr(e, @"_originTextRecallMsg");
@@ -434,7 +433,7 @@ static NSDictionary *PVWithMedia(NSDictionary *cached, id e) {
     for (NSString *k in @[ @"orgMessageID", @"messageID" ]) {
         NSArray *keys = PVKeysForMessageId(PVKV(op, k), thread);
         NSDictionary *cached = [self cachedForKeys:keys];
-        PVLog(@"recall: %@ %@ %@ from=%@ cached=%d", where, k, keys.firstObject, by, cached != nil);
+        PVLog(@"recall: %@ %@ found=%d cached=%d", where, k, keys.count > 0, cached != nil);
         if (!cached) continue;
         if (by.length && [cached[@"fuid"] length] && ![by isEqualToString:cached[@"fuid"]]) continue;
         [self file:cached];
@@ -445,7 +444,7 @@ static NSDictionary *PVWithMedia(NSDictionary *cached, id e) {
     if (!self.enabled || gid <= 0) return;
     NSString *thread = PVStr(u, @"threadId") ?: @"";
     NSDictionary *cached = [self cachedForKeys:@[ [NSString stringWithFormat:@"g%@|%lld", thread, gid], [NSString stringWithFormat:@"p%lld", gid] ]];
-    PVLog(@"recall: updateDBUndo g%@|%lld cached=%d", thread, gid, cached != nil);
+    PVLog(@"recall: updateDBUndo cached=%d", cached != nil);
     if (!cached) return;
     NSString *by = PVStr(u, @"fuid");
     if (by.length && [cached[@"fuid"] length] && ![by isEqualToString:cached[@"fuid"]]) return;
@@ -548,7 +547,7 @@ static id PVCellEntity(UIView *cell) {
     if (!r) {
         static NSMutableSet *logged; if (!logged) logged = [NSMutableSet set];
         NSNumber *g = @(PVLL(e, @"globalId"));
-        if (![logged containsObject:g]) { [logged addObject:g]; PVLog(@"recall: recalled cell gid=%@ but no copy kept", g); }
+        if (![logged containsObject:g]) { [logged addObject:g]; PVLog(@"recall: recalled cell but no copy kept"); }
         return;
     }
     NSString *line = [@"↩︎ Đã thu hồi: " stringByAppendingString:[[PVAntiRecall previewOf:r] stringByReplacingOccurrencesOfString:@"\n" withString:@" "]];

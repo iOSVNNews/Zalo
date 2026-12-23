@@ -2863,6 +2863,64 @@ static void glassChips(UIView *v, int depth) {
     }
     for (UIView *sub in v.subviews) glassChips(sub,depth+1);
 }
+static BOOL wallGlass(UIView *v) {
+    return v.window && liquidOn() && [prefs() boolForKey:@"pvx.appwall"] && [prefs() boolForKey:PVGlassHeaderKey] && NSClassFromString(@"UIGlassEffect");
+}
+// A holiday dresses these in a colour of its own, and only grey ones were known as chips.
+void PVXHintChip(UIView *chip) {
+    static char hueKey;
+    if (!wallGlass(chip) || chip.bounds.size.height < 20 || chip.bounds.size.width < 40) return;
+    unanimated(^{
+        UIColor *fill = chip.backgroundColor;
+        if (!fill && chip.layer.backgroundColor) fill = [UIColor colorWithCGColor:chip.layer.backgroundColor];
+        CGFloat r=0,g=0,b=0,a=0;
+        if (fill && [[fill resolvedColorWithTraitCollection:chip.traitCollection] getRed:&r green:&g blue:&b alpha:&a] && a > .05)
+            objc_setAssociatedObject(chip,&hueKey,MAX(r,MAX(g,b))-MIN(r,MIN(g,b)) > .08 ? [UIColor colorWithRed:r green:g blue:b alpha:.34] : nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if ([chip isKindOfClass:UIButton.class] && [(UIButton *)chip backgroundImageForState:UIControlStateNormal]) [(UIButton *)chip setBackgroundImage:nil forState:UIControlStateNormal];
+        chip.backgroundColor = UIColor.clearColor;
+        chip.layer.backgroundColor = nil;
+        chip.opaque = NO;
+        [backing(chip,chip.bounds,chip.bounds.size.height/2,YES) stain:objc_getAssociatedObject(chip,&hueKey)];
+        PVInkTree(chip);
+    });
+}
+// With a wider font the four of them ran out past the card, the last one to the edge of the
+// screen. Gaps give way first, then the room inside each.
+void PVXHintRow(UIView *chip) {
+    UIView *row = chip.superview;
+    if (!row || !wallGlass(chip)) return;
+    static char paddingKey;
+    NSMutableArray<UIView *> *all = [NSMutableArray array];
+    for (UIView *sub in row.subviews)
+        if ([sub isKindOfClass:chip.class] && !sub.hidden && fabs(CGRectGetMidY(sub.frame) - CGRectGetMidY(chip.frame)) < 6 && sub.bounds.size.width > 20) [all addObject:sub];
+    if (all.count < 2) return;
+    [all sortUsingComparator:^NSComparisonResult(UIView *a, UIView *b) { return a.frame.origin.x < b.frame.origin.x ? NSOrderedAscending : NSOrderedDescending; }];
+    CGFloat limit = [row convertPoint:CGPointMake(chip.window.bounds.size.width - 11,0) fromView:chip.window].x;
+    if ([row isKindOfClass:UIScrollView.class]) limit -= ((UIScrollView *)row).contentOffset.x;
+    CGFloat over = CGRectGetMaxX(all.lastObject.frame) - limit;
+    if (over < .5 || over > 90) return;
+    CGFloat spare = 0;
+    for (NSUInteger i = 1; i < all.count; i++) spare += MAX(0,CGRectGetMinX(all[i].frame) - CGRectGetMaxX(all[i-1].frame) - 5);
+    CGFloat fromGaps = MIN(over,spare), each = MIN(18,(over - fromGaps) / all.count), at = CGRectGetMinX(all.firstObject.frame);
+    SEL ask = NSSelectorFromString(@"horizontalPadding"), give = NSSelectorFromString(@"setHorizontalPadding:");
+    unanimated(^{
+        CGFloat x = at, before = 0;
+        for (NSUInteger i = 0; i < all.count; i++) {
+            UIView *v = all[i];
+            CGRect f = v.frame;
+            if (i) { CGFloat gap = f.origin.x - before; x += gap - (spare > 0 ? fromGaps * MAX(0,gap - 5) / spare : 0); }
+            before = CGRectGetMaxX(f);
+            f.origin.x = x; f.size.width -= each;
+            if (each > .1 && [v respondsToSelector:ask] && [v respondsToSelector:give]) {
+                NSNumber *own = objc_getAssociatedObject(v,&paddingKey);
+                if (!own) { own = @(((CGFloat (*)(id,SEL))objc_msgSend)(v,ask)); objc_setAssociatedObject(v,&paddingKey,own,OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+                ((void (*)(id,SEL,CGFloat))objc_msgSend)(v,give,MAX(3,own.doubleValue - each / 2));
+            }
+            v.frame = f;
+            x = CGRectGetMaxX(f);
+        }
+    });
+}
 static void composerHosts(UIView *v, int depth) {
     for (UIView *sub in v.subviews) {
         NSString *name = NSStringFromClass(sub.class);
@@ -2884,7 +2942,8 @@ static void glassPosts(UIScrollView *sv) {
             !named(content,@"ProfileBasicHeaderView",3) && !named(content,@"ProfileZStyleHeaderView",3);
         // Only undo our own: short rows may carry glass put there by other code.
         BOOL mine = objc_getAssociatedObject(content,&postKey) != nil;
-        if (post) backing(content,CGRectInset(content.bounds,7,2.5),16,YES);
+        // Faces and pictures begin eight points in: a card drawn in by seven had them on its rim.
+        if (post) backing(content,CGRectInset(content.bounds,2,2.5),16,YES);
         else if (mine) pane.hidden = YES;
         if (post != mine)
             objc_setAssociatedObject(content,&postKey,post ? @YES : nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);

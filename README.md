@@ -12,6 +12,12 @@
 
 Trên màn hình chính ứng dụng tên **Zalỏ**.
 
+## Bản 3.35.76
+
+- **Nhật ký trên máy không còn tên người, mã cuộc trò chuyện hay số tài khoản.** Bản xuất ra để gửi báo lỗi trước giờ đã lọc; nay tệp gốc trong máy cũng sạch, và tệp cũ bị xoá một lần.
+- **Tin trả lời story** có kính ở cả thẻ story lẫn lời nhắn.
+- **Tường nhà:** nút "Ảnh", "Video", "Album", "Nền chữ" có kính và không còn lòi ra khỏi thẻ; thẻ rộng ra nên ảnh, avatar không chạm viền.
+
 ## Bản 3.35.75
 
 - **Màn hình cuộc gọi:** nút kết thúc trong hơn, thấy rõ là Liquid Glass. Biểu tượng quay lại, video và mic rõ hơn lúc đang đổ chuông.

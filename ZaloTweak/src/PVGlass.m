@@ -208,6 +208,15 @@ static BOOL PVInMessageCell(UIView *v) {
 
 static PVGlassLook *PVAttachGlass(UIButton *b, UIView *cell);
 static UIView *PVBubbleCellOf(UIButton *bubble);
+// A message that answers a story has two bubbles: the words, and over them a card with the
+// story's picture and title, which is a button of its own.
+static UIButton *PVStoryButton(UIView *cell) {
+    static SEL ask; static dispatch_once_t once;
+    dispatch_once(&once, ^{ ask = NSSelectorFromString(@"storyMenuButton"); });
+    if (![cell respondsToSelector:ask]) return nil;
+    UIButton *b = ((id (*)(id, SEL))objc_msgSend)(cell, ask);
+    return [b isKindOfClass:UIButton.class] ? b : nil;
+}
 
 // Zalo's picture leaves a strip free at the side of the sender (it once held the tail).
 // The glass filled the whole button and stood out past everything inside the bubble.
@@ -341,8 +350,8 @@ static UIView *PVBubbleCellOf(UIButton *bubble) {
     UIView *cell = bubble.superview;
     for (int i = 0; cell && i < 5; i++, cell = cell.superview) {
         if (!PVIsBubbleCell(cell)) continue;
-        return [cell respondsToSelector:@selector(menuButton)] &&
-            ((id (*)(id, SEL))objc_msgSend)(cell, @selector(menuButton)) == bubble ? cell : nil;
+        if ([cell respondsToSelector:@selector(menuButton)] && ((id (*)(id, SEL))objc_msgSend)(cell, @selector(menuButton)) == bubble) return cell;
+        return PVStoryButton(cell) == bubble ? cell : nil;
     }
     return nil;
 }
@@ -438,10 +447,16 @@ static void PVGlassNameCard(UIView *cell, UIButton *b, BOOL on) {
         }
 }
 
+static void PVGlassBubbleOne(UIView *cell, UIButton *b);
 void PVGlassBubbleCell(UIView *cell) {
+    UIButton *story = PVStoryButton(cell);
+    if (story.superview) PVGlassBubbleOne(cell, story);
     if (![cell respondsToSelector:@selector(menuButton)]) return;
     UIButton *b = ((id (*)(id, SEL))objc_msgSend)(cell, @selector(menuButton));
     if (![b isKindOfClass:UIButton.class]) return;
+    PVGlassBubbleOne(cell, b);
+}
+static void PVGlassBubbleOne(UIView *cell, UIButton *b) {
     PVGlassLook *g = objc_getAssociatedObject(b, &kBubbleBackKey);
     BOOL want = PVGlassBubblesOn() && PVIsBubbleCell(cell) && !PVXPlainLook(cell,YES);
     // Outside ordinary messages the button is only known to sit behind the words

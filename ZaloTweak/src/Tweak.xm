@@ -1881,6 +1881,22 @@ static void PVCloseWeb(UIViewController *vc, int tries) {
 - (void)layoutSubviews { %orig; PVXGlassNotice((UIView *)self); }
 %end
 
+%hook ALStoryMessageTableItemCell
+- (void)applyMenuButtonImageConfigNormal:(id)normal highlighted:(id)pressed selected:(id)chosen {
+    PVGlassBubblePlan(normal);
+    %orig;
+    PVGlassBubblePlan(nil);
+}
+%end
+// The four shortcuts under "Noel của bạn thế nào?".
+%hook ZAHintFeedSuggestionButton
+- (void)layoutSubviews {
+    PVXHintRow((UIView *)self);
+    %orig;
+    PVXHintChip((UIView *)self);
+}
+%end
+
 %hook ALChatTableItemCell
 - (void)applyMenuButtonImageConfigNormal:(id)normal highlighted:(id)pressed selected:(id)chosen {
     PVGlassBubblePlan(normal);

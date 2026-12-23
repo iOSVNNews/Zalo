@@ -60,6 +60,8 @@ FOUNDATION_EXPORT void PVXLetterBars(UITableView *table);
 FOUNDATION_EXPORT void PVXSettingsSearch(UIViewController *vc, BOOL searching);
 FOUNDATION_EXPORT void PVXGlassChip(UIView *chip);
 FOUNDATION_EXPORT void PVXGlassFeed(UIView *footer);
+FOUNDATION_EXPORT void PVXHintChip(UIView *chip);   // the shortcuts on the wall page
+FOUNDATION_EXPORT void PVXHintRow(UIView *chip);
 FOUNDATION_EXPORT void PVXGlassBadge(UIView *badge);
 FOUNDATION_EXPORT void PVXGlassSigns(UIView *line);
 FOUNDATION_EXPORT void PVXGlassSwipe(UIView *button);
