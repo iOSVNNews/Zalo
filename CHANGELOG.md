@@ -1,5 +1,9 @@
 # Các bản Zalỏ
 
+## Bản 3.35.81
+
+- **Kính cho ba chỗ còn sót:** nút "Đăng bài" nổi trên trang cá nhân, dòng "đang soạn tin" trong chat, nút tròn xám ở "Liên hệ hỗ trợ".
+
 ## Bản 3.35.80
 
 - **Danh bạ có kính đủ mọi hàng**, bật hay tắt Liquid LS đều giữ. Trước đây hai danh sách phụ chỉ được gắn kính một lần lúc mở, hàng hiện ra sau thì không có; bật Liquid LS xong là mất hết.

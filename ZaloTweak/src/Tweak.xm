@@ -1632,6 +1632,12 @@ static id PVEmptyLike(id r) {
 %end
 
 %hook BaseChatTVC
+// "… đang soạn tin" above the message box.
+- (long long)checkDockTypingView { long long r = %orig; PVXGlassTyping(self); return r; }
+- (long long)setCornerViewTypingChat { long long r = %orig; PVXGlassTyping(self); return r; }
+%end
+
+%hook BaseChatTVC
 - (long long)getCurrentPhotoPickerQuality { return PV_ORIG ? kPVQualityOriginal : %orig; }
 %end
 

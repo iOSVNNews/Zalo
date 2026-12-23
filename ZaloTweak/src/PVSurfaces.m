@@ -12,6 +12,11 @@
 #import <objc/message.h>
 
 NSString *const PVInboxGlassKey = @"pvx.glass.inbox";
+@interface PVWeakBox : NSObject
+@property(nonatomic,weak) UIView *view;
+@end
+@implementation PVWeakBox
+@end
 static char rootKey, listKey, chatKey, rowKey, barKey;
 static NSHashTable<UIViewController *> *tabs, *chats;
 static UIImage *appImage, *chatImage, *callImage;
@@ -1439,7 +1444,11 @@ static UIViewController *pvOwningVC(UIView *view);
 static void dropRings(UIView *v, int depth);
 static BOOL friendAsk(UIView *cell);
 static void glassButton(UIView *button);
+static void refuseGrey(UIView *v);
 static PVPane *paneUnder(UIView *v, CGFloat radius);
+static BOOL greyFill(UIView *v);
+static void dropFill(UIView *v);
+void PVXGlassPostAction(UIView *button);
 extern void PVGlassChatBar(UIViewController *vc);
 // Zalo parks or slides some tab strips (Nhật Ký / Zalo Video, Của tôi / Khám phá,
 // the Danh bạ chips) under its solid header. With the header clear they showed
@@ -1616,6 +1625,65 @@ void PVXGlassAction(UIView *button) {
             }
         backing(button,button.bounds,MIN(size.height/2,MAX(12,button.layer.cornerRadius)),YES);
     });
+}
+// "… đang soạn tin": a dark box stuck to the edge of the screen, one corner round.
+void PVXGlassTyping(id chat) {
+    UIView *box = ivarView(chat,@"_viewTypingChat");
+    if (!box.window || box.hidden) return;
+    PVPane *pane = objc_getAssociatedObject(box,&backingKey);
+    CGSize size = box.bounds.size;
+    if (!liquidOn() || PVXPlainLook(box,YES) || size.height < 12 || size.height > 44 || size.width < 40) {
+        pane.hidden = YES; return;
+    }
+    unanimated(^{
+        refuseGrey(box);
+        box.backgroundColor = UIColor.clearColor; box.layer.backgroundColor = nil; box.opaque = NO;
+        box.layer.mask = nil; box.layer.borderWidth = 0; box.clipsToBounds = NO;
+        for (CALayer *layer in box.layer.sublayers) {
+            if ([layer.delegate isKindOfClass:UIView.class] || layer.bounds.size.width < size.width*.8) continue;
+            if (greyOrEmpty(layer.backgroundColor)) layer.backgroundColor = nil;
+            if ([layer isKindOfClass:CAShapeLayer.class] && greyOrEmpty(((CAShapeLayer *)layer).fillColor)) ((CAShapeLayer *)layer).fillColor = nil;
+        }
+        for (UIView *sub in box.subviews)
+            if (![sub isKindOfClass:PVPane.class] && ![sub isKindOfClass:UILabel.class] && sub.bounds.size.width >= size.width*.8 && greyFill(sub)) dropFill(sub);
+        PVPane *own = backing(box,CGRectMake(-4,-1,size.width+8,size.height+2),(size.height+2)/2,YES);
+        own.autoresizingMask = UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+        [own denseAt:.5];
+        // Zalo puts it back at the very edge each time it docks it.
+        CGRect at = box.frame;
+        if (at.origin.x < 6) { at.origin.x = 10; at.origin.y -= 3; box.frame = at; }
+    });
+}
+// "Đăng bài", hanging over a profile: a black pill that Zalo paints as a picture for each state.
+static UIView *postPill(UIView *v, int depth) {
+    static Class type; static dispatch_once_t once;
+    dispatch_once(&once,^{ type = NSClassFromString(@"_TtC12ZSOCCommonUI14BottomButtonV2"); });
+    if (!type) return nil;
+    for (UIView *sub in v.subviews) {
+        if ([sub isKindOfClass:type]) return sub;
+        if (depth > 0 && ![sub isKindOfClass:UIScrollView.class] && ![sub isKindOfClass:UIControl.class]) { UIView *in = postPill(sub,depth-1); if (in) return in; }
+    }
+    return nil;
+}
+static void glassPostPill(UIScrollView *sv) {
+    static char seenKey, heldKey;
+    CFTimeInterval now = CACurrentMediaTime();
+    if (now - [objc_getAssociatedObject(sv,&seenKey) doubleValue] < .15) return;
+    objc_setAssociatedObject(sv,&seenKey,@(now),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UIView *pill = [(PVWeakBox *)objc_getAssociatedObject(sv,&heldKey) view];
+    UIView *up = sv.superview;
+    for (int i = 0; !pill.window && up && i < 4 && ![up isKindOfClass:UIWindow.class]; i++, up = up.superview) pill = postPill(up,1);
+    if (!pill.window) return;
+    PVWeakBox *box = [PVWeakBox new]; box.view = pill;
+    objc_setAssociatedObject(sv,&heldKey,box,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UIView *button = ivarView(pill,@"mainButton");
+    if (!button.window || !liquidOn() || PVXPlainLook(button,NO)) return;
+    if (greyFill(pill)) dropFill(pill);
+    refuseGrey(button);
+    PVXGlassPostAction(button);
+    if (button.bounds.size.height < 24 || button.bounds.size.height > 64) return;
+    unanimated(^{ backing(button,button.bounds,button.bounds.size.height/2,YES); });
+    [(PVPane *)objc_getAssociatedObject(button,&backingKey) denseAt:.62];   // posts go by beneath it
 }
 // "Chụp ảnh", the first tile of the photo grid.
 void PVXGlassCamera(UIView *cell) {
@@ -1819,7 +1887,16 @@ static void clearBar(PVSurfaceState *state, UITableView *table, UIView *bar) {
 static void clearBars(PVSurfaceState *state, UITableView *table) {
     for (UIView *bar in table.subviews) clearBar(state,table,bar);
 }
+// A button that got glass and is given its grey again by Zalo each time its state changes.
+static char noGreyKey;
+static BOOL anyNoGrey;
+static void refuseGrey(UIView *v) {
+    anyNoGrey = YES;
+    objc_setAssociatedObject(v,&noGreyKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(v.layer,&noGreyKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
 CGColorRef PVXFilterLayerColor(CALayer *layer, CGColorRef color) {
+    if (anyNoGrey && color && objc_getAssociatedObject(layer,&noGreyKey) && liquidOn() && greyOrEmpty(color)) return NULL;
     return color && objc_getAssociatedObject(layer,&letterBarKey) && liquidOn() ? NULL : color;
 }
 /// A header as it joins the table, before it is ever drawn.
@@ -1845,8 +1922,23 @@ static BOOL wallBehind(void) {
 }
 // A row takes its glass when it is laid out itself. The pass over the whole list saw only
 // the rows that were there when a list was taken on: in Danh bạ every later one stayed bare.
+static void endDisc(UIView *cell) {
+    UIView *end = ivarView(cell,@"_rightButton");
+    if (!end.window || end.hidden || !liquidOn() || PVXPlainLook(end,NO)) return;
+    refuseGrey(end);
+    PVXGlassAction(end);
+}
 void PVXRowGlass(UIView *cell) {
     if (!cell.window || cell.hidden) return;
+    // "Liên hệ hỗ trợ": its round button is sized and painted after the row.
+    static Class support; static dispatch_once_t once;
+    dispatch_once(&once,^{ support = NSClassFromString(@"RightButtonIconSettingCell"); });
+    if (support && [cell isKindOfClass:support]) {
+        endDisc(cell);
+        __weak UIView *weak = cell;
+        dispatch_async(dispatch_get_main_queue(),^{ if (weak) endDisc(weak); });
+        return;
+    }
     UIView *list = cell.superview;
     for (int i = 0; list && i < 3 && !isList(list); i++) list = list.superview;
     PVSurfaceState *state = list && isList(list) ? objc_getAssociatedObject(list,&listKey) : nil;
@@ -3077,6 +3169,7 @@ static void glassComposers(UIScrollView *sv) {
         CFDictionarySetValue(others,(__bridge const void *)object_getClass(sv),NULL);
         return;
     }
+    if (sv.window && [name containsString:@"ProfileCollectionView"]) glassPostPill(sv);
     if (!sv.window || ![prefs() boolForKey:@"pvx.appwall"] || ![prefs() boolForKey:PVGlassHeaderKey] ||
         !NSClassFromString(@"UIGlassEffect")) return;
     // Every post on screen is walked here. Thirty times a second is enough, with
@@ -5302,6 +5395,7 @@ UIColor *PVXFilterViewBgColor(UIView *v, UIColor *color) {
     UIColor *held = PVComposerFilterColor(v,color);
     if (held != color) return held;
     if (objc_getAssociatedObject(v,&letterBarKey) && liquidOn()) return UIColor.clearColor;
+    if (anyNoGrey && objc_getAssociatedObject(v,&noGreyKey) && liquidOn() && greyOrEmpty([color resolvedColorWithTraitCollection:v.traitCollection].CGColor)) return UIColor.clearColor;
     if (sheets.count && v.window && !(kindOf(v) & PVKindLeave) && neutralFor(color,v.traitCollection))
         for (UIView *sheet in sheets)
             if (v.bounds.size.width >= sheet.bounds.size.width*.7 && [v isDescendantOfView:sheet]) { v.opaque = NO; return UIColor.clearColor; }
