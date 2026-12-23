@@ -1,5 +1,11 @@
 # Các bản Zalỏ
 
+## Bản 3.35.82
+
+- **Bớt khựng khi mở Danh bạ:** ba danh sách của trang này nằm chồng nhau, giờ chỉ gắn kính ngay cho danh sách đang thấy, hai cái dưới làm sau từng hàng một.
+- **Rời app rồi quay lại không phải tô lại cả ứng dụng:** iOS chụp màn hình hai kiểu sáng và tối lúc rời app, mod tưởng đổi giao diện nên tô lại gần 4.000 khung hai lần. Kính cũng hết rụng vì chuyện này.
+- Nhật ký ghi rõ mỗi lần khựng thì phần của Zalỏ chiếm bao nhiêu.
+
 ## Bản 3.35.81
 
 - **Kính cho ba chỗ còn sót:** nút "Đăng bài" nổi trên trang cá nhân, dòng "đang soạn tin" trong chat, nút tròn xám ở "Liên hệ hỗ trợ".

@@ -94,6 +94,9 @@ void PVInkUse(UIImage *wallpaper, UITraitCollection *traits, BOOL dimmed) {
     NSString *accent = [d stringForKey:@"pvx.accent"];
     NSString *state = on ? [NSString stringWithFormat:@"%d%d%@",dark,dimmed,accent ?: @""] : nil;
     if (state == gState || ([state isEqualToString:gState] && gWall == wallpaper)) return;
+    // Leaving the app, iOS takes its picture once light and once dark. That is no change of theme,
+    // and everything was painted over twice for it. Asked again when the app is back.
+    if (gState && UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) return;
     gState = state; gWall = wallpaper;
     BOOL had = gInk != nil;
     gInk = nil;

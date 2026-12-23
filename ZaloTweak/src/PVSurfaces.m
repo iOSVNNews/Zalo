@@ -105,11 +105,18 @@ BOOL PVXOwnCallWall(void) {
 }
 // Our changes often run inside a transition or keyboard animation. Without this
 // the old solid colours fade out and new backgrounds slide or grow into place.
+// How much of a stall is the mod's own, for the log.
+static CFTimeInterval ownCost;
+static int ownDepth;
+double PVXCostBegin(void) { return ownDepth++ ? 0 : CACurrentMediaTime(); }
+void PVXCostEnd(double began) { if (!--ownDepth && began > 0) ownCost += CACurrentMediaTime()-began; }
 static void unanimated(void (^changes)(void)) {
+    double cost = PVXCostBegin();
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     [UIView performWithoutAnimation:changes];
     [CATransaction commit];
+    PVXCostEnd(cost);
 }
 // Zalo's "RightMenu" screens (group and My Documents info) are whole pages.
 static BOOL popupName(NSString *low) {
@@ -876,7 +883,17 @@ static void collectLists(UIView *v, CGSize screen, int depth, NSMutableArray<UIV
     for (UIView *sub in v.subviews) collectLists(sub,screen,depth+1,out);
 }
 // Large lists lying on top of each other (not one inside the other).
+static NSArray<UIView *> *findStacked(UIViewController *vc);
 static NSArray<UIView *> *stackedLists(UIViewController *vc) {
+    static __weak UIViewController *of; static NSPointerArray *kept; static CFTimeInterval at;
+    CFTimeInterval now = CACurrentMediaTime();
+    if (of == vc && now-at < (kept.count ? .3 : .06)) { NSArray *all = kept.allObjects; if (all.count == kept.count) return all; }
+    NSArray<UIView *> *found = findStacked(vc);
+    of = vc; at = now; kept = NSPointerArray.weakObjectsPointerArray;
+    for (UIView *v in found) [kept addPointer:(__bridge void *)v];
+    return found;
+}
+static NSArray<UIView *> *findStacked(UIViewController *vc) {
     UIViewController *page = vc;
     if (tabPage(vc)) {
         page = vc.tabBarController.selectedViewController ?: vc;
@@ -966,7 +983,7 @@ static UIImage *wallImage(NSURL *url) {
 @property(nonatomic,strong) NSHashTable<UIView *> *hiddenBgs, *nonOpaque;
 @property(nonatomic,strong) NSMapTable<UIView *,UIBackgroundConfiguration *> *configs;
 @property(nonatomic,strong) NSHashTable<PVPane *> *rows;
-@property(nonatomic) BOOL glassEnabled, updating;
+@property(nonatomic) BOOL glassEnabled, updating, ready, waiting;
 @end
 static BOOL neutralFor(UIColor *color, UITraitCollection *traits) {
     if (!color) return NO;
@@ -1392,7 +1409,46 @@ static void decorateRow(PVSurfaceState *state, UIView *cell) {
     if (state.glassEnabled) rowLines(cell,w,2);
     PVInkTree(content);
 }
+// Danh bạ lays three lists on one another and only the upper one is seen. A piece of glass for
+// every row of all three, in the one frame the page opens in, was felt as a hitch.
+static BOOL liesUnder(UIScrollView *list) {
+    UIView *page = list;
+    for (int up = 0; page.superview && up < 8 && ![page.superview isKindOfClass:UIWindow.class]; up++, page = page.superview) {
+        BOOL past = NO;
+        for (UIView *other in page.superview.subviews) {
+            if (other == page) { past = YES; continue; }
+            if (!past || other.hidden || other.alpha < .05 || other.bounds.size.height < list.bounds.size.height*.6 ||
+                fabs(CGRectGetMidX(other.frame)-CGRectGetMidX(page.frame)) > page.bounds.size.width*.4) continue;
+            NSMutableArray<UIView *> *in = [NSMutableArray array];
+            collectLists(other,list.window.bounds.size,8,in);
+            for (UIView *above in in) if ([[(id)above visibleCells] count]) return YES;
+        }
+    }
+    return NO;
+}
+static void dressLater(PVSurfaceState *state) {
+    if (state.waiting) return;
+    state.waiting = YES;
+    __weak PVSurfaceState *weak = state;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.45*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        PVSurfaceState *now = weak;
+        now.waiting = NO; now.ready = YES;
+        NSArray *cells = isList(now.list) ? [(id)now.list visibleCells] : nil;
+        for (NSUInteger i = 0; i < cells.count; i++) {
+            __weak UIView *cell = cells[i];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(i*.034*NSEC_PER_SEC)),dispatch_get_main_queue(),^{ if (cell) PVXRowGlass(cell); });
+        }
+    });
+}
+static BOOL holdBack(PVSurfaceState *state) {
+    if (state.ready || state.passCount > 40) return NO;
+    if (state.waiting) return YES;
+    if (!state.list.window || !liesUnder(state.list)) { state.ready = YES; return NO; }
+    dressLater(state);
+    return YES;
+}
 static void decorateRows(PVSurfaceState *state, UIView *parent, int depth) {
+    if (!depth && state.glassEnabled && holdBack(state)) return;
     for (UIView *cell in parent.subviews) {
         if (state.glassEnabled && cell.bounds.size.height > 0 && cell.bounds.size.height <= 1.1 &&
             cell.bounds.size.width >= state.list.bounds.size.width*.4) { hideLine(cell); continue; }
@@ -1942,7 +1998,14 @@ void PVXRowGlass(UIView *cell) {
     UIView *list = cell.superview;
     for (int i = 0; list && i < 3 && !isList(list); i++) list = list.superview;
     PVSurfaceState *state = list && isList(list) ? objc_getAssociatedObject(list,&listKey) : nil;
-    if (!state.glassEnabled || state.updating || state.list != list || ![list isDescendantOfView:state.root]) return;
+    if (!state.glassEnabled || state.updating || state.list != list || ![list isDescendantOfView:state.root] || holdBack(state)) return;
+    // Laid out again with its glass in place, as on every touch: once in a while is enough.
+    static char lookedKey;
+    CFTimeInterval now = CACurrentMediaTime();
+    PVPane *has = objc_getAssociatedObject(contentOf(cell),&rowKey);
+    if (has && !has.hidden && has.superview == contentOf(cell) && fabs(has.bounds.size.height+5-contentOf(cell).bounds.size.height) < 1 &&
+        now-[objc_getAssociatedObject(cell,&lookedKey) doubleValue] < .25) return;
+    objc_setAssociatedObject(cell,&lookedKey,@(now),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     state.updating = YES;
     BOOL deep = state.deep; state.deep = YES;
     unanimated(^{ decorateRow(state,cell); });
@@ -4837,6 +4900,15 @@ static void dropTabs(UIViewController *vc) {
     }
 }
 // Where the time goes when the app hitches: main-thread turns over 0.2 s.
+static void watchReturn(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once,^{
+        [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil
+            queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *note) {
+                for (UIViewController *vc in tabs.allObjects) if (vc.viewIfLoaded.window) PVXApplyAppWallpaper(vc);
+            }];
+    });
+}
 static void watchStalls(void) {
     static dispatch_once_t once;
     dispatch_once(&once,^{
@@ -4845,7 +4917,7 @@ static void watchStalls(void) {
         CFRunLoopObserverRef observer = CFRunLoopObserverCreateWithHandler(NULL,
             kCFRunLoopAfterWaiting|kCFRunLoopBeforeWaiting, true, LONG_MAX, ^(CFRunLoopObserverRef o, CFRunLoopActivity activity) {
                 CFTimeInterval now = CACurrentMediaTime();
-                if (activity == kCFRunLoopAfterWaiting) { woke = now; return; }
+                if (activity == kCFRunLoopAfterWaiting) { woke = now; ownCost = 0; return; }
                 CFTimeInterval busy = woke ? now-woke : 0;
                 woke = 0;
                 if (busy < .2 || busy > 10 || logged >= 40 ||
@@ -4854,7 +4926,7 @@ static void watchStalls(void) {
                 UIViewController *top = UIApplication.sharedApplication.keyWindow.rootViewController;
                 if ([top isKindOfClass:UITabBarController.class]) top = ((UITabBarController *)top).selectedViewController;
                 if ([top isKindOfClass:UINavigationController.class]) top = ((UINavigationController *)top).topViewController;
-                PVLog(@"perf: main busy %.0f ms at %@", busy*1000, NSStringFromClass(top.class));
+                PVLog(@"perf: main busy %.0f ms own=%.0f at %@", busy*1000, ownCost*1000, NSStringFromClass(top.class));
             });
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, kCFRunLoopCommonModes);
         CFRelease(observer);
@@ -4887,7 +4959,9 @@ static void watchFields(void) {
 static void applyApp(UIViewController *vc);
 void PVXApplyAppWallpaper(UIViewController *vc) { unanimated(^{ applyApp(vc); }); }
 static void applyApp(UIViewController *vc) {
-    watchStalls(); watchFields(); leaveSearch();
+    watchStalls(); watchFields(); leaveSearch(); watchReturn();
+    // The light and the dark picture iOS takes of a screen that is left: nothing is dressed anew.
+    if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground && objc_getAssociatedObject(vc,&rootKey)) return;
     // Light or dark, wallpaper or none: what may carry glass differs, so start over.
     static int lastPlain = -1;
     if (vc.viewIfLoaded.window) {

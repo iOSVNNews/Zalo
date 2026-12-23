@@ -1233,8 +1233,10 @@ static void PVAttachTabPress(UIView *v) {
 }
 - (void)layoutSubviews {
     %orig;
+    double cost = PVXCostBegin();
     PVXMakeCellTransparent(self);
     PVXRowGlass(self);
+    PVXCostEnd(cost);
 }
 - (void)setBackgroundColor:(UIColor *)color {
     %orig(PVXShouldKeepCellClear(self, color) ? UIColor.clearColor : color);
@@ -1936,7 +1938,9 @@ static void PVCloseWeb(UIViewController *vc, int tries) {
 - (void)layoutSubviews {
     %orig;
     [PVAntiRecall.shared decorateCell:(UIView *)self];
+    double cost = PVXCostBegin();
     PVGlassBubbleCell((UIView *)self);
+    PVXCostEnd(cost);
     PVXGlassChatButtons((UIView *)self);
     PVXGlassNames((UIView *)self);
     PVXBubbleWords((UIView *)self);
