@@ -569,15 +569,19 @@ static void greatFace(UIWindow *window, CGPoint from, NSString *set, NSString *f
 }
 static CGPoint fingerAt;
 static CFTimeInterval fingerWhen;
+static __weak UIWindow *fingerIn;
 void PVSuperTouched(UIEvent *event, UIWindow *window) {
     if (event.type != UIEventTypeTouches || !super_()) return;
     UITouch *touch = event.allTouches.anyObject;
     if (!touch) return;
     fingerAt = [window convertPoint:[touch locationInView:window] toCoordinateSpace:window.screen.coordinateSpace];
-    fingerWhen = CACurrentMediaTime();
+    fingerWhen = CACurrentMediaTime(); fingerIn = window;
 }
 static UIWindow *underneath(void) {
-    UIWindow *best = nil;
+    // A story may have a window of its own over the app's: then the one that was touched.
+    UIWindow *mine = fingerIn, *best = nil;
+    if (mine && !mine.hidden && mine.alpha > .5 && mine.rootViewController && mine.windowLevel > UIWindowLevelNormal && mine.windowLevel < UIWindowLevelStatusBar &&
+        CACurrentMediaTime() - fingerWhen < 3 && CGRectEqualToRect(mine.bounds,mine.screen.bounds) && ![NSStringFromClass(mine.class) containsString:@"TextEffects"]) return mine;
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes)
         if ([scene isKindOfClass:UIWindowScene.class] && scene.activationState == UISceneActivationStateForegroundActive)
             for (UIWindow *w in ((UIWindowScene *)scene).windows)
@@ -605,6 +609,41 @@ void PVSuperGiven(NSString *icon) {
         logOnce([NSString stringWithFormat:@"super: %@ set=%@ picture=%d %@",face ?: @"other",set ?: @"0",picture != nil,again ? @"little" : @"great"]);
         greatFace(window,from,set,face,picture,again);
     });
+}
+
+// Nhật ký and stories know a reaction by number; the letters stand in a list of theirs.
+static id ask(id who, NSString *name) {
+    SEL sel = NSSelectorFromString(name);
+    return [who respondsToSelector:sel] ? ((id (*)(id,SEL))objc_msgSend)(who,sel) : nil;
+}
+void PVSuperLiked(UIView *button) {
+    id data = ask(button,@"likeData");
+    SEL liked = NSSelectorFromString(@"isLiked");
+    if (![data respondsToSelector:liked] || ((BOOL (*)(id,SEL))objc_msgSend)(data,liked)) return;      // it is being taken back
+    PVSuperGiven(@"/-heart");
+}
+void PVSuperPost(id manager, long long number) {
+    id config = ask(manager,@"reactionConfig"), item = nil;
+    for (NSString *name in @[@"getReactionConfigItemWithID:",@"getDefaultReactionConfigItemWithID:"]) {
+        SEL sel = NSSelectorFromString(name);
+        if (!item && [config respondsToSelector:sel]) item = ((id (*)(id,SEL,long long))objc_msgSend)(config,sel,number);
+    }
+    NSString *letters = ask(item,@"effectText");
+    if ([letters isKindOfClass:NSString.class] && letters.length) PVSuperGiven(letters);
+    else logOnce(@"super: post set=0 picture=0 great");
+}
+void PVSuperStory(UIView *bar, id number) {
+    NSString *letters = nil;
+    for (NSString *list in @[@"reactionModels",@"sourceReactionModels"]) {
+        NSArray *models = ask(bar,list);
+        if (![models isKindOfClass:NSArray.class]) continue;
+        for (id model in models) {
+            id one = ask(model,@"effectId");
+            if (!letters.length && one && [[one description] isEqualToString:[number description]]) letters = ask(model,@"emoticonText");
+        }
+    }
+    if ([letters isKindOfClass:NSString.class] && letters.length) PVSuperGiven(letters);
+    else logOnce(@"super: story set=0 picture=0 great");
 }
 
 #pragma mark - Choosing
@@ -661,7 +700,7 @@ static UIImage *strip(NSString *set, CGFloat width) {
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)table { return 2; }
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section { return section ? kSets : 2; }
 - (NSString *)tableView:(UITableView *)table titleForFooterInSection:(NSInteger)section {
-    return section ? @"Chỉ máy bạn thấy các hình này. Khi bấm, bạn vẫn gửi cảm xúc thường của Zalo. Đủ cả 89 biểu tượng trong danh sách mở bằng dấu +." : @"Siêu cảm xúc: bạn thả cảm xúc vào tin nhắn thì cả đàn bay khắp màn hình, mỗi kiểu bay một cách. Bấm nhanh nhiều lần thì bung nhỏ hơn. Chạm vào dòng này để xem thử lần lượt. Không bay khi máy bật Giảm chuyển động hoặc Tiết kiệm pin.";
+    return section ? @"Chỉ máy bạn thấy các hình này. Khi bấm, bạn vẫn gửi cảm xúc thường của Zalo. Đủ cả 89 biểu tượng trong danh sách mở bằng dấu +." : @"Siêu cảm xúc: bạn thả cảm xúc ở tin nhắn, Nhật ký hoặc story thì cả đàn bay khắp màn hình, mỗi kiểu bay một cách. Bấm nhanh nhiều lần thì bung nhỏ hơn. Chạm vào dòng này để xem thử lần lượt. Không bay khi máy bật Giảm chuyển động hoặc Tiết kiệm pin.";
 }
 - (CGFloat)rowWidth { return self.tableView.bounds.size.width - 40 - 32 - 44; }   // card margins, its own, the tick
 - (CGFloat)tableView:(UITableView *)table heightForRowAtIndexPath:(NSIndexPath *)path { return path.section ? 54 + MAX(20,floor(self.rowWidth / 7)) : 52; }

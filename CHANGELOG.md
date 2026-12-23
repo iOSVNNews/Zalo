@@ -1,5 +1,10 @@
 # Các bản Zalỏ
 
+## Bản 3.35.87
+
+- **Siêu cảm xúc có cả ở Nhật ký và story:** chạm "Thích", chọn cảm xúc ở hàng hiện ra khi giữ, hoặc thả cảm xúc vào story.
+- **Tường nhà:** nút "Thích" và số người thả nằm gọn trong một viên kính, viên số bình luận không còn đè lên biểu tượng. Bài viết mờ dần ở thanh tab thay vì bị cắt ngang, và không chạy đè lên đồng hồ.
+
 ## Bản 3.35.86
 
 - **Siêu cảm xúc** như Facebook VN: bạn thả cảm xúc vào tin nhắn thì cả đàn biểu tượng bay khắp màn hình, theo bộ bạn đang chọn. Tim văng tứ phía, like phun lên, haha lăn lộn, wow lao vào mặt, buồn đổ mưa, phẫn nộ nổ tung. Các biểu tượng còn lại bay theo tâm trạng của chúng. Bấm nhanh nhiều lần thì bung nhỏ hơn. Chỉ máy bạn thấy, bên kia vẫn nhận cảm xúc thường. Bật sẵn; tắt và xem thử ở Hình nền và kính → Trang trí → Bộ biểu tượng cảm xúc.

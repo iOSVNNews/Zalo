@@ -1063,6 +1063,11 @@ static BOOL neutralFor(UIColor *color, UITraitCollection *traits) {
     return NO;
 }
 static BOOL neutral(UIColor *color) { return neutralFor(color, nil); }
+static BOOL feedList(UIScrollView *sv) {
+    static Class feed; static dispatch_once_t once;
+    dispatch_once(&once,^{ feed = NSClassFromString(@"_TtC12ZSOCCommonUI32ZSOCTimelineCustomCollectionView"); });
+    return feed && [sv isKindOfClass:feed];
+}
 @implementation PVSurfaceState { CGFloat _clipTop; }
 - (instancetype)init {
     if ((self = [super init])) {
@@ -1140,6 +1145,10 @@ static BOOL neutral(UIColor *color) { return neutralFor(color, nil); }
     if (fabs(inset.bottom-_appliedBottom) > .5) {
         inset.bottom = _appliedBottom;
         list.contentInset = inset;
+    }
+    if (feedList(list)) {                                              // has edges of its own
+        if (_clip && list.layer.mask == _clip) list.layer.mask = nil;
+        return;
     }
     if (list.layer.mask && list.layer.mask != _clip) return;
     if (!overlap) {
@@ -1537,6 +1546,7 @@ static void shoot(UIView *v, UIWindow *w, int depth, NSMutableString *out, int *
 static void wallList(UIScrollView *sv);
 static char backingKey;
 static BOOL liquidOn(void);
+static BOOL wallBehind(void);
 static BOOL dropPlates(UIView *v, CGRect *plate);
 static NSHashTable<UIView *> *sheets;   // bottom sheets that carry glass
 static BOOL greyOrEmpty(CGColorRef color);
@@ -2002,8 +2012,50 @@ static void tuckStrips(UIView *v, int depth) {
         else if (depth < 4 && ![sub isKindOfClass:UIScrollView.class]) tuckStrips(sub,depth+1);
     }
 }
+// Nhật ký runs the whole height of the page, up to the tab bar and no further: posts were cut
+// off there in a straight line, and went over the clock at the top. They melt away at both ends.
+static void feedEdges(UIScrollView *sv) {
+    static char edgeKey;
+    if (!feedList(sv)) return;
+    CAGradientLayer *edge = objc_getAssociatedObject(sv,&edgeKey);
+    UIWindow *window = sv.window;
+    CGRect at = window ? [sv convertRect:sv.bounds toView:nil] : CGRectZero;
+    CGFloat tall = sv.bounds.size.height;
+    if (!window || !liquidOn() || !wallBehind() || tall < 240 || (sv.layer.mask && sv.layer.mask != edge)) {
+        if (edge && sv.layer.mask == edge && window) sv.layer.mask = nil;
+        return;
+    }
+    UIViewController *vc = pvOwningVC(sv);
+    UINavigationBar *nav = vc.navigationController.navigationBar;
+    UITabBar *bar = vc.tabBarController.tabBar;
+    CGFloat safe = window.safeAreaInsets.top, from = 0, full = 0, fade = 1, gone = 1;
+    CGFloat under = nav.window == window && !nav.hidden && nav.alpha > .05 ? CGRectGetMaxY([nav convertRect:nav.bounds toView:nil]) : safe+16;
+    BOOL up = under-CGRectGetMinY(at) > 8 && under < window.bounds.size.height*.3;
+    if (up) { from = (safe-4-CGRectGetMinY(at))/tall; full = (under-CGRectGetMinY(at))/tall; }
+    CGFloat top = bar.window == window && !bar.hidden && bar.alpha > .05 ? CGRectGetMinY([bar convertRect:bar.bounds toView:nil]) : 0;
+    BOOL down = top > window.bounds.size.height*.6 && CGRectGetMaxY(at) > top-8;
+    if (down) {
+        CGFloat last = MIN(CGRectGetMaxY(at),top+11);
+        fade = (last-38-CGRectGetMinY(at))/tall; gone = (last-CGRectGetMinY(at))/tall;
+    }
+    if (!up && !down) { if (edge && sv.layer.mask == edge) sv.layer.mask = nil; return; }
+    from = MIN(1,MAX(0,from)); full = MIN(1,MAX(from,full)); fade = MIN(1,MAX(full,fade)); gone = MIN(1,MAX(fade,gone));
+    if (!edge) {
+        edge = [CAGradientLayer layer];
+        objc_setAssociatedObject(sv,&edgeKey,edge,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    NSArray *stops = @[ @0, @(from), @(full), @(fade), @(gone), @1 ];
+    id full_ = (id)UIColor.blackColor.CGColor, none = (id)[UIColor colorWithWhite:0 alpha:0].CGColor;
+    if (![edge.locations isEqualToArray:stops] || !edge.colors) {
+        edge.locations = stops;
+        edge.colors = @[ up ? none : full_, up ? none : full_, full_, full_, down ? none : full_, down ? none : full_ ];
+    }
+    if (!CGRectEqualToRect(edge.frame,sv.bounds)) edge.frame = sv.bounds;
+    if (sv.layer.mask != edge) sv.layer.mask = edge;
+}
 void PVXWallList(UIScrollView *sv) {
     unanimated(^{
+        feedEdges(sv);
         if (sv.superview && parkedStrip(sv.superview)) tuckStrip(sv.superview);
         tuckNear(sv);
         glassComposers(sv);
@@ -3534,6 +3586,9 @@ static BOOL datePill(UIView *v) {
     return YES;
 }
 static void feedPills(UIView *v, int depth) {
+    static Class like; static dispatch_once_t once;
+    dispatch_once(&once,^{ like = NSClassFromString(@"ZASocialLikeButton"); });
+    if (like && [v isKindOfClass:like]) { PVXGlassLike(v); return; }
     if (depth <= 12 && ![v isKindOfClass:PVPane.class] && datePill(v)) return;
     if (depth > 12 || v.hidden || [v isKindOfClass:PVPane.class] || [v isKindOfClass:UILabel.class] ||
         [v isKindOfClass:UIImageView.class] || [v isKindOfClass:UIVisualEffectView.class]) return;
@@ -3635,9 +3690,29 @@ void PVXGlassFeed(UIView *footer) {
             if (weak) placePills(weak);
         });
 }
+static void noPill(UIView *part) { if (part) ((PVPane *)objc_getAssociatedObject(part,&pillKey)).hidden = YES; }
+static BOOL insideLike(UIView *v) {
+    for (UIView *up = v.superview; up; up = up.superview) if ([NSStringFromClass(up.class) isEqualToString:@"ZASocialLikeButton"]) return YES;
+    return NO;
+}
 static void placePills(UIView *footer) {
+    // The faces and their number at the end of "Thích": the button's capsule holds them too.
+    if ([NSStringFromClass(footer.class) isEqualToString:@"ZAFeedReactionInfoView"] && insideLike(footer)) {
+        for (NSString *name in @[ @"_reactionContainerView", @"_commentLabel" ]) noPill(ivarView(footer,name));
+        PVInkTree(footer);
+        dropRings(ivarView(footer,@"_topReactionView"),4);
+        return;
+    }
+    UIView *box = [NSStringFromClass(footer.class) isEqualToString:@"ZATimelineFeedFooterActionView"] ? ivarView(footer,@"_commentContainerView") : nil;
+    if (box) {
+        noPill(box); noPill(ivarView(footer,@"_commentLabel"));
+        CGSize size = box.bounds.size;
+        if (liquidOn() && size.height >= 22 && size.height <= 52 && size.width >= 28) { pillFill(box); backing(box,box.bounds,size.height/2,YES); }
+        else ((PVPane *)objc_getAssociatedObject(box,&backingKey)).hidden = YES;
+    }
     for (NSString *name in @[ @"_likeButton", @"_commentButton", @"_commentContainerView", @"_recentLikesView",
                               @"_quickButton", @"_privacyButton", @"_reactionContainerView", @"_commentLabel" ]) {
+        if (box && [name hasPrefix:@"_comment"]) continue;
         Ivar ivar = class_getInstanceVariable(footer.class,name.UTF8String);
         const char *type = ivar ? ivar_getTypeEncoding(ivar) : NULL;
         if (!type || type[0] != '@') continue;
@@ -3666,15 +3741,21 @@ static UIView *ivarView(UIView *owner, NSString *name) {
     id value = type && type[0] == '@' ? object_getIvar(owner,ivar) : nil;
     return [value isKindOfClass:UIView.class] ? value : nil;
 }
-// "Thích | ❤ 4" has its own pill: the glass goes exactly on it.
+// "Thích | ❤ 4" is one capsule, with Zalo's own line between the halves. Each half used to
+// carry a glass of its own inside it.
 void PVXGlassLike(UIView *button) {
-    UIView *card = ivarView(button,@"_likeContainerView");
-    if (!card || card.bounds.size.width < 40) card = button;
-    CGSize size = card.bounds.size;
-    PVPane *pane = objc_getAssociatedObject(card,&backingKey);
+    CGSize size = button.bounds.size;
+    PVPane *pane = objc_getAssociatedObject(button,&backingKey);
     if (!liquidOn() || size.height < 22 || size.height > 52 || size.width < 40) { pane.hidden = YES; return; }
-    pillFill(card);
-    backing(card,card.bounds,size.height/2,YES);
+    UIView *words = ivarView(button,@"_likeContainerView");
+    if (words) {
+        if (objc_getAssociatedObject(words,&backingKey)) dropBacking(words);
+        UIColor *fill = words.backgroundColor;
+        if (fill && greyOrEmpty([fill resolvedColorWithTraitCollection:words.traitCollection].CGColor)) { words.backgroundColor = UIColor.clearColor; words.opaque = NO; }
+        if (words.layer.borderWidth > 0 && greyOrEmpty(words.layer.borderColor)) words.layer.borderWidth = 0;
+    }
+    pillFill(button);
+    backing(button,button.bounds,size.height/2,YES);
 }
 // The black rings around likers' avatars are too heavy over a picture.
 static void softRing(CALayer *layer) {

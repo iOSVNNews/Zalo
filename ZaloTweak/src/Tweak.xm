@@ -834,6 +834,13 @@ static BOOL gMenuOpening;
     %orig;
     PVXGlassLike((UIView *)self);
 }
+- (void)_handleTapGesture:(id)tap { PVSuperLiked((UIView *)self); %orig; }
+%end
+%hook ZAFeedReactionManager
+- (void)reactionPanel:(id)panel didTapReactionID:(long long)number { PVSuperPost(self, number); %orig; }
+%end
+%hook UXStoryMediaPage
+- (void)storyReactionBar:(id)bar didSelectReactionId:(id)number sourceView:(id)view { PVSuperStory((UIView *)bar, number); %orig; }
 %end
 
 %hook ZSFeedRecentLikesView
