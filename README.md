@@ -12,6 +12,10 @@
 
 Trên màn hình chính ứng dụng tên **Zalỏ**.
 
+## Bản 3.35.75
+
+- **Màn hình cuộc gọi:** nút kết thúc trong hơn, thấy rõ là Liquid Glass. Biểu tượng quay lại, video và mic rõ hơn lúc đang đổ chuông.
+
 ## Bản 3.35.74
 
 - **Tắt cuộc gọi xong tiếng vẫn ở chế độ thoại:** việc nạp lại nhạc chuông sau mỗi cuộc gọi đã vô tình bật lại âm thanh kiểu thoại, nên video, tin thoại phát nhỏ ở loa trong. Giờ không bật lại nữa, và vài giây sau khi cuộc gọi kết thúc âm thanh được trả về bình thường.

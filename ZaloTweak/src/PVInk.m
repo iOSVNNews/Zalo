@@ -731,13 +731,16 @@ UIImage *PVInkCallSign(UIImage *image, int *kind) {
             else if (plate.r > .7 && plate.g < .6 && plate.b < .6) *kind = 2;
             else if (MAX(plate.r,MAX(plate.g,plate.b)) < .5) *kind = 1;
             if (*kind) {
-                float low = MIN(plate.r,MIN(plate.g,plate.b));
+                float low = MIN(plate.r,MIN(plate.g,plate.b)), peak = 0;
+                // A button that cannot be used yet has a faint sign: on glass it was hardly there.
+                for (int i = 0; i < b.w*b.h && a < .75; i++) peak = MAX(peak,(b.px[4*i+3]/255.f-a)/(1-a));
+                float lift = peak > .08f && peak < .6f ? .6f/peak : 1;
                 for (int i = 0; i < b.w*b.h; i++) {
                     unsigned char *p = b.px+4*i;
                     float pa = p[3]/255.f, t;
                     if (a < .75) t = (pa-a)/(1-a);
                     else t = pa < .02 ? 0 : (MIN(p[0],MIN(p[1],p[2]))/255.f/pa-low)/(1-low)*pa;
-                    t = t < .06f ? 0 : t > 1 ? 1 : t;
+                    t = t < .06f ? 0 : t*lift > 1 ? 1 : t*lift;
                     float k = a < .75 && pa > .01f ? t/pa : 0;     // the sign keeps its colour
                     if (a < .75) for (int c = 0; c < 3; c++) p[c] = (unsigned char)MIN(255*t,p[c]*k);
                     else p[0] = p[1] = p[2] = (unsigned char)(255*t);

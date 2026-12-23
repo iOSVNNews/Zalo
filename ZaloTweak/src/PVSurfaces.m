@@ -5805,7 +5805,7 @@ void PVXCallButton(UIButton *button) {
         PVPane *mine = backing(button,at,side/2,YES);
         if (mine.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) mine.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
         static UIColor *red; static dispatch_once_t once;
-        dispatch_once(&once,^{ red = [UIColor colorWithRed:.93 green:.2 blue:.2 alpha:.78]; });
+        dispatch_once(&once,^{ red = [UIColor colorWithRed:1 green:.12 blue:.12 alpha:.4]; });
         [mine stain:kind == 2 ? red : nil];
     });
 }
