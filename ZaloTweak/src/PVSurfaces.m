@@ -5,6 +5,7 @@
 #import "PVLog.h"
 #import "PVGlass.h"
 #import "PVInk.h"
+#import "PVStyle.h"
 #import "PVDiscCore.h"
 #import <AVFoundation/AVFoundation.h>
 #import <objc/runtime.h>
@@ -5746,4 +5747,100 @@ void PVXStatusPart(void) {
     if (waiting || !statusPage) return;
     waiting = YES;
     dispatch_async(dispatch_get_main_queue(),^{ waiting = NO; if (statusPage) statusDress(statusPage); });
+}
+
+#pragma mark - The call page
+
+static char callKindKey;
+UIImage *PVXCallSign(UIButton *button, UIImage *image, UIControlState state) {
+    if (!image || !liquidOn()) return image;
+    int kind = 0;
+    UIImage *sign = PVInkCallSign(image,&kind);
+    if (state == UIControlStateNormal) {
+        objc_setAssociatedObject(button,&callKindKey,@(kind),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [button setNeedsLayout];
+    }
+    return sign;
+}
+void PVXCallButton(UIButton *button) {
+    PVPane *pane = objc_getAssociatedObject(button,&backingKey);
+    int kind = [objc_getAssociatedObject(button,&callKindKey) intValue];
+    CGRect at = button.imageView.frame;
+    if (at.size.width < 20) at = button.bounds;
+    CGFloat side = MIN(at.size.width,at.size.height);
+    if (!kind || !liquidOn() || side < 24 || side > 140) { pane.hidden = YES; return; }
+    at = CGRectMake(CGRectGetMidX(at)-side/2,CGRectGetMidY(at)-side/2,side,side);
+    unanimated(^{
+        PVPane *mine = backing(button,at,side/2,YES);
+        if (mine.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) mine.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        static UIColor *red; static dispatch_once_t once;
+        dispatch_once(&once,^{ red = [UIColor colorWithRed:.93 green:.2 blue:.2 alpha:.78]; });
+        [mine stain:kind == 2 ? red : nil];
+    });
+}
+// "Bạn đang dùng loa ngoài" and the other short notes under the name.
+void PVXCallNote(UIView *note) {
+    UIView *plate = ivarView(note,@"_backgroundView");
+    if (![plate isKindOfClass:UIView.class] || !liquidOn()) return;
+    CGSize size = plate.bounds.size;
+    PVPane *pane = objc_getAssociatedObject(plate,&backingKey);
+    BOOL fill = plate.backgroundColor && CGColorGetAlpha(plate.backgroundColor.CGColor) > .04;
+    if (!fill && !pane) return;
+    if (size.width < 30 || size.height < 14 || size.height > 120) { pane.hidden = YES; return; }
+    unanimated(^{
+        if (fill) dropFill(plate);
+        PVPane *mine = backing(plate,plate.bounds,MIN(size.height/2,16),YES);
+        if (mine.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) mine.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    });
+}
+// The blue behind a voice call gives way to the app's wallpaper. A picture the other person or
+// Zalo set for calls, one chosen in Zalỏ, and a video call's empty background all stay.
+void PVXCallBack(UIView *back, int plain) {
+    static char plainKey;
+    if (plain >= 0) objc_setAssociatedObject(back,&plainKey,@(plain),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    BOOL want = [objc_getAssociatedObject(back,&plainKey) boolValue] && [prefs() boolForKey:@"pvx.appwall"] && !PVStyleHasCallPicture();
+    PVWallSlice *cover = coverIn(back);
+    if (want && !appImage) appImage = wallImage(PVXAppWallURL());
+    if (!want || !appImage) { if (cover && !cover.hidden) { cover.hidden = YES; [cover displayVideo:nil]; } return; }
+    unanimated(^{
+        PVWallSlice *mine = cover;
+        if (!mine) {
+            mine = [[PVWallSlice alloc] initWithPicture:appImage soften:1];
+            mine.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+            mine.frame = back.bounds;
+            mine.autoresizingMask = UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+            UIView *shade = [[UIView alloc] initWithFrame:mine.bounds];
+            shade.autoresizingMask = mine.autoresizingMask;
+            shade.backgroundColor = [UIColor colorWithWhite:0 alpha:.3];
+            shade.layer.zPosition = 1;
+            [mine addSubview:shade];
+            if (!covers) covers = NSHashTable.weakObjectsHashTable;
+            [covers addObject:mine]; watchCovers();
+            [back addSubview:mine];
+            PVLog(@"ui: cover extra=%@ glass=%d", NSStringFromClass(back.class), liquidOn());
+        }
+        mine.hidden = NO;
+        if (back.subviews.lastObject != mine && mayMove(mine)) [back bringSubviewToFront:mine];
+        [mine align];
+    });
+}
+
+#pragma mark - Beside and inside a message
+
+// The name over a bubble that has no room for it, and the round sign of a file.
+void PVXGlassNames(UIView *cell) {
+    if (!chatGlass(cell)) return;
+    UIView *name = ivarView(cell,@"_ownerLabelBackground");
+    if ([name isKindOfClass:UIView.class]) {
+        CGSize size = name.bounds.size;
+        PVPane *pane = objc_getAssociatedObject(name,&backingKey);
+        if (!name.hidden && size.width >= 20 && size.height >= 12 && size.height <= 44 && (pane || greyFill(name)))
+            unanimated(^{ if (greyFill(name)) dropFill(name); backing(name,name.bounds,size.height/2,YES); });
+        else pane.hidden = YES;
+    }
+    static Class file; static dispatch_once_t once;
+    dispatch_once(&once,^{ file = NSClassFromString(@"ALFileTableItemCell"); });
+    if (!file || ![cell isKindOfClass:file]) return;
+    UIView *sign = ivarView(cell,@"_stateDlButton");
+    if ([sign isKindOfClass:UIView.class] && !sign.hidden) unanimated(^{ disc(sign,NO); });
 }

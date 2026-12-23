@@ -12,6 +12,12 @@
 
 Trên màn hình chính ứng dụng tên **Zalỏ**.
 
+## Bản 3.35.73
+
+- **Màn hình cuộc gọi:** nền xanh thay bằng hình nền của bạn, các nút tròn và dòng "Bạn đang dùng loa ngoài" là Liquid Glass, nút kết thúc là kính đỏ. Nút đang bật vẫn màu trắng để dễ nhận. Ảnh nền gọi đã chọn riêng thì giữ nguyên.
+- **Viên đếm giờ ghi âm** dời xuống dưới chữ "Zalo HD", không đè lên nữa.
+- **Liquid Glass** cho nút tải tròn trong tin tệp và viên tên người gửi trong nhóm.
+
 ## Bản 3.35.72
 
 - **Trang "Cập nhật trạng thái"** hiện hình nền của bạn thay cho màu xanh, và các khung biểu tượng là Liquid Glass. Tuyết rơi và chữ của Zalo giữ nguyên.

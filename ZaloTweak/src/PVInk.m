@@ -704,3 +704,57 @@ UIImage *PVInkWithoutPlate(UIImage *image) {
     objc_setAssociatedObject(image,&plateKey,out ?: (id)NSNull.null,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return out;
 }
+
+// A button of the call page is one picture, disc and sign together. The disc goes, glass takes
+// its place. kind: 0 leave it (white means "on"), 1 a see-through disc, 2 the red one.
+UIImage *PVInkCallSign(UIImage *image, int *kind) {
+    static char doneKey, kindKey;
+    *kind = 0;
+    if (!image.CGImage || image.isSymbolImage) return image;
+    NSNumber *known = objc_getAssociatedObject(image,&kindKey);
+    if (known) { *kind = known.intValue; return objc_getAssociatedObject(image,&doneKey) ?: image; }
+    UIImage *made = nil;
+    PVBits b = bitsOf(image.CGImage,280);
+    if (b.px && b.w >= 40 && abs(b.w-b.h) <= b.w/10) {
+        // The disc's own colour, read near its rim where no sign reaches.
+        int spots[4][2] = { {b.w/2,b.h/10}, {b.w/2,b.h-1-b.h/10}, {b.w/10,b.h/2}, {b.w-1-b.w/10,b.h/2} };
+        float sum[4] = {0,0,0,0}, least = 255, most = 0;
+        for (int i = 0; i < 4; i++) {
+            unsigned char *p = b.px+4*(spots[i][1]*b.w+spots[i][0]);
+            for (int c = 0; c < 4; c++) sum[c] += p[c]/4.f;
+            least = MIN(least,p[3]); most = MAX(most,p[3]);
+        }
+        float a = sum[3]/255;
+        if (a > .04 && most-least < 40) {
+            PVRGB plate = { sum[0]/255/a, sum[1]/255/a, sum[2]/255/a };
+            if (a < .75) *kind = 1;
+            else if (plate.r > .7 && plate.g < .6 && plate.b < .6) *kind = 2;
+            else if (MAX(plate.r,MAX(plate.g,plate.b)) < .5) *kind = 1;
+            if (*kind) {
+                float low = MIN(plate.r,MIN(plate.g,plate.b));
+                for (int i = 0; i < b.w*b.h; i++) {
+                    unsigned char *p = b.px+4*i;
+                    float pa = p[3]/255.f, t;
+                    if (a < .75) t = (pa-a)/(1-a);
+                    else t = pa < .02 ? 0 : (MIN(p[0],MIN(p[1],p[2]))/255.f/pa-low)/(1-low)*pa;
+                    t = t < .06f ? 0 : t > 1 ? 1 : t;
+                    float k = a < .75 && pa > .01f ? t/pa : 0;     // the sign keeps its colour
+                    if (a < .75) for (int c = 0; c < 3; c++) p[c] = (unsigned char)MIN(255*t,p[c]*k);
+                    else p[0] = p[1] = p[2] = (unsigned char)(255*t);
+                    p[3] = (unsigned char)(255*t);
+                }
+                CGImageRef out = imageOf(b);
+                if (out) {
+                    CGFloat scale = image.scale*CGImageGetWidth(out)/MAX(1,CGImageGetWidth(image.CGImage));
+                    made = [[UIImage imageWithCGImage:out scale:MAX(.1,scale) orientation:image.imageOrientation] imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+                    CGImageRelease(out);
+                    objc_setAssociatedObject(made,&kindKey,@(*kind),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                } else *kind = 0;
+            }
+        }
+    }
+    free(b.px);
+    objc_setAssociatedObject(image,&kindKey,@(*kind),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (made) objc_setAssociatedObject(image,&doneKey,made,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return made ?: image;
+}

@@ -1152,3 +1152,15 @@ static UIImage *PVAssetGlyph(PVAsset asset) {
 }
 @end
 UIViewController *PVStyleController(void) { return [[PVThemeController alloc] initWithStyle:UITableViewStyleInsetGrouped]; }
+
+// The call page itself is on screen, not its small window.
+BOOL PVStyleCallPageShown(void) {
+    UIWindow *window = PVFindCallWindow();
+    UIViewController *vc = PVVisibleCall(window.rootViewController,0);
+    return vc && fullCall(vc.viewIfLoaded);
+}
+// A picture chosen for calls comes before the wallpaper.
+BOOL PVStyleHasCallPicture(void) {
+    return [NSUserDefaults.standardUserDefaults boolForKey:PVStyleActive] &&
+        (PVAssetName(PVRingingImage).length || PVAssetName(PVConnectedImage).length);
+}

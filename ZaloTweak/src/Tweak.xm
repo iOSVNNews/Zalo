@@ -1822,6 +1822,28 @@ static void PVCloseWeb(UIViewController *vc, int tries) {
 - (void)setPosition:(CGPoint)at { %orig; PVXGlassDate((CALayer *)self, -1); }
 - (void)setBounds:(CGRect)bounds { %orig; PVXGlassDate((CALayer *)self, -1); }
 %end
+// The call page.
+%hook NZButton
+- (void)setImage:(UIImage *)image forState:(UIControlState)state { UIImage *sign = PVXCallSign((UIButton *)self, image, state); %orig(sign, state); }
+- (void)layoutSubviews { %orig; PVXCallButton((UIButton *)self); }
+%end
+%hook ZCallIconLabelView
+- (void)layoutSubviews { %orig; PVXCallNote((UIView *)self); }
+%end
+%hook ZCallFullDeviceStatusView
+- (void)layoutSubviews { %orig; PVXCallNote((UIView *)self); }
+%end
+%hook _TtC17ZACallComponentUI20ZACallbackgroundView
+- (void)layoutSubviews { %orig; PVXCallBack((UIView *)self, -1); }
+- (void)showNormalBackgroundWithAnimated:(BOOL)animated { %orig; PVXCallBack((UIView *)self, 1); }
+- (void)showDimNormalBackground { %orig; PVXCallBack((UIView *)self, 1); }
+- (void)showDimNormalBackgroundWithAnimated:(BOOL)animated { %orig; PVXCallBack((UIView *)self, 1); }
+- (void)showImageBackgroundWithAnimated:(BOOL)animated { %orig; PVXCallBack((UIView *)self, 0); }
+- (void)showDimImageBackgroundWithAnimated:(BOOL)animated { %orig; PVXCallBack((UIView *)self, 0); }
+- (void)showImageBackgroundWith:(id)image identifier:(id)name animated:(BOOL)animated { %orig; PVXCallBack((UIView *)self, 0); }
+- (void)showDimImageBackgroundWith:(id)image identifier:(id)name animated:(BOOL)animated { %orig; PVXCallBack((UIView *)self, 0); }
+- (void)hideAllViews { %orig; PVXCallBack((UIView *)self, 0); }
+%end
 // "Cập nhật trạng thái", a page drawn by Zalo's server.
 %hook _TtC15ZSOCEmojiStatus18EmojiStatusManager
 - (void)openEmojiStatusComposerWithSource:(long long)source { PVXStatusAsked(); %orig; }
@@ -1882,6 +1904,7 @@ static void PVCloseWeb(UIViewController *vc, int tries) {
     [PVAntiRecall.shared decorateCell:(UIView *)self];
     PVGlassBubbleCell((UIView *)self);
     PVXGlassChatButtons((UIView *)self);
+    PVXGlassNames((UIView *)self);
     PVXBubbleWords((UIView *)self);
     PVUTapCopy((UIView *)self);
 }

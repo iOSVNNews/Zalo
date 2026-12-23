@@ -149,6 +149,11 @@ FOUNDATION_EXPORT UIColor *PVXFilterViewBgColor(UIView *v, UIColor *color);
 FOUNDATION_EXPORT void PVXSurfaceReturned(UIViewController *vc);
 FOUNDATION_EXPORT void PVXGlassSwitch(UIView *bar);           // a pill with two or three choices
 FOUNDATION_EXPORT void PVXGlassDate(CALayer *text, int shown);  // the day beside the scroll bar; 1 it comes, 0 it goes, -1 it moved
+FOUNDATION_EXPORT UIImage *PVXCallSign(UIButton *button, UIImage *image, UIControlState state);  // the call page
+FOUNDATION_EXPORT void PVXCallButton(UIButton *button);
+FOUNDATION_EXPORT void PVXCallNote(UIView *note);
+FOUNDATION_EXPORT void PVXCallBack(UIView *back, int plain);   // 1 Zalo's blue, 0 something else, -1 as before
+FOUNDATION_EXPORT void PVXGlassNames(UIView *cell);            // sender's name, round sign of a file
 FOUNDATION_EXPORT void PVXStatusAsked(void);                  // "Cập nhật trạng thái" is about to open
 FOUNDATION_EXPORT void PVXStatusPage(UIViewController *vc);   // wallpaper and glass for it
 FOUNDATION_EXPORT void PVXStatusPart(void);                   // it drew a part anew

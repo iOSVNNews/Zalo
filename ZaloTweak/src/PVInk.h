@@ -31,3 +31,4 @@ FOUNDATION_EXPORT void PVInkBubble(UIView *cell);
 FOUNDATION_EXPORT void PVInkLead(UIImageView *view);      // the sign at the start of a settings row
 FOUNDATION_EXPORT void PVInkValue(UILabel *label);        // the words at its end
 FOUNDATION_EXPORT void PVInkSwitch(CALayer *track);       // the coloured part of a switch that is on
+FOUNDATION_EXPORT UIImage *PVInkCallSign(UIImage *image, int *kind);   // a call button without its disc

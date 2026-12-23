@@ -36,7 +36,7 @@
 #import "PVExtras.h"
 #import "PVUtility.h"
 
-NSString *PVVersion(void) { return @"3.35.72"; }
+NSString *PVVersion(void) { return @"3.35.73"; }
 #import <AVKit/AVKit.h>
 #import <AVFoundation/AVFoundation.h>
 
@@ -873,6 +873,7 @@ static NSString *PVCount(NSUInteger n, NSString *unit) { return n ? [NSString st
     PVPillWindow *_pill;
     PVRecPill *_label;
     NSTimer *_tick;
+    NSLayoutConstraint *_top;
     BOOL _offers;                                // the pill stands for "start", not for a recording
 }
 
@@ -920,14 +921,24 @@ static NSString *PVCount(NSUInteger n, NSString *unit) { return n ? [NSString st
     [root.view addSubview:_label];
     [NSLayoutConstraint activateConstraints:@[
         [_label.centerXAnchor constraintEqualToAnchor:root.view.centerXAnchor],
-        [_label.topAnchor constraintEqualToAnchor:root.view.safeAreaLayoutGuide.topAnchor constant:2],
+        _top = [_label.topAnchor constraintEqualToAnchor:root.view.safeAreaLayoutGuide.topAnchor constant:PVStyleCallPageShown() ? 62 : 2],
     ]];
     _pill.hidden = NO;
     [self tick];
     _tick = [NSTimer scheduledTimerWithTimeInterval:1 target:self selector:@selector(tick) userInfo:nil repeats:YES];
 }
 
+// On the call page Zalo has its name and "HD" at the top: below those, above the picture.
+- (void)stepAside {
+    CGFloat want = PVStyleCallPageShown() ? 62 : 2;
+    if (!_top || _top.constant == want) return;
+    _top.constant = want;
+    if (UIAccessibilityIsReduceMotionEnabled()) return;
+    [UIView animateWithDuration:.25 animations:^{ [self->_pill.rootViewController.view layoutIfNeeded]; }];
+}
+
 - (void)tick {
+    [self stepAside];
     if (_offers) { [_label showReady]; return; }
     [PVRecorder.shared filmIfVideo];
     NSDate *since = PVRecorder.shared.recordingSince;
@@ -937,7 +948,7 @@ static NSString *PVCount(NSUInteger n, NSString *unit) { return n ? [NSString st
 
 - (void)hidePill {
     [_tick invalidate]; _tick = nil;
-    _pill.hidden = YES; _pill = nil; _label = nil;
+    _pill.hidden = YES; _pill = nil; _label = nil; _top = nil;
 }
 
 - (void)pillTapped {
