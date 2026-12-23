@@ -17,6 +17,10 @@ FOUNDATION_EXPORT void PVFacesChanged(void);
 FOUNDATION_EXPORT NSString *PVFacesName(void);
 FOUNDATION_EXPORT UIViewController *PVFacesController(void);
 
+/// Siêu cảm xúc: a reaction one gives in a chat flies over the whole screen as a crowd.
+FOUNDATION_EXPORT void PVSuperGiven(NSString *icon);     // Zalo is sending this reaction for the person
+FOUNDATION_EXPORT void PVSuperTouched(UIEvent *event, UIWindow *window);   // where the crowd starts from
+
 /// Hiệu ứng theo mùa: "12" Tết, "13" Noel, nil for the rest of the year.
 FOUNDATION_EXPORT NSString *PVSeason(void);
 FOUNDATION_EXPORT void PVSeasonStart(void);

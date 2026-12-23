@@ -1,5 +1,9 @@
 # Các bản Zalỏ
 
+## Bản 3.35.86
+
+- **Siêu cảm xúc** như Facebook VN: bạn thả cảm xúc vào tin nhắn thì cả đàn biểu tượng bay khắp màn hình, theo bộ bạn đang chọn. Tim văng tứ phía, like phun lên, haha lăn lộn, wow lao vào mặt, buồn đổ mưa, phẫn nộ nổ tung. Các biểu tượng còn lại bay theo tâm trạng của chúng. Bấm nhanh nhiều lần thì bung nhỏ hơn. Chỉ máy bạn thấy, bên kia vẫn nhận cảm xúc thường. Bật sẵn; tắt và xem thử ở Hình nền và kính → Trang trí → Bộ biểu tượng cảm xúc.
+
 ## Bản 3.35.85
 
 - **Thông báo "Bạn đã được xóa khỏi nhóm" chỉ hiện một lần.** Máy chủ báo lại vụ bị xoá cũ mỗi lần mở app, Zalo tưởng là mới nên hiện thanh thông báo nổi đè lên danh sách. Zalỏ nhớ nhóm đã báo và cho qua im lặng; vào lại nhóm rồi bị xoá lần nữa thì vẫn báo. Nhật ký xuất ra giờ ghi cả dòng "left groups".

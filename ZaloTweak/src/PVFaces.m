@@ -148,11 +148,14 @@ static void sway(PVFaceLayer *f, NSString *name, CGFloat side, NSString *set) {
         [f addSublayer:one];
     }
 }
+static char moodOf(NSInteger n) {
+    static const char mood[] = "-hrhhhrpbbhrrpppbrrrrrhbsrrdrssbrrsdrddspssssssssrpprrddsrrpdrdsrrrrspbppbsrrbrbpbbbbrrdss";     // by number, from 1
+    return n > 0 && n < (NSInteger)sizeof mood - 1 ? mood[n] : 'b';
+}
 // The other pictures move as a whole, each after its mood.
 static void stir(PVFaceLayer *f, NSInteger n, CGFloat side) {
     if (still()) return;
-    static const char mood[] = "-hrhhhrpbbhrrpppbrrrrrhbsrrdrssbrrsdrddspssssssssrpprrddsrrpdrdsrrrrspbppbsrrbrbpbbbbrrdss";     // by number, from 1
-    char m = n < (NSInteger)sizeof mood - 1 ? mood[n] : 'b';
+    char m = moodOf(n);
     if (m == 'h') [f addAnimation:move(@"transform.rotation.z",@[@0,@-.12,@.10,@-.08,@.06,@0,@0],1.6) forKey:@"a"];             // laughs
     else if (m == 'p') [f addAnimation:move(@"transform.scale",@[@1,@1.12,@.97,@1.07,@1,@1],1.5) forKey:@"a"];                  // beats
     else if (m == 's') [f addAnimation:move(@"transform.translation.x",@[@0,@(-side * .03),@(side * .03),@(-side * .03),@(side * .02),@0,@0,@0],1.2) forKey:@"a"];      // shakes
@@ -352,6 +355,258 @@ UIImage *PVFacesImage(NSString *icon, UIImage *theirs) {
     return image ?: theirs;
 }
 
+#pragma mark - Siêu cảm xúc
+
+// Ported from Facebook VN: a reaction given in a chat breaks into a crowd that flies over the whole
+// screen. Only this phone draws it; what is sent stays Zalo's one reaction.
+static NSString *const kNoSuper = @"pvx.super.off";
+typedef enum { Love, Like, Haha, Wow, Sad, Angry, Care } Way;
+static BOOL super_(void) { return ![prefs() boolForKey:kNoSuper]; }
+static Way wayOf(NSString *face) {
+    if (numbered(face)) {                                              // after their mood, as they move in the row
+        switch (moodOf(face.integerValue)) { case 'h': return Haha; case 'p': return Love; case 's': return Angry; case 'd': return Sad; case 'r': return Care; default: return Like; }
+    }
+    NSUInteger i = [@[@"love",@"like",@"haha",@"wow",@"sad",@"angry"] indexOfObject:face ?: @""];
+    return i == NSNotFound ? Love : (Way)i;
+}
+static UIImage *drawn(NSString *key, void (^draw)(void)) {
+    static NSCache<NSString *,UIImage *> *kept; static dispatch_once_t once;
+    dispatch_once(&once,^{ kept = [NSCache new]; kept.countLimit = 20; });
+    UIImage *image = [kept objectForKey:key];
+    if (image) return image;
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.scale = 3; format.opaque = NO;
+    image = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(88,88) format:format] imageWithActions:^(__unused UIGraphicsImageRendererContext *context) { draw(); }];
+    if (image) [kept setObject:image forKey:key];
+    return image;
+}
+static UIImage *sign(NSString *letter) {
+    return drawn([@"sign " stringByAppendingString:letter],^{
+        NSDictionary *how = @{NSFontAttributeName:[UIFont systemFontOfSize:68]};
+        CGSize wide = [letter sizeWithAttributes:how];
+        [letter drawAtPoint:CGPointMake(44 - wide.width / 2,44 - wide.height / 2) withAttributes:how];
+    });
+}
+// A face of the set, or one of its pictures by name.
+static UIImage *flyer(NSString *set, NSString *what) {
+    BOOL picture = [what containsString:@"_"];
+    if (!art(picture ? what : baseOf(set,what))) return nil;
+    return drawn([NSString stringWithFormat:@"%@ %@",set,what],^{
+        if (!picture) drawFace(set,what,CGRectMake(0,0,88,88));
+        else [art(what) drawInRect:CGRectMake(0,[what isEqual:kGlasses] ? 8 : 0,88,88)];
+    });
+}
+// Zalo's own picture, where no set is chosen or the reaction is one the sets do not know.
+static UIImage *theirs(NSString *icon) {
+    Class cls = NSClassFromString(@"ESDataManager");
+    SEL one = NSSelectorFromString(@"sharedESDataManager"), get = NSSelectorFromString(@"getImageFromEmoticonEmojiString:withSize:shouldCache:");
+    id manager = [cls respondsToSelector:one] ? ((id (*)(id,SEL))objc_msgSend)(cls,one) : nil;
+    if (![manager respondsToSelector:get]) return nil;
+    UIImage *image = ((id (*)(id,SEL,id,CGSize,BOOL))objc_msgSend)(manager,get,icon,CGSizeMake(88,88),NO);
+    return [image isKindOfClass:UIImage.class] && image.CGImage ? image : nil;
+}
+static double between(double low, double high) { return low + (high - low) * arc4random_uniform(10001) / 10000.; }
+static int flying;
+static UIView *skyOver(UIWindow *window) {
+    UIView *sky = [[UIView alloc] initWithFrame:window.bounds];
+    sky.userInteractionEnabled = NO; sky.isAccessibilityElement = NO; sky.accessibilityElementsHidden = YES;
+    sky.layer.zPosition = 9000;                                        // the menu that is just closing stays below
+    [window addSubview:sky];
+    return sky;
+}
+static void clearAfter(UIView *sky, double seconds) {
+    flying++;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)((seconds + .1) * NSEC_PER_SEC)),dispatch_get_main_queue(),^{ flying--; [sky removeFromSuperview]; });
+}
+static CALayer *flyingOne(UIView *sky, UIImage *picture, UIImage *star, CGFloat side, int i) {
+    CALayer *one = [CALayer layer];
+    one.contents = (id)picture.CGImage; one.contentsGravity = kCAGravityResizeAspect; one.minificationFilter = kCAFilterTrilinear;
+    one.bounds = CGRectMake(0,0,side,side); one.opacity = 0;
+    [sky.layer addSublayer:one];
+    if (star && side > 30) {                                           // it glints on the way
+        CALayer *spark = [CALayer layer];
+        CGFloat wide = side * .42;
+        spark.contents = (id)star.CGImage; spark.bounds = CGRectMake(0,0,wide,wide); spark.opacity = 0;
+        spark.position = CGPointMake(side * (i % 2 ? .28 : .70),side * (i % 3 ? .30 : .55));
+        CAKeyframeAnimation *see = move(@"opacity",@[@0,@1,@0,@0],.62 + .11 * (i % 4)), *size = move(@"transform.scale",@[@.2,@1.2,@.2,@.2],.62 + .11 * (i % 4));
+        see.timeOffset = size.timeOffset = .13 * (i % 5);
+        [spark addAnimation:see forKey:@"a"]; [spark addAnimation:size forKey:@"b"];
+        [one addSublayer:spark];
+    }
+    return one;
+}
+static CAKeyframeAnimation *keys(NSString *path, NSArray *values, NSArray<NSNumber *> *times) {
+    CAKeyframeAnimation *a = [CAKeyframeAnimation animationWithKeyPath:path];
+    a.values = values; a.keyTimes = times;
+    return a;
+}
+static NSValue *at(CGFloat x, CGFloat y) { return [NSValue valueWithCGPoint:CGPointMake(x,y)]; }
+// The great one: it swells where the face was given, and a crowd of it follows, each face in a way of
+// its own. A heart is thrown to every side, a thumb goes up like a fountain, a laugh tumbles about, a
+// wonder comes at the eye, tears rain, anger bursts, and an embrace floats up among hearts.
+static void greatFace(UIWindow *window, CGPoint from, NSString *set, NSString *face, UIImage *picture, BOOL little) {
+    if (!window || !picture || flying > 4 || still()) return;
+    Way kind = wayOf(face);
+    BOOL own = !numbered(face);                                        // the six: tears, flames and stars go with them
+    CGSize screen = window.bounds.size;
+    CGFloat wide = screen.width, tall = screen.height;
+    UIView *sky = skyOver(window);
+    UIImage *star = glittering(set) ? PVArt(@"spark") : nil, *other = nil;
+    if (own && kind == Sad) other = sign(@"💧");
+    else if (own && kind == Angry) other = sign(@"🔥");
+    else if (own && kind == Wow) other = sign(@"✨");
+    else if (own && kind == Haha && glittering(set) && art(kGlasses)) other = flyer(set,kGlasses);
+    if (festive(set)) other = flyer(set,[set stringByAppendingString:@"_prop"]) ?: other;   // petals, or snow
+    CFTimeInterval now = [sky.layer convertTime:CACurrentMediaTime() fromLayer:nil], last = little ? .8 : 1.1;
+    CATransform3D deep = CATransform3DIdentity; deep.m34 = -1 / 420.;
+    sky.layer.sublayerTransform = deep;
+    CGPoint centre = little ? CGPointMake(from.x,from.y - 60) : CGPointMake(wide / 2,MIN(from.y,tall * .52));
+    CALayer *first = flyingOne(sky,picture,star,little ? 84 : MIN(210,wide * .46),0);
+    CAAnimationGroup *pop = [CAAnimationGroup animation];
+    NSMutableArray *acts = [NSMutableArray arrayWithObjects:
+        keys(@"position",@[at(from.x,from.y),at(centre.x,centre.y),at(centre.x,centre.y + (kind == Sad ? 40 : 0))],@[@0,@.30,@1]),
+        keys(@"transform.scale",@[@.15,@1.12,@.94,@1.04,kind == Sad ? @.8 : kind == Wow ? @2.4 : @1.5],@[@0,@.30,@.45,@.62,@1]),
+        keys(@"opacity",@[@0,@1,@1,@0],@[@0,@.10,@.66,@1]),nil];
+    if (kind == Angry) [acts addObject:keys(@"transform.rotation.z",@[@0,@0,@-.16,@.16,@-.16,@.16,@-.12,@0],@[@0,@.28,@.36,@.44,@.52,@.60,@.68,@1])];
+    if (kind == Haha) [acts addObject:keys(@"transform.rotation.z",@[@0,@-.28,@.26,@-.24,@.20,@0],@[@0,@.30,@.42,@.54,@.66,@1])];
+    if (kind == Like) [acts addObject:keys(@"transform.rotation.z",@[@.5,@-.35,@.08,@0,@0],@[@0,@.30,@.45,@.62,@1])];
+    pop.animations = acts; pop.duration = little ? .8 : 1.05; pop.beginTime = now;
+    [first addAnimation:pop forKey:@"fly"];
+    static const int crowd[] = {64,54,52,42,66,58,44};
+    int count = little ? 14 : crowd[kind];
+    CAMediaTimingFunction *straight = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear], *burst = [CAMediaTimingFunction functionWithControlPoints:.10:.80:.30:1];
+    for (int i = 0; i < count; i++) {
+        BOOL odd = other && (own && kind == Sad && !festive(set) ? i % 3 != 0 : i % 3 == 1);
+        CGFloat side = little ? between(16,42) : i % 13 == 0 ? between(96,136) : i % 4 == 0 ? between(56,86) : between(18,48);
+        if (odd) side = MIN(side,52);
+        CALayer *one = flyingOne(sky,odd ? other : picture,odd || i % 5 ? nil : star,side,i);
+        int hand = i % 2 ? 1 : -1;
+        double angle = i * 2.39996 + between(-.25,.25), reach = between(.20,1.25), lean = between(.25,.9) * hand, over = between(.6,1.1) * (i % 3 ? 1 : -1);
+        double wait = (CGFloat[]){.26,.62,1.0}[i % 3] + between(0,.24), length = between(2.2,3.6);
+        CGFloat sway = between(16,46) * hand;
+        UIBezierPath *path = [UIBezierPath bezierPath];
+        CAKeyframeAnimation *go = [CAKeyframeAnimation animationWithKeyPath:@"position"], *grow = keys(@"transform.scale",@[@.2,@1.15,@1,@.85],@[@0,@.20,@.36,@1]), *spin = keys(@"transform.rotation.z",@[@0,@(lean),@(-lean * .5),@(lean * .4)],nil), *flip = nil, *show = keys(@"opacity",@[@0,@1,@1,@0],@[@0,@.06,@.70,@1]);
+        if (kind == Like) {                                            // up, over, and down past the edge
+            CGFloat top = little ? centre.y - between(40,300) : between(-.04,.46) * tall, away = little ? between(-190,190) : between(-.85,.85) * wide, low = little ? from.y + 60 : tall + side;
+            [path moveToPoint:centre];
+            [path addQuadCurveToPoint:CGPointMake(centre.x + away,low) controlPoint:CGPointMake(centre.x + away * .45,2 * top - (centre.y + low) / 2)];
+            wait = (little ? .10 : .22) + i * (little ? .02 : .026); length = little ? between(1.0,1.5) : between(1.7,2.4);
+            go.timingFunctions = @[straight];
+            spin.values = @[@(-lean * .4),@(lean),@(lean * 2.2)];
+            show.values = @[@0,@1,@1,little ? @0 : @.9]; show.keyTimes = @[@0,@.05,little ? @.6 : @.9,@1];
+        } else if (kind == Haha) {                                     // thrown, laughing, then let fall
+            CGPoint thrown = CGPointMake(centre.x + cos(angle) * reach * wide * .60,centre.y + sin(angle) * reach * tall * .40);
+            [path moveToPoint:centre];
+            [path addQuadCurveToPoint:thrown controlPoint:CGPointMake((centre.x + thrown.x) / 2,MIN(centre.y,thrown.y) - 60)];
+            [path addLineToPoint:CGPointMake(thrown.x + sway * .3,thrown.y + 10)];
+            [path addQuadCurveToPoint:CGPointMake(thrown.x + sway * 2,tall + side) controlPoint:CGPointMake(thrown.x + sway,thrown.y - 40)];
+            go.keyTimes = @[@0,@.22,@.62,@1];
+            go.timingFunctions = @[burst,straight,[CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseIn]];
+            spin.values = @[@0,@(lean),@-.34,@.34,@-.34,@.34,@-.30,@.30,@(lean * 3)]; spin.keyTimes = @[@0,@.18,@.24,@.31,@.38,@.45,@.52,@.60,@1];
+            show.keyTimes = @[@0,@.06,@.94,@1]; length = between(2.0,2.8);
+        } else if (kind == Wow) {                                      // small and far, then large and past the eye
+            [path moveToPoint:CGPointMake(centre.x + cos(angle) * 14,centre.y + sin(angle) * 14)];
+            [path addLineToPoint:CGPointMake(centre.x + cos(angle) * wide * between(.45,.85),centre.y + sin(angle) * tall * between(.30,.60))];
+            CAMediaTimingFunction *nearer = [CAMediaTimingFunction functionWithControlPoints:.55:0:.85:.45];
+            go.timingFunctions = @[nearer];
+            grow.values = @[@.08,odd ? @1.2 : @2.4]; grow.keyTimes = nil; grow.timingFunctions = @[nearer];
+            spin.values = @[@0,@(lean * .5)];
+            show.keyTimes = @[@0,@.12,@.80,@1];
+            wait = .26 + i * .036; length = between(1.0,1.5);
+        } else if (kind == Sad) {                                      // rain, two drops to every face
+            CGFloat x = between(.02,.98) * wide;
+            [path moveToPoint:CGPointMake(x,-side)];
+            [path addLineToPoint:CGPointMake(x - 24,tall + side)];
+            go.timingFunctions = @[[CAMediaTimingFunction functionWithControlPoints:.45:.10:.85:.75]];
+            grow.values = @[@1,@1]; grow.keyTimes = nil;
+            spin.values = odd ? @[@.05,@.05] : @[@(-lean * .3),@(lean * .3),@(-lean * .3)];
+            show.values = @[@1,@1]; show.keyTimes = nil;
+            wait = .2 + between(0,1.9); length = odd ? between(.8,1.2) : between(1.6,2.3);
+        } else if (kind == Angry) {                                    // off in every direction at once, in two bangs
+            double far = MAX(wide,tall) * between(.55,.95);
+            [path moveToPoint:centre];
+            [path addLineToPoint:CGPointMake(centre.x + cos(angle) * far,centre.y + sin(angle) * far)];
+            go.timingFunctions = @[[CAMediaTimingFunction functionWithControlPoints:.12:.62:.55:1]];
+            grow.values = @[@.3,@1.35,@1]; grow.keyTimes = @[@0,@.25,@1];
+            spin.values = @[@0,@(lean * 4)];
+            show.keyTimes = @[@0,@.05,@.75,@1];
+            wait = (CGFloat[]){.32,.66,1.0}[i % 3] + between(0,.10); length = between(.9,1.4);
+        } else if (kind == Care) {                                     // slowly up, rocking
+            CGFloat x = between(.06,.94) * wide, start = tall * between(.80,1.02), end = tall * between(-.05,.30);
+            [path moveToPoint:CGPointMake(centre.x + (x - centre.x) * .5,start + 40)];
+            [path addCurveToPoint:CGPointMake(x,(start + end) / 2) controlPoint1:CGPointMake(x + sway * 1.6,start - 40) controlPoint2:CGPointMake(x + sway * 1.6,(start + end) / 2 + 60)];
+            [path addCurveToPoint:CGPointMake(x + sway * .4,end) controlPoint1:CGPointMake(x - sway * 1.6,(start + end) / 2 - 60) controlPoint2:CGPointMake(x - sway * 1.2,end + 60)];
+            go.calculationMode = kCAAnimationPaced;
+            grow.values = @[@.4,@1,@1.12,@1,@1.12,@1]; grow.keyTimes = nil;
+            spin.values = @[@(-lean * .35),@(lean * .35),@(-lean * .35),@(lean * .35)];
+            show.keyTimes = @[@0,@.12,@.75,@1];
+            wait = .15 + between(0,1.5); length = between(2.6,3.8);
+        } else {                                                       // evenly round the middle, and past the edges
+            CGPoint thrown = CGPointMake(centre.x + cos(angle) * reach * wide * .62,centre.y + sin(angle) * reach * tall * .46);
+            // Then each goes where it likes: round, up, off to the side.
+            double way = between(-M_PI,0) + between(-.5,.5), far = between(120,380);
+            CGPoint gone = CGPointMake(thrown.x + cos(way) * far,thrown.y + sin(way) * far);
+            [path moveToPoint:centre];
+            [path addQuadCurveToPoint:thrown controlPoint:CGPointMake((centre.x + thrown.x) / 2 + sway * 2,(centre.y + thrown.y) / 2 - 40)];
+            [path addCurveToPoint:gone controlPoint1:CGPointMake(thrown.x + between(-150,150),thrown.y + between(-150,110)) controlPoint2:CGPointMake(gone.x + between(-150,150),gone.y + between(-110,150))];
+            lean *= 2.2;
+            spin.values = @[@0,@(lean),@(-lean * .6),@(lean * 1.3)];
+            go.keyTimes = @[@0,@.24,@1];
+            go.timingFunctions = @[burst,straight];
+            flip = keys(@"transform.rotation.y",@[@0,@(over),@(-over),@(over * .6),@0],nil);
+        }
+        go.path = path.CGPath;
+        CAAnimationGroup *all = [CAAnimationGroup animation];
+        all.animations = flip ? @[go,grow,spin,flip,show] : @[go,grow,spin,show];
+        all.duration = length; all.beginTime = now + wait;
+        [one addAnimation:all forKey:@"fly"];
+        last = MAX(last,wait + length);
+    }
+    static UIImpactFeedbackGenerator *tap, *thud;
+    if (!tap) { tap = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium]; thud = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleHeavy]; }
+    if (!little) [kind == Angry ? thud : tap impactOccurred];
+    clearAfter(sky,last);
+}
+static CGPoint fingerAt;
+static CFTimeInterval fingerWhen;
+void PVSuperTouched(UIEvent *event, UIWindow *window) {
+    if (event.type != UIEventTypeTouches || !super_()) return;
+    UITouch *touch = event.allTouches.anyObject;
+    if (!touch) return;
+    fingerAt = [window convertPoint:[touch locationInView:window] toCoordinateSpace:window.screen.coordinateSpace];
+    fingerWhen = CACurrentMediaTime();
+}
+static UIWindow *underneath(void) {
+    UIWindow *best = nil;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes)
+        if ([scene isKindOfClass:UIWindowScene.class] && scene.activationState == UISceneActivationStateForegroundActive)
+            for (UIWindow *w in ((UIWindowScene *)scene).windows)
+                if (!w.hidden && w.alpha > .5 && w.windowLevel == UIWindowLevelNormal && w.rootViewController && (!best || w.isKeyWindow)) best = w;
+    return best;
+}
+// Called where Zalo sends a reaction of one's own, never for one that comes in.
+void PVSuperGiven(NSString *icon) {
+    if (![icon isKindOfClass:NSString.class] || !icon.length || !super_()) return;
+    NSString *kept = icon.copy;
+    dispatch_async(dispatch_get_main_queue(),^{
+        static CFTimeInterval last; static NSString *before;
+        CFTimeInterval now = CACurrentMediaTime();
+        BOOL again = [before isEqual:kept] && now - last < 2;          // tapped many times over: smaller ones
+        if (now - last < .15) return;
+        last = now; before = kept;
+        if (still() || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+        UIWindow *window = underneath();
+        if (!window) return;
+        CGPoint from = [window convertPoint:fingerAt fromCoordinateSpace:window.screen.coordinateSpace];
+        if (now - fingerWhen > 3 || !CGRectContainsPoint(window.bounds,from)) from = CGPointMake(CGRectGetMidX(window.bounds),window.bounds.size.height * .6);
+        NSString *face = faceOf(kept), *set = face ? chosen() : nil;
+        UIImage *picture = set ? flyer(set,face) : nil;
+        if (!picture) { set = nil; picture = theirs(kept); }
+        logOnce([NSString stringWithFormat:@"super: %@ set=%@ picture=%d %@",face ?: @"other",set ?: @"0",picture != nil,again ? @"little" : @"great"]);
+        greatFace(window,from,set,face,picture,again);
+    });
+}
+
 #pragma mark - Choosing
 
 NSString *PVFacesName(void) {
@@ -401,11 +656,12 @@ static UIImage *strip(NSString *set, CGFloat width) {
     _strips = [NSMutableDictionary dictionary];
     [self.tableView registerClass:PVFacesCell.class forCellReuseIdentifier:@"set"];
 }
-- (NSString *)setAt:(NSIndexPath *)path { return path.section ? [NSString stringWithFormat:@"%ld",(long)path.row + 1] : @"off"; }
+- (NSString *)setAt:(NSIndexPath *)path { return path.section ? [NSString stringWithFormat:@"%ld",(long)path.row + 1] : path.row ? @"super" : @"off"; }
+- (void)superFlipped:(UISwitch *)on { [prefs() setBool:!on.on forKey:kNoSuper]; }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)table { return 2; }
-- (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section { return section ? kSets : 1; }
+- (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section { return section ? kSets : 2; }
 - (NSString *)tableView:(UITableView *)table titleForFooterInSection:(NSInteger)section {
-    return section ? @"Chỉ máy bạn thấy các hình này. Khi bấm, bạn vẫn gửi cảm xúc thường của Zalo. Đủ cả 89 biểu tượng trong danh sách mở bằng dấu +." : nil;
+    return section ? @"Chỉ máy bạn thấy các hình này. Khi bấm, bạn vẫn gửi cảm xúc thường của Zalo. Đủ cả 89 biểu tượng trong danh sách mở bằng dấu +." : @"Siêu cảm xúc: bạn thả cảm xúc vào tin nhắn thì cả đàn bay khắp màn hình, mỗi kiểu bay một cách. Bấm nhanh nhiều lần thì bung nhỏ hơn. Chạm vào dòng này để xem thử lần lượt. Không bay khi máy bật Giảm chuyển động hoặc Tiết kiệm pin.";
 }
 - (CGFloat)rowWidth { return self.tableView.bounds.size.width - 40 - 32 - 44; }   // card margins, its own, the tick
 - (CGFloat)tableView:(UITableView *)table heightForRowAtIndexPath:(NSIndexPath *)path { return path.section ? 54 + MAX(20,floor(self.rowWidth / 7)) : 52; }
@@ -431,6 +687,18 @@ static UIImage *strip(NSString *set, CGFloat width) {
             });
         });
     }
+    cell.accessoryView = nil;
+    if ([set isEqual:@"super"]) {
+        cell.name.text = @"Siêu cảm xúc";
+        cell.strip.image = nil;
+        UISwitch *on = [UISwitch new];
+        on.on = super_(); on.onTintColor = UIColor.systemOrangeColor; on.accessibilityLabel = cell.name.text;
+        [on addTarget:self action:@selector(superFlipped:) forControlEvents:UIControlEventValueChanged];
+        cell.accessoryType = UITableViewCellAccessoryNone;
+        cell.accessoryView = on;
+        [cell setNeedsLayout];
+        return cell;
+    }
     cell.name.text = path.section ? [NSString stringWithFormat:@"%@ · %@",set,kNames[path.row]] : @"Như Zalo gốc";
     cell.strip.image = path.section ? _strips[set] : nil;
     [cell setNeedsLayout];
@@ -439,6 +707,12 @@ static UIImage *strip(NSString *set, CGFloat width) {
 }
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     [table deselectRowAtIndexPath:path animated:YES];
+    if ([[self setAt:path] isEqual:@"super"]) {                        // a look at it, one after another
+        static NSUInteger turn;
+        NSArray *icons = @[@"/-heart",@"/-strong",@":>",@":o",@":-((",@":-h"];
+        PVSuperGiven(icons[turn++ % icons.count]);
+        return;
+    }
     [prefs() setObject:[self setAt:path] forKey:kSet];
     PVSeasonOverruled();
     PVFacesChanged();

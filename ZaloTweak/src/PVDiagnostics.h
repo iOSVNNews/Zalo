@@ -111,6 +111,7 @@ static NSString *PVPublicDiagnostics(NSString *raw) {
                  @"|ui: solid [A-Za-z0-9_.]{1,90} [0-9]{1,4}x[0-9]{1,4} at [A-Za-z0-9_.]{1,90}"
                  @"|backup: videos=[0-9]{1,7} mb=[0-9]{1,7}"
                  @"|left groups: [A-Za-z0-9 ,.-]{1,90}"
+                 @"|super: [a-z0-9]{1,8} set=[0-9]{1,2} picture=[01] (great|little)"
                  @"|ui: tabs moved from -?[0-9]{1,4} to [0-9]{1,4})$"
                  options:NSRegularExpressionSearch].location != NSNotFound) event = body;
         else if ([@[@"share: presented", @"share: left app", @"share: finished", @"share: back", @"share: closed by Zalỏ",

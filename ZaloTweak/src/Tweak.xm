@@ -1375,6 +1375,17 @@ static id PVResolved(id value) {
 - (void)layoutSubviews { %orig; PVFacesFit((UIView *)self); }
 - (void)didMoveToWindow { %orig; if (((UIView *)self).window) PVFacesDress((UIView *)self); }
 %end
+// Both ways Zalo sends a reaction of one's own: from a chat, and from a photo over the whole screen.
+%hook ChatDataManager
+- (BOOL)processReactChats:(id)chats withReactionIcon:(id)icon trackingSource:(id)from sendSource:(unsigned long long)source {
+    PVSuperGiven(icon);
+    return %orig;
+}
+- (BOOL)processReactWithThreadID:(id)thread withGlobalID:(long long)global withClientID:(long long)client withMediaType:(int)media withMessageType:(int)type withReactionLog:(id)log withReactionIcon:(id)icon withMsgOwnerId:(id)owner {
+    PVSuperGiven(icon);
+    return %orig;
+}
+%end
 %hook ESDataManager
 - (id)getImageFromEmoticonEmojiString:(id)icon withSize:(CGSize)size shouldCache:(BOOL)cache { return PVFacesImage(icon, %orig); }
 %end
@@ -2423,6 +2434,7 @@ static BOOL PVIsChatScreen(UIViewController *vc) {
 @end
 
 %hook UIWindow
+- (void)sendEvent:(UIEvent *)event { PVSuperTouched(event, self); %orig; }
 - (void)becomeKeyWindow {
     %orig;
     static char kAdded;
