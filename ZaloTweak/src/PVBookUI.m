@@ -719,7 +719,7 @@ enum { SInfo, STags, SNote, SOrders, SAppts, SActions, SCount };
 
 @interface PVFloatButton : UIButton
 @end
-@implementation PVFloatButton { CGPoint _start; CGPoint _center; BOOL _dragging; }
+@implementation PVFloatButton { CGPoint _start; CGPoint _center; BOOL _dragging; NSTimer *_look; __weak UIView *_bar; double _searched; }
 - (instancetype)init {
     self = [super initWithFrame:CGRectMake(0, 0, 40, 40)];
     self.layer.cornerRadius = 20;
@@ -749,13 +749,47 @@ enum { SInfo, STags, SNote, SOrders, SAppts, SActions, SCount };
         animations:^{ self.center = to; } completion:nil];
 }
 - (void)place { if (self.superview) self.center = [self spot]; }
+// The boards under the message field ("•••", the recorder, stickers) lift it without a word to
+// anybody, and the keyboard sometimes does. So the button looks for itself while it is shown.
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    [_look invalidate]; _look = nil;
+    if (!self.window) return;
+    __weak typeof(self) weak = self;
+    _look = [NSTimer timerWithTimeInterval:.15 repeats:YES block:^(NSTimer *t) { if (weak) [weak placeIfNeeded]; else [t invalidate]; }];
+    _look.tolerance = .05;
+    [NSRunLoop.mainRunLoop addTimer:_look forMode:NSRunLoopCommonModes];
+}
+static UIView *barIn(UIView *v, int depth, int *left) {
+    for (UIView *sub in v.subviews) {
+        if (--*left < 0) return nil;
+        if ([NSStringFromClass(sub.class) hasSuffix:@"KBChatbarView"] && !sub.hidden) return sub;
+        if (sub.hidden || depth <= 0 || [sub isKindOfClass:UITableView.class] || [sub isKindOfClass:UICollectionView.class]) continue;
+        UIView *found = barIn(sub,depth-1,left);
+        if (found) return found;
+    }
+    return nil;
+}
+// Where Zalo's whole bar begins, measured on the bar itself.
+- (CGFloat)barTop {
+    if (!_bar.window || _bar.window != self.window) {
+        double now = CACurrentMediaTime();
+        if (now - _searched < 1) return CGFLOAT_MAX;
+        _searched = now;
+        int left = 500;
+        _bar = barIn(self.window, 14, &left);
+    }
+    if (!_bar || _bar.hidden || _bar.alpha < .05 || _bar.bounds.size.height < 20) return CGFLOAT_MAX;
+    CGFloat top = CGRectGetMinY([_bar convertRect:_bar.bounds toView:self.superview]);
+    return top > 100 ? top : CGFLOAT_MAX;
+}
 - (CGPoint)spot {
     UIView *sv = self.superview;
     NSString *saved = [NSUserDefaults.standardUserDefaults stringForKey:@"pvbiz.floatpos"];
     CGPoint p = saved ? CGPointFromString(saved) : CGPointMake(1, 0.62);   // fractions of the screen
     CGRect safe = UIEdgeInsetsInsetRect(sv.bounds, sv.safeAreaInsets);
     CGFloat y = CGRectGetMinY(safe) + 28 + (CGRectGetHeight(safe) - 56) * p.y;
-    CGFloat top = PVComposerTop(self);
+    CGFloat top = MIN(PVComposerTop(self), [self barTop]);
     if (top < CGFLOAT_MAX) y = MAX(CGRectGetMinY(safe) + 80, MIN(y, top - 20 - 10));
     return CGPointMake(CGRectGetMinX(safe) + 28 + (CGRectGetWidth(safe) - 56) * p.x, y);
 }

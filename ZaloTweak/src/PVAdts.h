@@ -19,4 +19,21 @@ static inline bool PVAdtsHead(uint8_t h[7], int rate, int channels, size_t packe
     h[4] = (uint8_t)(n >> 3); h[5] = (uint8_t)((n & 7) << 5 | 0x1f); h[6] = 0xfc;
     return true;
 }
+// The length of the packet that starts here, its own seven bytes included; 0 when none does.
+static inline size_t PVAdtsNext(const uint8_t *p, size_t left) {
+    if (left < 7 || p[0] != 0xff || (p[1] & 0xf6) != 0xf0) return 0;
+    size_t n = (size_t)(p[3] & 3) << 11 | (size_t)p[4] << 3 | p[5] >> 5;
+    return n >= 7 && n <= left ? n : 0;
+}
+// Where a piece of at most `most` bytes ends that starts at `from`; counts its packets.
+static inline size_t PVAdtsCut(const uint8_t *p, size_t size, size_t from, size_t most, unsigned *packets) {
+    size_t at = from, n; *packets = 0;
+    while (at < size && (n = PVAdtsNext(p + at, size - at)) && (at == from || at + n - from <= most)) { at += n; ++*packets; }
+    return at;
+}
+static inline double PVAdtsRateOf(const uint8_t *p) {
+    static const int all[] = { 96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000 };
+    int i = p[2] >> 2 & 15;
+    return i < 12 ? all[i] : 0;
+}
 #endif

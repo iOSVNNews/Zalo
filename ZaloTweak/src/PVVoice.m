@@ -8,6 +8,7 @@
 #import "PVMenu.h"
 #import "PVCallGuard.h"
 #import "PVAdts.h"
+#import "PVExtras.h"
 #import <AVFoundation/AVFoundation.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <PhotosUI/PhotosUI.h>
@@ -20,10 +21,16 @@ extern UIViewController *PVBizTop(void);
 // kbit/s, enough for a voice and not for the music in a video.
 static const double kLongest = 300;              // five minutes at most
 static const UInt32 kBits = 192000;
-// Zalo sends its own recordings in small pieces while they are made. A finished file goes
-// up in one piece instead, and there 312 891 bytes passed while 321 910 were refused at
-// once, every time. So each message stays below this, and a long clip becomes several.
-static const double kMostBytes = 280000;
+// One message for the whole clip, as after a recording of Zalo's own. When our files still had
+// names and a folder of their own, 312 891 bytes passed and 321 910 were refused at once; by
+// Zalo's own way that has not been seen. If it is refused after all, the same sound is cut
+// into messages below this, and for some days a long clip is cut from the start.
+static const double kMostBytes = 280000, kWholeBytes = 8e6;
+static NSString *const kLongNo = @"pvvoice.longno";
+static BOOL longRefused(void) {
+    NSDate *at = [NSUserDefaults.standardUserDefaults objectForKey:kLongNo];
+    return [at isKindOfClass:NSDate.class] && fabs(at.timeIntervalSinceNow) < 3 * 86400;
+}
 // Close to the original: 24 seconds a message keep both channels at 96 kbit/s and more.
 // The other choice: fewer messages, one channel at 50.
 static NSString *const kBest = @"pvvoice.best";
@@ -157,12 +164,12 @@ static AVAssetTrack *soundOf(AVURLAsset *asset, UInt32 *channels, double *rate) 
 }
 // The sound of most videos is what a voice message is made of already. Where it fits, its
 // packets are taken over as they are: nothing is pressed a second time, nothing sounds different.
-static double takeOver(AVURLAsset *asset, AVAssetTrack *track, NSURL *target, double from, double length) {
+static double takeOver(AVURLAsset *asset, AVAssetTrack *track, NSURL *target, double from, double length, double most) {
     if (track.formatDescriptions.count != 1) return 0;
     const AudioStreamBasicDescription *d = CMAudioFormatDescriptionGetStreamBasicDescription((__bridge CMAudioFormatDescriptionRef)track.formatDescriptions.firstObject);
     int rate = d ? PVAdtsRate(d->mSampleRate) : -1;
     if (!d || d->mFormatID != kAudioFormatMPEG4AAC || (d->mFormatFlags && d->mFormatFlags != kMPEG4Object_AAC_LC) || d->mFramesPerPacket != 1024 || rate < 0 || d->mChannelsPerFrame > 2) return 0;
-    if (!(track.estimatedDataRate > 0) || track.estimatedDataRate / 8 * length > kMostBytes) return 0;
+    if (!(track.estimatedDataRate > 0) || track.estimatedDataRate / 8 * length > most) return 0;
     AVAssetReader *reader = [AVAssetReader assetReaderWithAsset:asset error:nil];
     AVAssetReaderTrackOutput *output = [AVAssetReaderTrackOutput assetReaderTrackOutputWithTrack:track outputSettings:nil];
     if (!reader || ![reader canAddOutput:output]) return 0;
@@ -195,11 +202,11 @@ static double takeOver(AVURLAsset *asset, AVAssetTrack *track, NSURL *target, do
     }
     if (reader.status == AVAssetReaderStatusReading) [reader cancelReading];
     double made = packets * 1024.0 / d->mSampleRate;
-    if (!good || made < length * .9 || all.length > kMostBytes * 1.03 || ![all writeToURL:target atomically:YES]) return 0;
+    if (!good || made < length * .9 || all.length > most * 1.03 || ![all writeToURL:target atomically:YES]) return 0;
     PVLog(@"voice: sound as it was channels=%d rate=%d", (int)d->mChannelsPerFrame, (int)d->mSampleRate);
     return made;
 }
-static double makeVoice(NSURL *source, NSURL *target, double rate, UInt32 bits, double from, double length) {
+static double makeVoice(NSURL *source, NSURL *target, double rate, UInt32 bits, double from, double length, double most) {
     AVURLAsset *asset = [AVURLAsset URLAssetWithURL:source options:@{ AVURLAssetPreferPreciseDurationAndTimingKey: @YES }];
     UInt32 had = 0; double own = 0;
     AVAssetTrack *track = soundOf(asset, &had, &own);
@@ -207,7 +214,7 @@ static double makeVoice(NSURL *source, NSURL *target, double rate, UInt32 bits, 
     double there = CMTimeGetSeconds(CMTimeRangeGetEnd(track.timeRange)) - from;
     double want = there > 0 && there < length ? there : length;   // the sound may be shorter than the picture
     if (best() && rate == 44100) {
-        double same = takeOver(asset, track, target, from, want);
+        double same = takeOver(asset, track, target, from, want, most);
         if (same > 0) return MIN(same, length);
     }
     // Both channels where there is room for them, and the video's own 48 kHz left as they are.
@@ -232,6 +239,10 @@ static double makeVoice(NSURL *source, NSURL *target, double rate, UInt32 bits, 
 
 @interface PVVoice () <PHPickerViewControllerDelegate, UIDocumentPickerDelegate>
 @property (nonatomic, weak) UIViewController *chat;
+@end
+
+@interface PVVoice (PVParts)
++ (void)sendPart:(NSDictionary *)part to:(UIViewController *)chat;
 @end
 
 // What is on its way, by file name: the message, the chat screen, and whether a
@@ -271,6 +282,61 @@ static NSString *codes(NSError *error) {
     return parts.count ? [parts componentsJoinedByString:@" < "] : @"none";
 }
 
+// The long one was not taken: its first part stays in the message that is there already, the
+// others follow as messages of their own. Cut between packets, so the sound is the same.
+static BOOL cutUp(NSString *path, PVVoiceTrip *trip) {
+    NSData *all = [NSData dataWithContentsOfFile:path];
+    if (all.length < kMostBytes * 1.1) return NO;
+    const uint8_t *p = all.bytes;
+    double rate = PVAdtsRateOf(p);
+    if (!PVAdtsNext(p, all.length) || rate <= 0) return NO;
+    NSMutableArray<NSDictionary *> *parts = [NSMutableArray array];
+    long long stamp = (long long)(NSDate.date.timeIntervalSince1970 * 1000);
+    for (size_t at = 0; at < all.length && parts.count < 40;) {
+        unsigned packets = 0;
+        size_t end = PVAdtsCut(p, all.length, at, (size_t)kMostBytes, &packets);
+        if (!packets) break;
+        NSData *piece = [all subdataWithRange:NSMakeRange(at, end - at)];
+        double seconds = packets * 1024.0 / rate;
+        at = end;
+        if (seconds < 1 && parts.count) break;
+        NSString *mediaId = [NSString stringWithFormat:@"%lld", stamp + (long long)parts.count];
+        NSURL *file = [voiceFolder() URLByAppendingPathComponent:[mediaId stringByAppendingPathExtension:@"aac"]];
+        if (![piece writeToURL:file atomically:YES]) break;
+        [parts addObject:@{ @"file": file, @"id": mediaId, @"stamp": @(stamp + (long long)parts.count), @"sec": @(seconds), @"bytes": @(piece.length) }];
+    }
+    if (parts.count < 2) return NO;
+    [NSUserDefaults.standardUserDefaults setObject:NSDate.date forKey:kLongNo];
+    NSDictionary *first = parts.firstObject;
+    NSData *piece = [NSData dataWithContentsOfURL:first[@"file"]];
+    NSString *kept = [voiceFolder().path stringByAppendingPathComponent:path.lastPathComponent];
+    if ([NSFileManager.defaultManager fileExistsAtPath:kept]) [piece writeToFile:kept atomically:YES];
+    BOOL placed = [piece writeToFile:path atomically:YES];
+    [NSFileManager.defaultManager removeItemAtURL:first[@"file"] error:nil];
+    PVLog(@"voice: long refused bytes=%lu parts=%d placed=%d", (unsigned long)all.length, (int)parts.count, placed);
+    if (!placed) return NO;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        id message = trip.message;
+        UIViewController *chat = trip.chat;
+        if (!message || !chat.viewIfLoaded.window || ![chat respondsToSelector:@selector(retrySendChatWithChatEntity:entryPoint:)]) {
+            [PVBookUI toast:@"Zalo không nhận tin dài. Mở lại chat rồi gửi lại, Zalỏ sẽ chia nhỏ"];
+            return;
+        }
+        [PVBookUI toast:[NSString stringWithFormat:@"Zalo không nhận tin dài, đang gửi thành %d tin", (int)parts.count]];
+        @try {
+            id content = [message respondsToSelector:@selector(richMsgNormal)] ? [message richMsgNormal] : nil;
+            if ([content respondsToSelector:@selector(setFileSize:)]) [(PVZaloAudioItem *)content setFileSize:[first[@"bytes"] longLongValue]];
+            SEL length = NSSelectorFromString(@"setMediaDuration:");   // a float there, not a double
+            if ([content respondsToSelector:length]) ((void (*)(id, SEL, float))objc_msgSend)(content, length, [first[@"sec"] floatValue]);
+            [(id)chat retrySendChatWithChatEntity:message entryPoint:@"pv_voice"];
+        } @catch (NSException *e) { PVLog(@"voice: failed step=again"); }
+        [parts enumerateObjectsUsingBlock:^(NSDictionary *part, NSUInteger i, BOOL *stop) {
+            if (i) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(i * 1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [PVVoice sendPart:part to:chat]; });
+        }];
+    });
+    return YES;
+}
+
 void PVXVoiceRefused(NSString *path, id info) {
     if (!PVXVoiceOurs(path)) return;
     NSString *name = path.lastPathComponent;
@@ -282,12 +348,13 @@ void PVXVoiceRefused(NSString *path, id info) {
         trip.lighter = YES;
     }
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        if (cutUp(path, trip)) return;
         NSURL *file = [NSURL fileURLWithPath:path];
         NSURL *small = [file.URLByDeletingLastPathComponent URLByAppendingPathComponent:[@"nhe-" stringByAppendingString:name]];
         double length = CMTimeGetSeconds([AVURLAsset URLAssetWithURL:file options:nil].duration);
         if (!(length > 0)) length = kLongest;
         UInt32 bits = (UInt32)MAX(12000, MIN(64000, 140000 * 8 / length));
-        double seconds = makeVoice(file, small, rateFor(bits), bits, 0, kLongest);
+        double seconds = makeVoice(file, small, rateFor(bits), bits, 0, kLongest, kMostBytes);
         long long bytes = [[NSFileManager.defaultManager attributesOfItemAtPath:small.path error:nil][NSFileSize] longLongValue];
         BOOL placed = seconds >= 1 && bytes > 0 && rename(small.fileSystemRepresentation, file.fileSystemRepresentation) == 0;
         if (!placed) [NSFileManager.defaultManager removeItemAtURL:small error:nil];
@@ -445,6 +512,11 @@ static PVVoice *gPicking;   // the pickers hold their delegate weakly
            (NSClassFromString(@"_TtC15CommFeatureBase9AudioItem") != nil);
 }
 
++ (void)sendPart:(NSDictionary *)part to:(UIViewController *)chat {
+    PVVoice *one = [PVVoice new];
+    one.chat = chat;
+    [one send:part[@"file"] mediaId:part[@"id"] stamp:[part[@"stamp"] longLongValue] seconds:[part[@"sec"] doubleValue] bytes:[part[@"bytes"] longLongValue]];
+}
 + (void)pick:(BOOL)video from:(UIViewController *)chat {
     if (![self canSendFrom:chat]) { [PVBookUI toast:@"Chat này không gửi được tin thoại"]; return; }
     PVVoice *picking = [PVVoice new];
@@ -474,11 +546,11 @@ static PVVoice *gPicking;   // the pickers hold their delegate weakly
     video.detail = @"Lấy tiếng trong video đã quay hoặc đã lưu";
     PVMenuItem *file = [PVMenuItem row:@"Tệp âm thanh, video" symbol:@"folder.fill" tone:PVToneBlue value:nil tap:^(UIView *from) { [PVVoice pick:NO from:open]; }];
     file.detail = @"MP3, M4A, WAV, MP4… trong ứng dụng Tệp";
-    PVMenuItem *good = [PVMenuItem toggle:@"Tiếng sát bản gốc" symbol:@"waveform.badge.plus" tone:PVToneOrange detail:@"Stereo. Clip dài hơn 24 giây chia thành nhiều tin"
+    PVMenuItem *good = [PVMenuItem toggle:@"Tiếng sát bản gốc" symbol:@"waveform.badge.plus" tone:PVToneOrange detail:@"Giữ stereo như video"
         isOn:^BOOL { return best(); } flip:^(BOOL on) { [NSUserDefaults.standardUserDefaults setBool:on forKey:kBest]; }];
     PVMenuPresent(PVBizTop(), @"Gửi giọng nói", @[
         [PVMenuSection title:@"Lấy tiếng từ" style:PVMenuRows items:@[ video, file ] footer:@"Người nhận thấy như một tin thoại bình thường. Lấy tối đa 5 phút đầu. Zalỏ cho nghe thử trước khi gửi."],
-        [PVMenuSection title:@"Chất lượng" style:PVMenuRows items:@[ good ] footer:@"Tắt thì ít tin hơn (mỗi tin 45 giây) nhưng tiếng kém hơn. Zalo giới hạn dung lượng mỗi tin thoại nên không thể vừa dài vừa hay."] ]);
+        [PVMenuSection title:@"Chất lượng" style:PVMenuRows items:@[ good ] footer:@"Cả đoạn gửi thành một tin. Tắt thì tệp nhẹ hơn, hợp với mạng yếu, nhưng tiếng kém hơn."] ]);
 }
 
 - (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
@@ -507,15 +579,16 @@ static PVVoice *gPicking;   // the pickers hold their delegate weakly
     if (!(whole > 0)) whole = 0;   // also not-a-number
     BOOL shortened = whole > kLongest + .5;
     double total = MIN(whole, kLongest);
-    int count = MAX(1, (int)ceil(total / partLength() - .02));
+    BOOL whole_one = !longRefused();
+    int count = whole_one ? 1 : MAX(1, (int)ceil(total / partLength() - .02));
     double each = total / count;
-    UInt32 bits = bitsFor(each);
+    UInt32 bits = whole_one ? (best() ? 160000 : 64000) : bitsFor(each);
     NSMutableArray<NSDictionary *> *parts = [NSMutableArray array];
     double seconds = 0;
     for (int i = 0; i < count && total > 0; i++) {
         NSString *mediaId = [NSString stringWithFormat:@"%lld", stamp + i];
         NSURL *target = [voiceFolder() URLByAppendingPathComponent:[mediaId stringByAppendingPathExtension:@"aac"]];
-        double length = makeVoice(source, target, rateFor(bits), bits, i * each, each);
+        double length = makeVoice(source, target, rateFor(bits), bits, i * each, each, whole_one ? kWholeBytes : kMostBytes);
         long long bytes = [[NSFileManager.defaultManager attributesOfItemAtPath:target.path error:nil][NSFileSize] longLongValue];
         PVLog(@"voice: converted part=%d/%d sec=%d bytes=%lld", i + 1, count, (int)length, bytes);
         if (length < 1 || bytes <= 0) { [NSFileManager.defaultManager removeItemAtURL:target error:nil]; continue; }
@@ -539,13 +612,12 @@ static PVVoice *gPicking;   // the pickers hold their delegate weakly
         int all = (int)(seconds + .5);
         NSMutableString *ask_text = [NSMutableString stringWithFormat:@"Dài %d:%02d", all / 60, all % 60];
         if (shortened) [ask_text appendString:@", đã cắt còn 5 phút đầu"];
-        if (parts.count > 1) [ask_text appendFormat:@".\nGửi thành %lu tin nối nhau để Zalo dễ nhận hơn.", (unsigned long)parts.count];
+        if (parts.count > 1) [ask_text appendFormat:@".\nGửi thành %lu tin nối nhau.", (unsigned long)parts.count];
         ask(@"Gửi tin thoại vào chat này?", ask_text, parts.firstObject[@"file"], self.chat, 40, ^(BOOL send) {
             if (!send) { PVLog(@"voice: cancelled"); drop(); return; }
             [parts enumerateObjectsUsingBlock:^(NSDictionary *part, NSUInteger i, BOOL *stop) {
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(i * 1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                    [self send:part[@"file"] mediaId:part[@"id"] stamp:[part[@"stamp"] longLongValue]
-                        seconds:[part[@"sec"] doubleValue] bytes:[part[@"bytes"] longLongValue]];
+                    [PVVoice sendPart:part to:self.chat];
                 });
             }];
         });
@@ -739,6 +811,7 @@ static BOOL taken(UIView *v, UIView *board, CGRect at, UIView *mine, int depth) 
     }
     _word.hidden = wordless;
     if (free && !CGPointEqualToPoint(self.center, at)) self.center = at;
+    if (board && s.height > 110) PVXGlassSwitch(part(board, @"tabBarView"));   // Zalo paints it again with each choice
     if (self.hidden == free) {
         self.hidden = !free;
         static int told;

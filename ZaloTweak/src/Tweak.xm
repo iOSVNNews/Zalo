@@ -1811,6 +1811,12 @@ static void PVCloseWeb(UIViewController *vc, int tries) {
 %hook InputFunctionCell
 - (void)layoutSubviews { %orig; PVXGlassFunction((UIView *)self); }
 %end
+%hook HNSegmentedControl
+- (void)layoutSubviews { %orig; PVXGlassSwitch((UIView *)self); }
+%end
+%hook TimeTableItemCell
+- (void)layoutSubviews { %orig; PVXGlassDay((UIView *)self); }
+%end
 %hook ReactionAnimatingView
 - (void)showWithCount:(long long)count exploseBlock:(id)burst completion:(id)done { %orig; PVXGlassCount((UIView *)self, YES); }
 - (void)hideWithCompletion:(id)done { PVXGlassCount((UIView *)self, NO); %orig; }
@@ -1872,7 +1878,7 @@ static void PVCloseWeb(UIViewController *vc, int tries) {
 - (long long)uploadTimeOut {
     long long left = %orig;
     NSString *path = [(id)self respondsToSelector:NSSelectorFromString(@"localFilePath")] ? ((id (*)(id, SEL))objc_msgSend)(self, NSSelectorFromString(@"localFilePath")) : nil;
-    return PVXVoiceOurs(path) ? MAX(left, 90) : left;
+    return PVXVoiceOurs(path) ? MAX(left, 240) : left;
 }
 // Despite its name it gives nothing back: it writes the path into the model. Taken for an
 // object, what happened to be left in the register was kept and let go again on every

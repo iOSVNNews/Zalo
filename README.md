@@ -12,6 +12,12 @@
 
 Trên màn hình chính ứng dụng tên **Zalỏ**.
 
+## Bản 3.35.70
+
+- **Giọng nói từ video gửi thành một tin dài** (tối đa 5 phút), không chia nhỏ 22 giây nữa. Nếu Zalo từ chối tệp lớn, Zalỏ tự cắt thành nhiều tin và gửi tiếp, tiếng không bị nén lại.
+- **Nút cặp cam tự nhích lên** khi mở bàn phím, bảng ghi âm, bảng "•••" hay sticker: nút tự theo dõi vị trí thanh nhập, không chờ Zalo báo.
+- **Liquid Glass** cho thanh "Gửi bản ghi âm / Gửi dạng văn bản" và viên ngày giờ giữa các tin nhắn.
+
 ## Bản 3.35.69
 
 - **Chốt chặn đơ khi phối màu:** ba chỗ còn lại đổi màu trong lúc xếp hình (dòng tin cuối ở danh sách chat, biểu tượng cạnh tên, nút tròn cạnh tin nhắn) nay tự dừng nếu Zalo cứ đổi ngược lại, thay vì lặp mãi. Nhật ký lỗi ghi tên chỗ bị dừng.

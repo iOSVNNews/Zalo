@@ -5540,3 +5540,55 @@ void PVXNoteSolid(UIViewController *vc) {
         for (NSString *line in out) PVLog(@"ui: solid %@ at %@",line,name);
     });
 }
+
+#pragma mark - A pill with two choices, and the day between messages
+
+// The dark slab is taken away; the plate under the choice in use becomes a lighter spot.
+static void switchParts(UIView *v, UIView *bar, UIColor *chosen, int depth) {
+    if (v.hidden || [v isKindOfClass:PVPane.class] || [v isKindOfClass:UILabel.class] || [v isKindOfClass:UIImageView.class] || [v isKindOfClass:UIVisualEffectView.class]) return;
+    CGFloat w = v.bounds.size.width/MAX(1,bar.bounds.size.width), h = v.bounds.size.height/MAX(1,bar.bounds.size.height);
+    if (h > .5 && greyFill(v)) {
+        if (w > .8) dropFill(v);
+        else if (w > .2 && ![v.backgroundColor isEqual:chosen]) { v.layer.shadowOpacity = 0; v.backgroundColor = chosen; }
+    }
+    if (h > .5 && v.layer.borderWidth > 0) v.layer.borderWidth = 0;
+    for (CALayer *layer in v.layer.sublayers) {
+        if ([layer.delegate isKindOfClass:UIView.class] || layer.bounds.size.height < bar.bounds.size.height*.5) continue;
+        BOOL shape = [layer isKindOfClass:CAShapeLayer.class], whole = layer.bounds.size.width > bar.bounds.size.width*.8;
+        CGColorRef raw = shape ? ((CAShapeLayer *)layer).fillColor : layer.backgroundColor;
+        if (!raw || CGColorGetAlpha(raw) < .3 || !greyOrEmpty(raw)) continue;
+        CGColorRef next = whole ? UIColor.clearColor.CGColor : chosen.CGColor;
+        if (shape) ((CAShapeLayer *)layer).fillColor = next; else layer.backgroundColor = next;
+    }
+    if (depth > 0) for (UIView *sub in v.subviews) switchParts(sub,bar,chosen,depth-1);
+}
+void PVXGlassSwitch(UIView *bar) {
+    if (!bar) return;
+    PVPane *pane = objc_getAssociatedObject(bar,&backingKey);
+    CGSize size = bar.bounds.size;
+    if (!bar.window || !liquidOn() || PVXPlainLook(bar,YES) || size.height < 24 || size.height > 64 || size.width < 100) { pane.hidden = YES; return; }
+    BOOL dark = bar.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
+    static UIColor *light, *deep; static dispatch_once_t once;
+    dispatch_once(&once,^{ light = [UIColor colorWithWhite:1 alpha:.26]; deep = [UIColor colorWithWhite:0 alpha:.13]; });
+    unanimated(^{
+        switchParts(bar,bar,dark ? light : deep,4);
+        backing(bar,bar.bounds,size.height/2,YES);
+    });
+}
+void PVXGlassDay(UIView *cell) {
+    static char had;
+    if (!chatGlass(cell)) return;
+    for (NSString *name in @[ @"_timeButton", @"_unreadButton" ]) {
+        UIButton *pill = (UIButton *)ivarView(cell,name);
+        CGSize size = pill.bounds.size;
+        if (![pill isKindOfClass:UIButton.class] || pill.hidden || size.height < 14 || size.height > 48 || size.width < 30) continue;
+        unanimated(^{
+            if ([pill backgroundImageForState:UIControlStateNormal]) {
+                [pill setBackgroundImage:nil forState:UIControlStateNormal];
+                objc_setAssociatedObject(pill,&had,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+            if (greyFill(pill)) { dropFill(pill); objc_setAssociatedObject(pill,&had,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+            if (objc_getAssociatedObject(pill,&had)) backing(pill,pill.bounds,size.height/2,YES);
+        });
+    }
+}
