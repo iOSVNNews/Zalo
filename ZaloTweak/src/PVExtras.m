@@ -13,6 +13,7 @@
 #import "PVExtras.h"
 #import "PVHidden.h"
 #import "PVInk.h"
+#import "PVArt.h"
 #import "PVMenu.h"
 #import "PVUtility.h"
 #import "PVLock.h"
@@ -856,6 +857,11 @@ static void PVXWallUse(PVXWall w, BOOL on) {
     return @[
         [PVMenuSection title:@"Hình nền" style:PVMenuRows items:walls footer:@"Chỗ nào đặt nền riêng thì dùng nền đó, chỗ còn lại theo nền cả ứng dụng."],
         [PVMenuSection title:@"Màu sắc" style:PVMenuRows items:colours footer:nil],
+        [PVMenuSection title:@"Trang trí" style:PVMenuRows items:@[
+            [PVMenuItem row:@"Bộ biểu tượng cảm xúc" symbol:@"face.smiling.fill" tone:PVToneOrange value:PVFacesName() tap:^(UIView *from) { [weak open:PVFacesController()]; }],
+            [PVMenuItem row:@"Hiệu ứng theo mùa" symbol:@"snowflake" tone:PVToneBlue value:PVSeasonName() tap:^(UIView *from) { [weak open:PVSeasonController()]; }],
+            [PVMenuItem row:@"Biểu tượng ứng dụng" symbol:@"app.badge.fill" tone:PVTonePurple value:PVAppIconName() tap:^(UIView *from) { [weak open:PVAppIconController()]; }],
+        ] footer:nil],
         [PVMenuSection title:@"Kính Liquid Glass" style:PVMenuRows items:@[
             PVXSwitch(@"Liquid LS", @"sparkles", PVTonePink, @"Kính kiểu của LSNguyen: trong hơn, viên bo tròn, nảy khi chạm", PVLiquidLSKey),
             PVXSwitch(@"Các tab và danh sách", @"rectangle.stack.fill", PVToneTeal, nil, PVInboxGlassKey),

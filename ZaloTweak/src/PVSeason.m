@@ -1,0 +1,172 @@
+// Zalo PV — iOSVN (iosvn.com.vn)
+// Copyright (C) 2026 iOSVN
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Christmas and Tet: the faces of the season stand in for the chosen ones, and for a few seconds
+// after the app is opened snow or petals come down. What was chosen is back when it is over.
+#import "PVArt.h"
+#import "PVMenu.h"
+#import "PVLog.h"
+
+static NSString *const kSeason = @"pvx.season";             // "auto", "noel", "tet", "off"
+static NSString *const kSkip   = @"pvx.season.skip";        // the season somebody chose other faces in
+static NSString *const kFall   = @"pvx.season.nofall";      // only the faces, nothing comes down
+static NSUserDefaults *prefs(void) { return NSUserDefaults.standardUserDefaults; }
+
+// The first day of the year by the Vietnamese calendar, which is a day apart from the Chinese now and then.
+static const int kTet[][3] = {{2027,2,6},{2028,1,26},{2029,2,13},{2030,2,2},{2031,1,23},{2032,2,11},{2033,1,31},{2034,2,19},{2035,2,8}};
+
+static NSString *byDate(NSDate *date, NSInteger *year) {
+    NSCalendar *calendar = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
+    NSDateComponents *day = [calendar components:NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay fromDate:date];
+    *year = day.year;
+    if (day.month == 12 && day.day >= 15) return @"13";
+    for (size_t i = 0; i < sizeof kTet / sizeof *kTet; i++) {
+        NSDateComponents *first = [NSDateComponents new];
+        first.year = kTet[i][0]; first.month = kTet[i][1]; first.day = kTet[i][2];
+        double away = [date timeIntervalSinceDate:[calendar dateFromComponents:first]] / 86400;
+        if (away >= -14 && away < 10) return @"12";
+    }
+    return nil;
+}
+static NSString *seasonTag(NSString **set) {
+    static NSString *lastSet, *lastTag, *lastMode; static NSTimeInterval until;
+    @synchronized (NSCalendar.class) {
+        NSString *mode = [prefs() stringForKey:kSeason] ?: @"auto";
+        NSTimeInterval now = NSDate.date.timeIntervalSince1970;
+        if (![mode isEqual:lastMode] || now > until) {
+            NSInteger year = 0;
+            lastMode = mode; until = now + 600;
+            lastSet = [mode isEqual:@"noel"] ? @"13" : [mode isEqual:@"tet"] ? @"12" : [mode isEqual:@"auto"] ? byDate(NSDate.date,&year) : nil;
+            lastTag = lastSet ? [NSString stringWithFormat:@"%@-%@-%ld",mode,lastSet,(long)year] : nil;
+        }
+        *set = lastSet;
+        return lastTag;
+    }
+}
+// The season itself, whatever faces were chosen.
+static NSString *season(void) { NSString *set = nil; seasonTag(&set); return set; }
+NSString *PVSeason(void) {
+    NSString *set = nil, *tag = seasonTag(&set);
+    if (!tag || [tag isEqual:[prefs() stringForKey:kSkip]]) return nil;
+    // Who keeps Zalo's own faces is not given others by the calendar.
+    if ([tag hasPrefix:@"auto"] && [[prefs() stringForKey:@"pvx.faces"] isEqual:@"off"]) return nil;
+    return set;
+}
+void PVSeasonOverruled(void) {
+    NSString *set = nil, *tag = seasonTag(&set);
+    if (tag) [prefs() setObject:tag forKey:kSkip];
+}
+
+#pragma mark - What comes down
+
+static __weak UIView *sky;
+static void clearSky(void) {
+    UIView *now = sky;
+    if (!now) return;
+    sky = nil;
+    [UIView animateWithDuration:.35 animations:^{ now.alpha = 0; } completion:^(__unused BOOL done) { [now removeFromSuperview]; }];
+}
+static double between(double low, double high) { return low + (high - low) * arc4random_uniform(10001) / 10000.; }
+static UIWindow *mainWindow(void) {
+    for (UIScene *s in UIApplication.sharedApplication.connectedScenes)
+        if ([s isKindOfClass:UIWindowScene.class] && s.activationState == UISceneActivationStateForegroundActive)
+            for (UIWindow *w in ((UIWindowScene *)s).windows) if (w.isKeyWindow && !w.hidden) return w;
+    return nil;
+}
+// NO: it cannot be now, and is worth another try a little later. Asked for by hand, it always comes.
+static BOOL comeDown(NSString *wanted) {
+    NSString *set = wanted ?: season();
+    if (!set || sky) return YES;
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return NO;
+    UIWindow *window = mainWindow();
+    if (!wanted) {
+        if ([prefs() boolForKey:kFall]) return YES;
+        if (UIAccessibilityIsReduceMotionEnabled() || NSProcessInfo.processInfo.lowPowerModeEnabled) { PVLog(@"season: %@ quiet, the phone saves motion or power",set); return YES; }
+        if (!window || window.rootViewController.presentedViewController) return NO;      // a call, a photo, a question
+    }
+    UIImage *flake = PVArt([set stringByAppendingString:@"_prop"]);
+    if (!window || !flake) { PVLog(@"season: %@ failed, %@",set,window ? @"no picture" : @"no window"); return NO; }
+    PVLog(@"season: %@ comes down",set);
+    UIView *view = [[UIView alloc] initWithFrame:window.bounds];
+    view.userInteractionEnabled = NO; view.accessibilityElementsHidden = YES;
+    [window addSubview:view];
+    sky = view;
+    CGSize screen = window.bounds.size;
+    CFTimeInterval now = [view.layer convertTime:CACurrentMediaTime() fromLayer:nil];
+    double last = 0;
+    for (int i = 0; i < 30; i++) {
+        CALayer *one = [CALayer layer];
+        CGFloat side = between(14,30), x = between(0,screen.width), sway = between(14,44) * (i % 2 ? 1 : -1);
+        one.contents = (id)flake.CGImage; one.minificationFilter = kCAFilterTrilinear; one.bounds = CGRectMake(0,0,side,side); one.opacity = 0;
+        [view.layer addSublayer:one];
+        UIBezierPath *way = [UIBezierPath bezierPath];
+        [way moveToPoint:CGPointMake(x,-30)];
+        [way addCurveToPoint:CGPointMake(x + sway,screen.height + 30) controlPoint1:CGPointMake(x + sway * 2,screen.height * .33) controlPoint2:CGPointMake(x - sway * 2,screen.height * .66)];
+        CAKeyframeAnimation *fall = [CAKeyframeAnimation animationWithKeyPath:@"position"], *turn = [CAKeyframeAnimation animationWithKeyPath:@"transform.rotation.z"], *see = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
+        fall.path = way.CGPath;
+        turn.values = @[@0,@(between(1.5,5) * (i % 2 ? 1 : -1))];
+        see.values = @[@0,@.95,@.95,@0]; see.keyTimes = @[@0,@.08,@.8,@1];
+        CAAnimationGroup *all = [CAAnimationGroup animation];
+        all.animations = @[fall,turn,see];
+        all.duration = between(5.5,8.5); double wait = between(0,6); all.beginTime = now + wait;
+        if (@available(iOS 15.0, *)) all.preferredFrameRateRange = CAFrameRateRangeMake(15,30,30);
+        [one addAnimation:all forKey:@"fall"];
+        last = MAX(last,wait + all.duration);
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)((last + .2) * NSEC_PER_SEC)),dispatch_get_main_queue(),^{ [view removeFromSuperview]; });
+    return YES;
+}
+static void soon(int tries) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(2.5 * NSEC_PER_SEC)),dispatch_get_main_queue(),^{ if (!comeDown(nil) && tries > 0) soon(tries - 1); });
+}
+void PVSeasonStart(void) {
+    static CFTimeInterval before;
+    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *note) {
+        if (!season() || (before > 0 && CACurrentMediaTime() - before < 600)) return;
+        before = CACurrentMediaTime();
+        soon(8);
+    }];
+}
+
+#pragma mark - Choosing
+
+static NSArray<NSArray<NSString *> *> *modes(void) {
+    return @[ @[ @"auto", @"Tự động theo ngày", @"calendar" ], @[ @"noel", @"Noel", @"snowflake" ], @[ @"tet", @"Tết", @"sparkles" ], @[ @"off", @"Tắt", @"xmark" ] ];
+}
+static NSString *mode(void) { return [prefs() stringForKey:kSeason] ?: @"auto"; }
+NSString *PVSeasonName(void) {
+    for (NSArray<NSString *> *m in modes()) if ([m[0] isEqual:mode()]) return [m[0] isEqual:@"auto"] ? @"Tự động" : m[1];
+    return nil;
+}
+@interface PVSeasonCtl : PVMenuController
+@end
+@implementation PVSeasonCtl
+- (void)viewDidLoad { [super viewDidLoad]; self.title = @"Hiệu ứng theo mùa"; }
+- (NSArray<PVMenuSection *> *)sections {
+    __weak typeof(self) weak = self;
+    NSMutableArray *rows = [NSMutableArray array];
+    for (NSArray<NSString *> *m in modes()) {
+        BOOL now = [m[0] isEqual:mode()];
+        PVMenuItem *row = [PVMenuItem row:m[1] symbol:m[2] tone:now ? PVToneOrange : PVToneGray value:now ? @"Đang dùng" : nil tap:^(__unused UIView *from) {
+            [prefs() setObject:m[0] forKey:kSeason];
+            [prefs() removeObjectForKey:kSkip];
+            clearSky();
+            PVFacesChanged();
+            [weak refresh];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.5 * NSEC_PER_SEC)),dispatch_get_main_queue(),^{ NSString *set = season(); if (set) comeDown(set); });      // a look at it
+        }];
+        row.leaves = NO;
+        [rows addObject:row];
+    }
+    PVMenuItem *fall = [PVMenuItem toggle:@"Tuyết và cánh hoa rơi" symbol:@"cloud.snow.fill" tone:PVToneBlue detail:@"Vài giây khi mở app, không chắn chạm" isOn:^BOOL{ return ![prefs() boolForKey:kFall]; } flip:^(BOOL on) {
+        [prefs() setBool:!on forKey:kFall];
+        if (!on) clearSky();
+    }];
+    return @[
+        [PVMenuSection title:nil style:PVMenuRows items:rows footer:@"Tự động: Noel từ 15/12 đến hết tháng 12, Tết từ hai tuần trước đến mùng 10. Trong mùa, bộ cảm xúc đổi theo; hết mùa trở về bộ của bạn."],
+        [PVMenuSection title:nil style:PVMenuRows items:@[ fall ] footer:@"Không rơi khi máy bật Giảm chuyển động hoặc Tiết kiệm pin."],
+    ];
+}
+@end
+UIViewController *PVSeasonController(void) { return [PVSeasonCtl new]; }

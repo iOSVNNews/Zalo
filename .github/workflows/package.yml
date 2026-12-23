@@ -63,6 +63,7 @@ jobs:
           with open(sys.argv[2], 'rb') as f: d.update(plistlib.load(f))
           with open(sys.argv[1], 'wb') as f: plistlib.dump(d, f, fmt=plistlib.FMT_BINARY)
           PY
+          python3 -I ../Packaging/add-icons.py "$app"
           out="Zalo-$version.ipa"
           zip -qry -X "../$out" Payload
           cd .. && unzip -tq "$out" && sha256sum "$out" > "$out.sha256" && cat "$out.sha256"

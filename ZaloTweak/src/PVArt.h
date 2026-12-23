@@ -1,0 +1,29 @@
+// Zalo PV — iOSVN (iosvn.com.vn)
+// Copyright (C) 2026 iOSVN
+// SPDX-License-Identifier: GPL-3.0-or-later
+#import <UIKit/UIKit.h>
+
+/// A picture out of the pack the dylib carries inside itself (art/pack.py): the reaction
+/// faces, drawn for Facebook VN. "1_like_base", "12_prop", "turn_11_love". Any thread.
+FOUNDATION_EXPORT NSData *PVArtData(NSString *name);
+FOUNDATION_EXPORT UIImage *PVArt(NSString *name);
+
+/// Bộ biểu tượng cảm xúc: another face over Zalo's in every place that shows a reaction.
+/// Only on this phone; what is sent stays Zalo's.
+FOUNDATION_EXPORT void PVFacesDress(UIView *view);        // Zalo has just given the view a reaction, or taken it away
+FOUNDATION_EXPORT void PVFacesFit(UIView *view);
+FOUNDATION_EXPORT UIImage *PVFacesImage(NSString *icon, UIImage *theirs);
+FOUNDATION_EXPORT void PVFacesChanged(void);
+FOUNDATION_EXPORT NSString *PVFacesName(void);
+FOUNDATION_EXPORT UIViewController *PVFacesController(void);
+
+/// Hiệu ứng theo mùa: "12" Tết, "13" Noel, nil for the rest of the year.
+FOUNDATION_EXPORT NSString *PVSeason(void);
+FOUNDATION_EXPORT void PVSeasonStart(void);
+FOUNDATION_EXPORT void PVSeasonOverruled(void);          // somebody chose other faces while it lasts
+FOUNDATION_EXPORT NSString *PVSeasonName(void);
+FOUNDATION_EXPORT UIViewController *PVSeasonController(void);
+
+/// Biểu tượng ứng dụng.
+FOUNDATION_EXPORT NSString *PVAppIconName(void);
+FOUNDATION_EXPORT UIViewController *PVAppIconController(void);

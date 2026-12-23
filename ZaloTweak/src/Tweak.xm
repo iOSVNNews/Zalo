@@ -33,6 +33,8 @@
 #import "PVAntiRecall.h"
 #import "PVBizPlus.h"
 #import "PVFont.h"
+#import "PVArt.h"
+#import "PVLeft.h"
 #import "PVExtras.h"
 #import "PVInk.h"
 #import "PVHidden.h"
@@ -1366,6 +1368,29 @@ static id PVResolved(id value) {
         });
 }
 %end
+// The one view Zalo shows a reaction in, whatever the place.
+%hook _TtC19CommFeatureBusiness17ReactionImageView
+- (void)updateViewWith:(id)icon { %orig; PVFacesDress((UIView *)self); }
+- (void)resetImage { %orig; PVFacesDress((UIView *)self); }
+- (void)layoutSubviews { %orig; PVFacesFit((UIView *)self); }
+- (void)didMoveToWindow { %orig; if (((UIView *)self).window) PVFacesDress((UIView *)self); }
+%end
+%hook ESDataManager
+- (id)getImageFromEmoticonEmojiString:(id)icon withSize:(CGSize)size shouldCache:(BOOL)cache { return PVFacesImage(icon, %orig); }
+%end
+// Groups that were left: what was deleted stays deleted.
+%hook InboxTabViewController
+- (void)_deleteHistoriesWithGrace:(id)histories withFolders:(id)folders { PVLeftAsked(histories); %orig; }
+- (void)_onUndoDeletingSnackbar { PVLeftUndone(); %orig; }
+%end
+%hook LeaveGroupDataManager
+- (void)deleteLeavedGroupWithThreadId:(id)thread { %orig; PVLeftDeleted(thread); }
+- (void)addLeavedGroupWithGroupEntity:(id)group isBeingKicked:(BOOL)kicked leaveTime:(double)time {
+    if (PVLeftStale(group, time)) return;
+    %orig;
+}
+- (void)_checkCacheDeleteGroupAfterLoadDB { %orig; PVLeftSweep(); }
+%end
 %hook EmoticonReactionView
 - (void)layoutSubviews { %orig; PVXGlassFaces((UIView *)self); }
 // Zalo lays the row out before it is on screen, and never again: look once it is there.
@@ -1594,7 +1619,7 @@ static id PVEmptyLike(id r) {
 
 %hook InboxDataManager
 // Zalo asks this for every row, folder and unread count: the one place to leave a chat out.
-- (BOOL)isThreadNoShow:(id)entity { return %orig || PVXPromoThread(entity); }
+- (BOOL)isThreadNoShow:(id)entity { return %orig || PVXPromoThread(entity) || PVLeftHides(entity); }
 - (void)_pullInboxAdsFromServer { if (PVMedia.shared.blockAds) return; %orig; }
 - (void)pullRequestZinstantInboxAdsData { if (PVMedia.shared.blockAds) return; %orig; }
 - (void)handleAdsReceive:(id)ads { if (PVMedia.shared.blockAds) return; %orig; }
@@ -2443,6 +2468,7 @@ static int PVIgnoringTouches(void) { return UIApplication.sharedApplication.isIg
     PVToolsStart();
     PVXNoticesStart();
     PVWallVideoTidy();
+    PVSeasonStart();
     PVStyleStart();
     PVUStart();
     PVCrashStart();
@@ -2454,6 +2480,7 @@ static int PVIgnoringTouches(void) { return UIApplication.sharedApplication.isIg
     [PVAntiRecall.shared start];
     [PVMedia.shared start];
     [PVBizPlus registerDefaults];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 12 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ PVLeftSweep(); });
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_BACKGROUND, 0), ^{ PVPruneImports(); });
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil
                                                      queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {

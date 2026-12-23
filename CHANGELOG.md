@@ -1,5 +1,13 @@
 # Các bản Zalỏ
 
+## Bản 3.35.84
+
+- **Nhóm đã bị kick hoặc đã rời: xoá là mất hẳn.** Zalo chỉ hẹn xoá trong lúc thanh "Hoàn tác" còn hiện, và dựng lại dòng đó khi máy chủ báo lần nữa. Zalỏ nhớ những nhóm bạn đã xoá, ẩn ngay và dọn nốt lúc mở app. Bấm "Hoàn tác" vẫn lấy lại được; bị kick lần mới thì vẫn báo.
+- **13 bộ biểu tượng cảm xúc** như Facebook VN (kẹo bóng, mèo, thỏ, kim cương, Tết, Noel...), mỗi bộ đủ cả 89 biểu tượng của Zalo, hiện ở hàng cảm xúc khi giữ tin nhắn, danh sách mở bằng dấu +, trên bong bóng và danh sách người thả. Chỉ máy bạn thấy, bên kia vẫn nhận cảm xúc thường.
+- **Hiệu ứng theo mùa:** tuyết hoặc cánh hoa rơi vài giây khi mở app dịp Noel và Tết, bộ cảm xúc đổi theo. Có thể chọn mùa, tắt riêng phần rơi, hoặc tắt hẳn.
+- **10 biểu tượng ứng dụng** do iOSVN vẽ.
+- Cả ba nằm ở Zalỏ Business → Hình nền và kính → Trang trí.
+
 ## Bản 3.35.83
 
 - **Tường nhà:** tab đang chọn ("Nhật Ký", "Zalo Video") được bao bằng một viên sáng nằm gọn trong thanh kính, bỏ vạch trắng đè lên mép. Các thanh tab khác cũng vậy.
