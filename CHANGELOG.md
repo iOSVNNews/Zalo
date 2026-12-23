@@ -1,5 +1,13 @@
 # Các bản Zalỏ
 
+## Bản 3.35.77
+
+- **Quét mã QR không còn văng app.** Lỗi do tính năng Màu nhấn: màu đã chọn bị giải phóng quá sớm, Zalo dùng lại khi vẽ khung quanh mã thì văng. Lỗi này có thể làm văng cả ở chỗ khác có màu xanh Zalo.
+- **Công tắc "Liquid LS"** trong Hình nền & kính: bật lên thì mọi tấm kính chuyển sang kiểu của ZaloLiquidGlass (LSNguyen): kính trong hơn, viên bo tròn, nút nảy nhẹ khi chạm. Tắt thì về kính của Zalỏ.
+- **Nhật ký ghi chi tiết mọi nút** của từng màn hình: tên lớp, chỗ, cỡ, màu nền, lệnh được gọi, có kính hay chưa. Không có chữ hay tên người.
+- **Tường nhà:** bốn nút "Ảnh", "Video", "Album", "Nền chữ" nằm gọn trong thẻ, thẻ rộng bằng thẻ bài viết.
+- Khi app văng, nhật ký chỉ ghi một dòng thay vì lặp lại hàng trăm lần.
+
 ## Bản 3.35.76
 
 - **Nhật ký trên máy không còn tên người, mã cuộc trò chuyện hay số tài khoản.** Bản xuất ra để gửi báo lỗi trước giờ đã lọc; nay tệp gốc trong máy cũng sạch, và tệp cũ bị xoá một lần.

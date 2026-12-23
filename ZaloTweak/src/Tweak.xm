@@ -493,12 +493,23 @@ static BOOL gPVCallConfirmed;
 // Màu nhấn: Zalo's blue becomes the colour chosen in Zalỏ.
 %hook UIColor
 + (UIColor *)colorWithRed:(CGFloat)r green:(CGFloat)g blue:(CGFloat)b alpha:(CGFloat)a { return PVXAccentOn() ? PVXAccentFor(%orig) : %orig; }
-- (UIColor *)initWithRed:(CGFloat)r green:(CGFloat)g blue:(CGFloat)b alpha:(CGFloat)a { return PVXAccentOn() ? PVXAccentFor(%orig) : %orig; }
+// "id", never "UIColor *": only then does Logos hand the colour over as owned, as an init must.
+// Without it the chosen colour was freed while Zalo still kept it, and the QR scanner, whose
+// frame has a see-through blue made this way, closed the app on the first code it read.
+- (id)initWithRed:(CGFloat)r green:(CGFloat)g blue:(CGFloat)b alpha:(CGFloat)a { return PVXAccentOn() ? PVXAccentFor(%orig) : %orig; }
 + (UIColor *)colorNamed:(NSString *)name { return PVXAccentOn() ? PVXAccentFor(%orig) : %orig; }
 + (UIColor *)colorNamed:(NSString *)name inBundle:(NSBundle *)bundle compatibleWithTraitCollection:(UITraitCollection *)traits { return PVXAccentOn() ? PVXAccentFor(%orig) : %orig; }
 %end
 
 // Phông chữ: Zalo's system font in the family and size chosen in Zalỏ.
+// For the log: which button was pressed and what it called. Names from the code only.
+%hook UIControl
+- (void)sendAction:(SEL)action to:(id)target forEvent:(UIEvent *)event {
+    if (event.type == UIEventTypeTouches) PVXButtonPressed((UIControl *)self,action,target);
+    %orig;
+}
+%end
+
 %hook UIFont
 + (UIFont *)systemFontOfSize:(CGFloat)size { return PVFontSwap(%orig); }
 + (UIFont *)boldSystemFontOfSize:(CGFloat)size { return PVFontSwap(%orig); }
@@ -2324,6 +2335,7 @@ static BOOL PVIsChatScreen(UIViewController *vc) {
     PVXSurfaceReturned(self);
     PVGlassHeader(self);
     PVXCaptureUI(self);
+    PVXCaptureButtons(self);
     PVXNoteSolid(self);
     if (!PVIsChatScreen(self)) return;
     [PVChat setCurrent:self];

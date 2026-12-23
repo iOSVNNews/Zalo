@@ -34,6 +34,16 @@ FOUNDATION_EXPORT BOOL PVXSearchIsEditing(UIViewController *vc);
 FOUNDATION_EXPORT BOOL PVXHasSearchGlass(UIViewController *vc);
 FOUNDATION_EXPORT BOOL PVXListGlassActive(UIViewController *vc);
 FOUNDATION_EXPORT void PVXRefreshSurfaces(void);
+/// "Liquid LS": every piece of glass in the look of LSNguyen's ZaloLiquidGlass.
+FOUNDATION_EXPORT NSString *const PVLiquidLSKey;
+FOUNDATION_EXPORT BOOL PVXLiquidLS(void);
+FOUNDATION_EXPORT void PVXLiquidLSChanged(void);
+FOUNDATION_EXPORT void PVXRemakePanes(void);
+FOUNDATION_EXPORT void PVXBounce(UIView *button);   // a small spring under the finger, in that look only
+/// The log's list of every button of every screen, and the last ones pressed. No words, no names.
+FOUNDATION_EXPORT void PVXCaptureButtons(UIViewController *vc);
+FOUNDATION_EXPORT void PVXButtonPressed(UIControl *button, SEL action, id target);
+FOUNDATION_EXPORT NSString *PVXButtonDump(void);
 FOUNDATION_EXPORT NSURL *PVXWallURL(void);
 FOUNDATION_EXPORT NSURL *PVXWallVideoURL(void);
 FOUNDATION_EXPORT NSURL *PVXAppWallURL(void);

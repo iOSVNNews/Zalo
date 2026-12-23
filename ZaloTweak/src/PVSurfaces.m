@@ -179,7 +179,19 @@ static UIImage *glassSample(UIImage *image) {
 /// The glass itself takes a colour (a red "Xóa"); nil for plain glass.
 - (void)stain:(UIColor *)color;
 @end
+static NSHashTable<PVPane *> *panes;
+static UIColor *lsTint(void) {
+    static UIColor *tint; static dispatch_once_t once;
+    dispatch_once(&once,^{ tint = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *t) {
+        return [UIColor colorWithWhite:0 alpha:t.userInterfaceStyle == UIUserInterfaceStyleDark ? .18 : .06]; }]; });
+    return tint;
+}
+// LS rounds whatever is as low as a button into a capsule, up to 22 points.
+static CGFloat lsRadius(CGFloat radius, CGSize size) {
+    return PVXLiquidLS() && radius >= 6 && size.height <= 60 ? MIN(22,size.height/2) : radius;
+}
 @implementation PVPane {
+    CGFloat _strength;
     CAGradientLayer *_glint;
     UIVisualEffectView *_real;
     BOOL _moving;
@@ -201,7 +213,25 @@ static UIImage *glassSample(UIImage *image) {
     [self useGlass];
 }
 - (void)dense { [self denseAt:.62]; }
+- (void)remake {
+    if (!_real) return;
+    UIView *old = _real;
+    UIColor *stain = _stain;
+    BOOL thick = _denseFor > 0;
+    _real = nil; _stain = nil; _denseFor = 0;
+    [self useGlass];
+    if (!_real) { _real = (UIVisualEffectView *)old; return; }
+    if (stain) [self stain:stain];
+    if (thick) [self denseAt:_strength];
+    [old removeFromSuperview];
+}
+- (void)didMoveToSuperview {
+    [super didMoveToSuperview];
+    PVXBounce(self.superview);
+}
 - (void)denseAt:(CGFloat)strength {
+    _strength = strength;
+    if (PVXLiquidLS()) strength = MIN(strength,.44);
     UIUserInterfaceStyle style = self.traitCollection.userInterfaceStyle;
     if (!_real || _denseFor == style+1) return;
     id effect = _real.effect;
@@ -215,7 +245,7 @@ static UIImage *glassSample(UIImage *image) {
     if (_stain == color || [_stain isEqual:color]) return;
     id effect = [_real.effect copy];
     if (![effect respondsToSelector:NSSelectorFromString(@"setTintColor:")]) return;
-    [effect setValue:color forKey:@"tintColor"];
+    [effect setValue:color ?: (PVXLiquidLS() ? lsTint() : nil) forKey:@"tintColor"];
     _real.effect = effect;
     _stain = color;
 }
@@ -223,8 +253,9 @@ static UIImage *glassSample(UIImage *image) {
     Class c = NSClassFromString(@"UIGlassEffect");
     // UIKit's own glass adapts to Reduce Transparency itself.
     if (_real || !c || ![c respondsToSelector:@selector(effectWithStyle:)]) return;
-    id effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(c, @selector(effectWithStyle:), 0);   // regular: text stays readable
+    id effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(c, @selector(effectWithStyle:), PVXLiquidLS() ? 1 : 0);   // regular: text stays readable
     if (![effect isKindOfClass:UIVisualEffect.class]) return;
+    if (PVXLiquidLS() && [effect respondsToSelector:NSSelectorFromString(@"setTintColor:")]) [effect setValue:lsTint() forKey:@"tintColor"];
     _real = [[UIVisualEffectView alloc] initWithEffect:effect];
     _real.userInteractionEnabled = NO;
     _real.clipsToBounds = YES;
@@ -236,6 +267,8 @@ static UIImage *glassSample(UIImage *image) {
 }
 - (instancetype)init {
     if ((self = [super initWithFrame:CGRectZero])) {
+        if (!panes) panes = NSHashTable.weakObjectsHashTable;
+        [panes addObject:self];
         self.userInteractionEnabled = NO;
         self.accessibilityElementsHidden = YES;
         self.clipsToBounds = YES;
@@ -282,6 +315,8 @@ static UIImage *glassSample(UIImage *image) {
 }
 @end
 
+void PVXRemakePanes(void) { for (PVPane *pane in panes.allObjects) [pane remake]; }
+
 // UIKit makes a cell's content view when it is first asked for, and puts it above what is
 // already there. Zalo adds some buttons (the stickers and GIFs of the panel) to the cell
 // itself and never asks: our looking at it laid a clear sheet over them that took every tap.
@@ -324,6 +359,7 @@ static CGFloat paneDepth(UIView *host) {
     return -1;
 }
 static void place(PVPane *panel, UIView *host, CGRect frame, CGFloat radius) {
+    radius = lsRadius(radius,frame.size);
     panel.layer.zPosition = paneDepth(host);
     UIView *bgSub = nil;
     if ([host isKindOfClass:UINavigationBar.class]) {
@@ -2827,6 +2863,7 @@ static PVPane *backing(UIView *host, CGRect frame, CGFloat radius, BOOL real) {
         objc_setAssociatedObject(host,&backingKey,pane,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (real) [pane useGlass];
+    radius = lsRadius(radius,frame.size);
     CGFloat deep = paneDepth(host);
     if (pane.layer.zPosition != deep) pane.layer.zPosition = deep;
     if (pane.superview != host) [host insertSubview:pane atIndex:0];
@@ -2885,40 +2922,76 @@ void PVXHintChip(UIView *chip) {
     });
 }
 // With a wider font the four of them ran out past the card, the last one to the edge of the
-// screen. Gaps give way first, then the room inside each.
-void PVXHintRow(UIView *chip) {
-    UIView *row = chip.superview;
-    if (!row || !wallGlass(chip)) return;
+// screen. Gaps give way first, then the room inside each. Zalo puts each one in a box of its
+// own and lays them out before they are on screen, so they are gathered from the box around
+// all of them, now and once more when the page stands.
+static void chipsIn(UIView *v, Class type, int depth, NSMutableArray<UIView *> *out) {
+    for (UIView *sub in v.subviews) {
+        if (sub.hidden) continue;
+        if ([sub isKindOfClass:type]) { if (sub.bounds.size.width > 20) [out addObject:sub]; }
+        else if (depth > 0) chipsIn(sub,type,depth-1,out);
+    }
+}
+static void fitChips(UIView *chip) {
     static char paddingKey;
+    UIWindow *window = chip.window;
+    if (!window || !wallGlass(chip)) return;
     NSMutableArray<UIView *> *all = [NSMutableArray array];
-    for (UIView *sub in row.subviews)
-        if ([sub isKindOfClass:chip.class] && !sub.hidden && fabs(CGRectGetMidY(sub.frame) - CGRectGetMidY(chip.frame)) < 6 && sub.bounds.size.width > 20) [all addObject:sub];
+    UIView *row = chip.superview;
+    for (int up = 0; row && up < 6; up++, row = row.superview) {
+        [all removeAllObjects];
+        chipsIn(row,chip.class,up,all);
+        if (all.count > 1) break;
+    }
+    if (all.count < 2 || !row) return;
+    CGRect (^at)(UIView *) = ^CGRect(UIView *v) { return [v.superview convertRect:v.frame toView:row]; };
+    CGFloat line = CGRectGetMidY(at(chip));
+    [all filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(UIView *v, id x) { return fabs(CGRectGetMidY(at(v)) - line) < 6; }]];
     if (all.count < 2) return;
-    [all sortUsingComparator:^NSComparisonResult(UIView *a, UIView *b) { return a.frame.origin.x < b.frame.origin.x ? NSOrderedAscending : NSOrderedDescending; }];
-    CGFloat limit = [row convertPoint:CGPointMake(chip.window.bounds.size.width - 11,0) fromView:chip.window].x;
-    if ([row isKindOfClass:UIScrollView.class]) limit -= ((UIScrollView *)row).contentOffset.x;
-    CGFloat over = CGRectGetMaxX(all.lastObject.frame) - limit;
-    if (over < .5 || over > 90) return;
+    [all sortUsingComparator:^NSComparisonResult(UIView *a, UIView *b) { return at(a).origin.x < at(b).origin.x ? NSOrderedAscending : NSOrderedDescending; }];
+    CGFloat limit = [row convertPoint:CGPointMake(window.bounds.size.width - 14,0) fromView:window].x;
+    CGFloat over = CGRectGetMaxX(at(all.lastObject)) - limit;
+    static int told;
+    if (told < 6 && over > -30) { told++; PVLog(@"ui: chips n=%lu over=%.0f box=%@", (unsigned long)all.count, over, NSStringFromClass(row.class)); }
+    if (over < .5 || over > 120) return;
     CGFloat spare = 0;
-    for (NSUInteger i = 1; i < all.count; i++) spare += MAX(0,CGRectGetMinX(all[i].frame) - CGRectGetMaxX(all[i-1].frame) - 5);
-    CGFloat fromGaps = MIN(over,spare), each = MIN(18,(over - fromGaps) / all.count), at = CGRectGetMinX(all.firstObject.frame);
+    for (NSUInteger i = 1; i < all.count; i++) spare += MAX(0,CGRectGetMinX(at(all[i])) - CGRectGetMaxX(at(all[i-1])) - 4);
+    CGFloat fromGaps = MIN(over,spare), each = MIN(22,(over - fromGaps) / all.count), x = CGRectGetMinX(at(all.firstObject));
     SEL ask = NSSelectorFromString(@"horizontalPadding"), give = NSSelectorFromString(@"setHorizontalPadding:");
+    NSMutableArray<NSValue *> *old = [NSMutableArray array];
+    for (UIView *v in all) [old addObject:[NSValue valueWithCGRect:at(v)]];
     unanimated(^{
-        CGFloat x = at, before = 0;
+        CGFloat put = x;
         for (NSUInteger i = 0; i < all.count; i++) {
             UIView *v = all[i];
-            CGRect f = v.frame;
-            if (i) { CGFloat gap = f.origin.x - before; x += gap - (spare > 0 ? fromGaps * MAX(0,gap - 5) / spare : 0); }
-            before = CGRectGetMaxX(f);
-            f.origin.x = x; f.size.width -= each;
+            CGRect f = old[i].CGRectValue;
+            if (i) { CGFloat gap = f.origin.x - CGRectGetMaxX(old[i-1].CGRectValue); put += gap - (spare > 0 ? fromGaps * MAX(0,gap - 4) / spare : 0); }
+            f.origin.x = put; f.size.width -= each;
             if (each > .1 && [v respondsToSelector:ask] && [v respondsToSelector:give]) {
                 NSNumber *own = objc_getAssociatedObject(v,&paddingKey);
                 if (!own) { own = @(((CGFloat (*)(id,SEL))objc_msgSend)(v,ask)); objc_setAssociatedObject(v,&paddingKey,own,OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
-                ((void (*)(id,SEL,CGFloat))objc_msgSend)(v,give,MAX(3,own.doubleValue - each / 2));
+                ((void (*)(id,SEL,CGFloat))objc_msgSend)(v,give,MAX(2,own.doubleValue - each / 2));
             }
-            v.frame = f;
-            x = CGRectGetMaxX(f);
+            // A box that only holds this chip moves along with it, or it would cut it off.
+            v.frame = [row convertRect:f toView:v.superview];
+            put = CGRectGetMaxX(f);
         }
+    });
+}
+void PVXHintRow(UIView *chip) {
+    static BOOL busy;
+    if (busy || !chip.superview) return;
+    busy = YES;
+    fitChips(chip);
+    busy = NO;
+    static BOOL waiting;
+    if (waiting) return;
+    waiting = YES;
+    __weak UIView *weak = chip;
+    dispatch_async(dispatch_get_main_queue(),^{ if (weak) { busy = YES; fitChips(weak); busy = NO; } });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.35*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        waiting = NO;
+        if (weak) { busy = YES; fitChips(weak); busy = NO; }
     });
 }
 static void composerHosts(UIView *v, int depth) {
@@ -2928,6 +3001,11 @@ static void composerHosts(UIView *v, int depth) {
             [name containsString:@"ZAHintFeedBackgroundView"]) glassChips(sub,0);
         else if (depth < 6) composerHosts(sub,depth+1);
     }
+}
+static BOOL holdsHint(UIView *v, int depth) {
+    for (UIView *sub in v.subviews)
+        if (!sub.hidden && ([NSStringFromClass(sub.class) containsString:@"ZAHintFeed"] || (depth > 0 && holdsHint(sub,depth-1)))) return YES;
+    return NO;
 }
 // Feed posts and the stories row are tall cells, so the row rules skip them.
 static void glassPosts(UIScrollView *sv) {
@@ -2940,6 +3018,8 @@ static void glassPosts(UIScrollView *sv) {
         // The cover photo block stays as it is: glass there turned the photo into a blur.
         BOOL post = size.height > 135 && size.width >= sv.bounds.size.width*.95 && !named(content,@"ProfileBAHeaderView",3) &&
             !named(content,@"ProfileBasicHeaderView",3) && !named(content,@"ProfileZStyleHeaderView",3);
+        // "Noel của bạn thế nào?" is lower than a post, and its card was narrower than theirs.
+        if (!post && size.height > 60 && size.width >= sv.bounds.size.width*.95) post = holdsHint(content,7);
         // Only undo our own: short rows may carry glass put there by other code.
         BOOL mine = objc_getAssociatedObject(content,&postKey) != nil;
         // Faces and pictures begin eight points in: a card drawn in by seven had them on its rim.
@@ -5517,6 +5597,181 @@ static void pullShot(UIScrollView *sv) {
             }
         });
 }
+#pragma mark - Every button, for the log
+
+NSString *PVVersion(void);
+
+// One line for each button of a screen: class, place, size, colour behind it, the name of its
+// picture in Zalo's own files, the method it calls, and whether glass lies under it. Never a
+// title, a label, a name or a value.
+static NSMutableDictionary<NSString *, NSString *> *buttonShots;
+static NSMutableArray<NSString *> *presses;
+static dispatch_queue_t shotQueue(void) {
+    static dispatch_queue_t q; static dispatch_once_t once;
+    dispatch_once(&once,^{ q = dispatch_queue_create("pv.buttons",dispatch_queue_attr_make_with_qos_class(NULL,QOS_CLASS_UTILITY,0)); });
+    return q;
+}
+static NSURL *buttonFile(void) {
+    return [[NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:@"zalopv-buttons.plist"];
+}
+static void readButtons(void) {
+    if (buttonShots) return;
+    NSDictionary *kept = [NSDictionary dictionaryWithContentsOfURL:buttonFile() error:nil];
+    buttonShots = [kept[@"v"] isEqual:PVVersion()] && [kept[@"s"] isKindOfClass:NSDictionary.class] ? [kept[@"s"] mutableCopy] : [NSMutableDictionary dictionary];
+}
+static NSString *codeName(NSString *name) {
+    static NSCharacterSet *odd; static dispatch_once_t once;
+    dispatch_once(&once,^{ odd = [[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-:$@"] invertedSet]; });
+    return [name isKindOfClass:NSString.class] && name.length && name.length <= 60 && [name rangeOfCharacterFromSet:odd].location == NSNotFound ? name : nil;
+}
+static NSString *pictureOf(UIView *v, int depth) {
+    UIImage *image = [v isKindOfClass:UIImageView.class] ? ((UIImageView *)v).image : [v isKindOfClass:UIButton.class] ? ((UIButton *)v).currentImage : nil;
+    if (image) {
+        id asset = image.imageAsset;
+        SEL ask = NSSelectorFromString(@"assetName");
+        NSString *name = [asset respondsToSelector:ask] ? codeName(((id (*)(id,SEL))objc_msgSend)(asset,ask)) : nil;
+        return name ?: @"có";
+    }
+    if (depth > 0) for (UIView *sub in v.subviews) { NSString *name = sub.hidden ? nil : pictureOf(sub,depth-1); if (name) return name; }
+    return nil;
+}
+static NSString *fillOf(UIView *v, CGSize size, int depth, BOOL *solid) {
+    if (v.hidden || v.alpha < .02 || v.bounds.size.width < size.width*.6 || v.bounds.size.height < size.height*.5) return nil;
+    if ([v isKindOfClass:PVPane.class] || [v isKindOfClass:UIVisualEffectView.class]) return nil;
+    CGFloat r=0,g=0,b=0,a=0;
+    CGColorRef c = v.layer.backgroundColor;
+    if ((!c || CGColorGetAlpha(c) < .02) && [v.layer isKindOfClass:CAShapeLayer.class]) c = ((CAShapeLayer *)v.layer).fillColor;
+    if (c && CGColorGetAlpha(c) > .02 && [[UIColor colorWithCGColor:c] getRed:&r green:&g blue:&b alpha:&a]) {
+        if (a > .5) *solid = YES;
+        return [NSString stringWithFormat:@"%02X%02X%02X/%d",(int)(MIN(1,MAX(0,r))*255),(int)(MIN(1,MAX(0,g))*255),(int)(MIN(1,MAX(0,b))*255),(int)(a*100)];
+    }
+    if ([v isKindOfClass:UIImageView.class] && ((UIImageView *)v).image && (((UIImageView *)v).image.capInsets.left > 0)) { *solid = YES; return @"tấm-ảnh"; }
+    if (v.layer.contents && ![v isKindOfClass:UIImageView.class] && ![v isKindOfClass:UILabel.class]) { *solid = YES; return @"vẽ-liền"; }
+    if (depth > 0) for (UIView *sub in v.subviews) { NSString *found = fillOf(sub,size,depth-1,solid); if (found) return found; }
+    return nil;
+}
+static BOOL glassView(UIView *v) {
+    if (v.hidden || v.alpha < .02) return NO;
+    NSString *name = NSStringFromClass(v.class);
+    return [v isKindOfClass:PVPane.class] || [name isEqualToString:@"PVGlassLook"] || ([v isKindOfClass:UIVisualEffectView.class] && ((UIVisualEffectView *)v).effect) || [name containsString:@"LiquidLens"];
+}
+static NSString *glassUnder(UIView *v, int depth) {
+    for (UIView *sub in v.subviews) if (glassView(sub)) return @"trong nút";
+    if (depth > 0) for (UIView *sub in v.subviews) if (!sub.hidden && glassUnder(sub,depth-1)) return @"trong nút";
+    return nil;
+}
+static NSString *glassBehind(UIView *v) {
+    CGRect me = [v convertRect:v.bounds toView:nil];
+    CGPoint middle = CGPointMake(CGRectGetMidX(me),CGRectGetMidY(me));
+    UIView *up = v;
+    for (int i = 0; up.superview && i < 9; i++, up = up.superview) {
+        if (glassView(up.superview)) return @"nằm trong khung kính";
+        for (UIView *sub in up.superview.subviews) {
+            if (sub == up) break;                      // what comes later lies above it
+            if (glassView(sub) && CGRectContainsPoint([sub convertRect:sub.bounds toView:nil],middle))
+                return sub.bounds.size.height > me.size.height*2.4 ? @"thẻ kính phía sau" : @"phía sau";
+        }
+    }
+    return nil;
+}
+static NSString *callOf(UIControl *c) {
+    for (id target in c.allTargets) {
+        if (target == NSNull.null) continue;
+        for (NSNumber *event in @[@(UIControlEventTouchUpInside),@(UIControlEventTouchDown),@(UIControlEventValueChanged),@(UIControlEventPrimaryActionTriggered)])
+            for (NSString *action in [c actionsForTarget:target forControlEvent:event.unsignedIntegerValue])
+                if (codeName(action) && ![action isEqualToString:@"down:"] && ![action isEqualToString:@"up:"]) return [NSString stringWithFormat:@"%@.%@",NSStringFromClass([target class]),action];
+    }
+    return nil;
+}
+static void listButtons(UIView *v, UIWindow *w, int depth, int *left, int *count, int *bare, NSMutableString *out) {
+    if (depth > 60 || --*left < 0 || *count >= 170 || v.hidden || v.alpha < .02 || [v isKindOfClass:UIVisualEffectView.class] || [v isKindOfClass:PVPane.class]) return;
+    BOOL control = [v isKindOfClass:UIControl.class], tap = NO;
+    if (!control && v.userInteractionEnabled && v.gestureRecognizers.count && v.bounds.size.height <= 90)
+        for (UIGestureRecognizer *g in v.gestureRecognizers) if ([g isKindOfClass:UITapGestureRecognizer.class] && g.enabled) tap = YES;
+    CGRect r = [v convertRect:v.bounds toView:w];
+    if ((control || tap) && r.size.width >= 14 && r.size.height >= 14 && CGRectIntersectsRect(r,w.bounds)) {
+        BOOL solid = NO;
+        NSString *fill = fillOf(v,v.bounds.size,3,&solid);
+        NSString *glass = glassUnder(v,3) ?: glassBehind(v), *picture = pictureOf(v,3), *call = control ? callOf((UIControl *)v) : nil;
+        if (solid && !glass) ++*bare;
+        ++*count;
+        [out appendFormat:@"  %@ %@ %.0f,%.0f %.0fx%.0f nền=%@%@%@%@ kính=%@%@ trong %@\n",control ? @"nút" : @"chạm",NSStringFromClass(v.class),r.origin.x,r.origin.y,r.size.width,r.size.height,
+            fill ?: @"không",v.layer.cornerRadius > 0 ? [NSString stringWithFormat:@" bo%.0f",v.layer.cornerRadius] : @"",picture ? [@" hình=" stringByAppendingString:picture] : @"",
+            call ? [@" gọi=" stringByAppendingString:call] : @"",glass ?: @"không",solid && !glass ? @" <== NỀN ĐẶC CHƯA CÓ KÍNH" : @"",NSStringFromClass(v.superview.class)];
+    }
+    for (UIView *sub in v.subviews) listButtons(sub,w,depth+1,left,count,bare,out);
+}
+static __weak UIViewController *buttonScreen;
+static void takeButtons(UIViewController *vc) {
+    UIWindow *w = vc.viewIfLoaded.window;
+    if (!w || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+    CFTimeInterval began = CACurrentMediaTime();
+    int left = 3000, count = 0, bare = 0;
+    NSMutableString *out = [NSMutableString string];
+    listButtons(w,w,0,&left,&count,&bare,out);
+    if (!count) return;
+    NSString *name = NSStringFromClass(vc.class);
+    readButtons();
+    NSDateFormatter *clock = [NSDateFormatter new];
+    clock.dateFormat = @"HH:mm:ss";
+    NSString *all = [NSString stringWithFormat:@"-- %@ · %@ · %d nút, %d nút nền đặc chưa có kính · %.0f ms%@\n%@",name,[clock stringFromDate:NSDate.date],count,bare,
+                     (CACurrentMediaTime()-began)*1000,PVXLiquidLS() ? @" · Liquid LS" : @"",out];
+    // A page seen again keeps its fullest list: a menu that was open, a panel that was up.
+    NSString *more = [name stringByAppendingString:@" (nhiều nút nhất)"];
+    if (buttonShots.count >= 90 && !buttonShots[name]) return;
+    if (!buttonShots[more] || buttonShots[more].length < all.length) buttonShots[more] = all;
+    buttonShots[name] = all;
+    if ([buttonShots[more] isEqualToString:all]) [buttonShots removeObjectForKey:name];
+    NSDictionary *keep = @{ @"v": PVVersion(), @"s": [buttonShots copy] };
+    dispatch_async(shotQueue(),^{ [keep writeToURL:buttonFile() error:nil]; });
+}
+static void takeSoon(double wait) {
+    static BOOL waiting; static CFTimeInterval last;
+    if (waiting) return;
+    waiting = YES;
+    wait = MAX(wait,last+3-CACurrentMediaTime());      // a few milliseconds each: not more than one in three seconds
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(wait*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        waiting = NO; last = CACurrentMediaTime();
+        UIViewController *vc = buttonScreen;
+        if (vc) takeButtons(vc);
+    });
+}
+void PVXCaptureButtons(UIViewController *vc) {
+    UIView *view = vc.viewIfLoaded;
+    if (!view.window || [vc isKindOfClass:UINavigationController.class] || [vc isKindOfClass:UITabBarController.class] || view.window.windowLevel != UIWindowLevelNormal ||
+        view.bounds.size.height < view.window.bounds.size.height*.45 || view.bounds.size.width < view.window.bounds.size.width*.6) return;
+    NSString *name = NSStringFromClass(vc.class), *window = NSStringFromClass(view.window.class);
+    if ([name hasPrefix:@"PV"] || [name hasPrefix:@"UI"] || [window hasPrefix:@"UIText"] || [window hasPrefix:@"UIRemote"] || [window hasPrefix:@"PV"]) return;
+    buttonScreen = vc;
+    takeSoon(1.2);
+}
+void PVXButtonPressed(UIControl *button, SEL action, id target) {
+    NSString *call = codeName(NSStringFromSelector(action));
+    if (!call || [call isEqualToString:@"down:"] || [call isEqualToString:@"up:"] || [NSStringFromClass([target class]) hasPrefix:@"PV"]) return;
+    static NSDateFormatter *clock;
+    if (!clock) { clock = [NSDateFormatter new]; clock.dateFormat = @"HH:mm:ss"; }
+    CGRect r = [button convertRect:button.bounds toView:nil];
+    NSString *line = [NSString stringWithFormat:@"  %@ %@ %.0f,%.0f %.0fx%.0f gọi=%@.%@ ở %@\n",[clock stringFromDate:NSDate.date],NSStringFromClass(button.class),
+        r.origin.x,r.origin.y,r.size.width,r.size.height,NSStringFromClass([target class]),call,NSStringFromClass(buttonScreen.class)];
+    if (!presses) presses = [NSMutableArray array];
+    [presses addObject:line];
+    if (presses.count > 80) [presses removeObjectAtIndex:0];
+    if (buttonScreen) takeSoon(.9);       // what opened may have buttons of its own
+}
+NSString *PVXButtonDump(void) {
+    __block NSString *all = @"";
+    void (^read)(void) = ^{
+        readButtons();
+        if (!buttonShots.count && !presses.count) return;
+        NSMutableString *out = [NSMutableString stringWithString:@"\n=== Các nút của từng màn hình (tên lớp, chỗ, cỡ, màu, lệnh; không có chữ hay tên người) ===\n"];
+        for (NSString *key in [buttonShots.allKeys sortedArrayUsingSelector:@selector(compare:)]) [out appendString:buttonShots[key]];
+        if (presses.count) { [out appendString:@"=== Nút vừa bấm ===\n"]; [out appendString:[presses componentsJoinedByString:@""]]; }
+        all = out;
+    };
+    if (NSThread.isMainThread) read(); else dispatch_sync(dispatch_get_main_queue(),read);
+    return all;
+}
+
 NSString *PVXUIDump(void) {
     @synchronized (NSUserDefaults.class) {
         if (!uiShots.count) return @"";

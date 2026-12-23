@@ -732,6 +732,7 @@ static void PVXSet(NSString *key, BOOL on) {
     if ([key isEqualToString:PVUKeyHideList]) [PVBookUI toast:@"Cuộn danh sách để áp dụng"];
     if ([key hasPrefix:@"pvx.hidetab"]) [PVBookUI toast:@"Thoát hẳn Zalỏ rồi mở lại để áp dụng"];
     if ([@[ kChatFollows, PVInboxGlassKey, PVInkKey ] containsObject:key]) { PVXRefreshSurfaces(); return; }
+    if ([key isEqualToString:PVLiquidLSKey]) { PVXLiquidLSChanged(); return; }
     if ([key hasPrefix:@"pvx.glass"]) [PVBookUI toast:@"Mở lại khung chat hoặc màn hình đó để thấy thay đổi"];
 }
 static PVMenuItem *PVXSwitch(NSString *title, NSString *symbol, PVTone tone, NSString *detail, NSString *key) {
@@ -856,11 +857,12 @@ static void PVXWallUse(PVXWall w, BOOL on) {
         [PVMenuSection title:@"Hình nền" style:PVMenuRows items:walls footer:@"Chỗ nào đặt nền riêng thì dùng nền đó, chỗ còn lại theo nền cả ứng dụng."],
         [PVMenuSection title:@"Màu sắc" style:PVMenuRows items:colours footer:nil],
         [PVMenuSection title:@"Kính Liquid Glass" style:PVMenuRows items:@[
+            PVXSwitch(@"Liquid LS", @"sparkles", PVTonePink, @"Kính kiểu của LSNguyen: trong hơn, viên bo tròn, nảy khi chạm", PVLiquidLSKey),
             PVXSwitch(@"Các tab và danh sách", @"rectangle.stack.fill", PVToneTeal, nil, PVInboxGlassKey),
             PVXSwitch(@"Nút trên thanh tiêu đề", @"capsule.fill", PVToneTeal, nil, PVGlassHeaderKey),
             PVXSwitch(@"Bong bóng tin nhắn", @"bubble.left.fill", PVToneTeal, nil, PVGlassBubbleKey),
             PVXSwitch(@"Ô nhập tin nhắn", @"character.cursor.ibeam", PVToneTeal, nil, PVComposerGlassKey),
-        ] footer:@"Kính thật của hệ thống, cần iOS 26 trở lên. Ý tưởng từ ZaloLiquidGlass của LSNguyen."],
+        ] footer:@"Kính thật của hệ thống, cần iOS 26 trở lên. Tắt Liquid LS thì về kính của Zalỏ. Kiểu Liquid LS theo ZaloLiquidGlass của LSNguyen."],
         [PVMenuSection title:@"Trong khung chat" style:PVMenuRows items:@[
             PVXSwitch(@"Giờ chính xác đến giây", @"clock.fill", PVToneBlue, @"Dưới tin nhắn. Mở lại chat để thấy", PVUKeySeconds),
             PVXSwitch(@"Chạm hai lần để chép tin", @"doc.on.doc.fill", PVToneBlue, @"Chỉ tin chữ", PVUKeyTapCopy),

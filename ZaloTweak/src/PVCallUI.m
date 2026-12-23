@@ -36,7 +36,7 @@
 #import "PVExtras.h"
 #import "PVUtility.h"
 
-NSString *PVVersion(void) { return @"3.35.76"; }
+NSString *PVVersion(void) { return @"3.35.77"; }
 #import <AVKit/AVKit.h>
 #import <AVFoundation/AVFoundation.h>
 
@@ -764,7 +764,7 @@ static NSString *PVCount(NSUInteger n, NSString *unit) { return n ? [NSString st
             NSURL *grp = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:@"group.vn.com.vng.zingalo"];
             NSString *ext = grp ? PVLogRead([grp.URLByDeletingLastPathComponent URLByAppendingPathComponent:@"zalopv-compat.log"]) : nil;
             if (ext.length) raw = [(raw ?: @"") stringByAppendingString:ext];
-            NSString *safe = [[PVPublicDiagnostics(raw) stringByAppendingString:PVXUIDump()] stringByAppendingString:PVUNoticeReport()];
+            NSString *safe = [[PVPublicDiagnostics(raw) stringByAppendingString:[PVXUIDump() stringByAppendingString:PVXButtonDump()]] stringByAppendingString:PVUNoticeReport()];
             dispatch_async(dispatch_get_main_queue(), ^{
                 self->_readingLog = NO;
                 if (!self.viewIfLoaded.window || self.presentedViewController ||

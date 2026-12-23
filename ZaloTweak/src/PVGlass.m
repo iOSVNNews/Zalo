@@ -71,6 +71,42 @@ static UIVisualEffect *PVGlassOfStyle(NSInteger style, UIColor *tint) {
 
 static UIVisualEffect *PVClearGlass(UIColor *tint) { return PVGlassOfStyle(1, tint); }
 
+#pragma mark - Liquid LS
+
+NSString *const PVLiquidLSKey = @"pvx.glass.ls";
+static int lsState = -1;
+static NSHashTable *looks;
+BOOL PVXLiquidLS(void) {
+    if (lsState < 0) lsState = [NSUserDefaults.standardUserDefaults boolForKey:PVLiquidLSKey];
+    return lsState == 1;
+}
+@interface PVXSpring : NSObject
+@end
+@implementation PVXSpring
+static char springKey;
++ (void)down:(UIControl *)c {
+    if (!PVXLiquidLS() || c.bounds.size.height > 64 || c.bounds.size.width > 220 || !CGAffineTransformIsIdentity(c.transform) || UIAccessibilityIsReduceMotionEnabled()) return;
+    objc_setAssociatedObject(c,&springKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [UIView animateWithDuration:.15 delay:0 usingSpringWithDamping:.6 initialSpringVelocity:.9
+        options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState animations:^{ c.transform = CGAffineTransformMakeScale(1.08,1.08); } completion:nil];
+}
++ (void)up:(UIControl *)c {
+    if (!objc_getAssociatedObject(c,&springKey)) return;
+    objc_setAssociatedObject(c,&springKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [UIView animateWithDuration:.34 delay:0 usingSpringWithDamping:.52 initialSpringVelocity:.7
+        options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState animations:^{ c.transform = CGAffineTransformIdentity; } completion:nil];
+}
+@end
+void PVXBounce(UIView *view) {
+    static char asked;
+    if (![view isKindOfClass:UIControl.class] || [view isKindOfClass:UITextField.class] || [view isKindOfClass:UISwitch.class] || [view isKindOfClass:UISlider.class] ||
+        objc_getAssociatedObject(view,&asked)) return;
+    objc_setAssociatedObject(view,&asked,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UIControl *c = (UIControl *)view;
+    [c addTarget:PVXSpring.class action:@selector(down:) forControlEvents:UIControlEventTouchDown | UIControlEventTouchDragEnter];
+    [c addTarget:PVXSpring.class action:@selector(up:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel | UIControlEventTouchDragExit];
+}
+
 static UIColor *PVAccent(void) {
     NSString *hex = [NSUserDefaults.standardUserDefaults stringForKey:@"pvx.accent"];
     unsigned v = 0;
@@ -101,6 +137,8 @@ typedef NS_ENUM(NSInteger, PVGlassKind) { PVGlassIncoming, PVGlassOutgoing, PVGl
 - (instancetype)initWithKind:(PVGlassKind)kind {
     if ((self = [super initWithFrame:CGRectZero])) {
         _kind = kind;
+        if (!looks) looks = NSHashTable.weakObjectsHashTable;
+        [looks addObject:self];
         self.userInteractionEnabled = NO;
         self.layer.cornerCurve = kCACornerCurveContinuous;
         self.layer.masksToBounds = YES;
@@ -128,16 +166,17 @@ typedef NS_ENUM(NSInteger, PVGlassKind) { PVGlassIncoming, PVGlassOutgoing, PVGl
 
 - (void)setRadius:(CGFloat)r { self.layer.cornerRadius = r; _glass.layer.cornerRadius = r; }
 
+- (void)restyle { _styled = 0; _effectShade = 0; [self setNeedsLayout]; }
 - (void)styleGlass:(BOOL)dark {
-    BOOL pill = _kind == PVGlassPill;
+    BOOL pill = _kind == PVGlassPill, ls = PVXLiquidLS();
     // Headers keep dark polarity so Zalo's white icons stay crisp; bubbles follow the app.
     UIUserInterfaceStyle look = pill || dark ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
-    UIColor *tint = pill ? [UIColor colorWithWhite:0 alpha:dark ? 0.08 : 0.14] : nil;
+    UIColor *tint = pill ? [UIColor colorWithWhite:0 alpha:ls ? (dark ? 0.18 : 0.26) : dark ? 0.08 : 0.14] : nil;
     [UIView performWithoutAnimation:^{
         self->_glass.overrideUserInterfaceStyle = look;
         // Setting a glass effect again replays its appear animation: the pills
         // blinked on every restyle. Set it only when it is missing or its shade changes.
-        NSInteger shadeKey = pill ? (dark ? 2 : 1) : 3;
+        NSInteger shadeKey = (pill ? (dark ? 2 : 1) : 3) + (ls ? 10 : 0);
         if (!self->_glass.effect || self->_effectShade != shadeKey) {
             self->_effectShade = shadeKey;
             self->_glass.effect = PVClearGlass(tint);   // bubbles and pills bend the picture
@@ -148,7 +187,7 @@ typedef NS_ENUM(NSInteger, PVGlassKind) { PVGlassIncoming, PVGlassOutgoing, PVGl
         self->_tint.backgroundColor = shade ? [UIColor colorWithWhite:0 alpha:0.18]
             : [PVAccent() colorWithAlphaComponent:dark ? 0.30 : 0.16];
     }];
-    self.backgroundColor = UIColor.clearColor;
+    self.backgroundColor = ls && pill ? [UIColor colorWithWhite:0 alpha:dark ? 0.08 : 0.12] : UIColor.clearColor;
     self.layer.borderWidth = 0;
 }
 - (void)setKind:(PVGlassKind)kind { if (_kind != kind) { _kind = kind; _styled = 0; [self setNeedsLayout]; } }
@@ -178,6 +217,14 @@ typedef NS_ENUM(NSInteger, PVGlassKind) { PVGlassIncoming, PVGlassOutgoing, PVGl
     }
 }
 @end
+
+void PVXLiquidLSChanged(void) {
+    lsState = -1;
+    PVLog(@"ui: liquid ls=%d", PVXLiquidLS());
+    for (PVGlassLook *look in looks.allObjects) [look restyle];
+    PVXRemakePanes();
+    PVXRefreshSurfaces();
+}
 
 #pragma mark - Bubbles
 
@@ -706,6 +753,7 @@ static void PVCollect(UIView *v, UIWindow *w, CGFloat top, BOOL inGlass, NSMutab
         }
         if (PVHasGlassInside(v, 0)) return;
         if (PVSearchPromptIcon(v)) return;
+        PVXBounce(v);
         [out addObject:(UIControl *)v];
         return;
     }
