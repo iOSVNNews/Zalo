@@ -1391,6 +1391,12 @@ static id PVResolved(id value) {
 }
 - (void)_checkCacheDeleteGroupAfterLoadDB { %orig; PVLeftSweep(); }
 %end
+// "Bạn đã được xóa khỏi nhóm …" came up again at every start for a kick long past: shown once.
+%hook GroupFlowManager
+- (void)updateUIChatWhenForceLeaveGroupWithId:(id)group isBlocked:(BOOL)blocked isSilent:(BOOL)silent {
+    %orig(group, blocked, silent || PVLeftKickToldBefore(group));
+}
+%end
 %hook EmoticonReactionView
 - (void)layoutSubviews { %orig; PVXGlassFaces((UIView *)self); }
 // Zalo lays the row out before it is on screen, and never again: look once it is there.

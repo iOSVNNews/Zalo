@@ -1,5 +1,9 @@
 # Các bản Zalỏ
 
+## Bản 3.35.85
+
+- **Thông báo "Bạn đã được xóa khỏi nhóm" chỉ hiện một lần.** Máy chủ báo lại vụ bị xoá cũ mỗi lần mở app, Zalo tưởng là mới nên hiện thanh thông báo nổi đè lên danh sách. Zalỏ nhớ nhóm đã báo và cho qua im lặng; vào lại nhóm rồi bị xoá lần nữa thì vẫn báo. Nhật ký xuất ra giờ ghi cả dòng "left groups".
+
 ## Bản 3.35.84
 
 - **Nhóm đã bị kick hoặc đã rời: xoá là mất hẳn.** Zalo chỉ hẹn xoá trong lúc thanh "Hoàn tác" còn hiện, và dựng lại dòng đó khi máy chủ báo lần nữa. Zalỏ nhớ những nhóm bạn đã xoá, ẩn ngay và dọn nốt lúc mở app. Bấm "Hoàn tác" vẫn lấy lại được; bị kick lần mới thì vẫn báo.

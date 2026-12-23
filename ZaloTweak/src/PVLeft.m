@@ -117,6 +117,30 @@ static void sweep(int round) {
     }
     if (kept || listed) PVLog(@"left groups: round %d, %d still on record and %d still listed, taken away", round, kept, listed);
 }
+static NSString *const kTold = @"pvx.kicktold";        // account/thread : when the kick notice was shown
+BOOL PVLeftKickToldBefore(id group) {
+    id number = told(group, @"groupId");
+    NSString *key = number ? keyFor([NSString stringWithFormat:@"leaved_%@", number]) : nil;
+    if (!key) return NO;
+    double join = 0;
+    if ([group respondsToSelector:NSSelectorFromString(@"tsJoin")])
+        join = seconds(((double (*)(id, SEL))objc_msgSend)(group, NSSelectorFromString(@"tsJoin")));
+    @synchronized (kTold) {
+        NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+        NSMutableDictionary *all = [[d dictionaryForKey:kTold] mutableCopy] ?: [NSMutableDictionary dictionary];
+        double before = [all[key] doubleValue];
+        if (before > 0 && join <= before) {
+            PVLog(@"left groups: kick told before, kept quiet");
+            return YES;
+        }
+        all[key] = @(MAX(NSDate.date.timeIntervalSince1970, join));
+        if (all.count > 400)
+            for (NSString *old in [[all keysSortedByValueUsingSelector:@selector(compare:)] subarrayWithRange:NSMakeRange(0, all.count - 300)]) [all removeObjectForKey:old];
+        [d setObject:all forKey:kTold];
+    }
+    PVLog(@"left groups: kick shown once");
+    return NO;
+}
 void PVLeftSweep(void) {
     static BOOL begun;
     @synchronized (kLeft) {

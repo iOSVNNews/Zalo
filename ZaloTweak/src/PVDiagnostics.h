@@ -110,6 +110,7 @@ static NSString *PVPublicDiagnostics(NSString *raw) {
                  @"|ui: colours once views=[0-9]{1,5} on=[01]|ui: briefcase x=-?[0-9]{1,5} y=-?[0-9]{1,5} bar=[0-9]{1,5} of=[0-9]{1,5}|ui: notices found=[0-9]{1,3}|ui: (gave way in|loop stopped at) [A-Za-z0-9_.]{1,90}"
                  @"|ui: solid [A-Za-z0-9_.]{1,90} [0-9]{1,4}x[0-9]{1,4} at [A-Za-z0-9_.]{1,90}"
                  @"|backup: videos=[0-9]{1,7} mb=[0-9]{1,7}"
+                 @"|left groups: [A-Za-z0-9 ,.-]{1,90}"
                  @"|ui: tabs moved from -?[0-9]{1,4} to [0-9]{1,4})$"
                  options:NSRegularExpressionSearch].location != NSNotFound) event = body;
         else if ([@[@"share: presented", @"share: left app", @"share: finished", @"share: back", @"share: closed by Zalỏ",
