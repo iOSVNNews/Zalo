@@ -1,5 +1,10 @@
 # Các bản Zalỏ
 
+## Bản 3.35.80
+
+- **Danh bạ có kính đủ mọi hàng**, bật hay tắt Liquid LS đều giữ. Trước đây hai danh sách phụ chỉ được gắn kính một lần lúc mở, hàng hiện ra sau thì không có; bật Liquid LS xong là mất hết.
+- **Không đặt hình nền:** các danh sách trong Danh bạ không còn chồng tên lên nhau.
+
 ## Bản 3.35.79
 
 - **Liquid LS nhìn rõ hơn:** kính có viền sáng mảnh như ZaloLiquidGlass của LSNguyen, thấy khác ngay khi bật.

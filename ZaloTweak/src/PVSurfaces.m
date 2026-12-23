@@ -1324,10 +1324,68 @@ static void hideLineIn(UIView *bar) { rowLines(bar,bar.bounds.size.width,1); }
 static void refused(UIView *cell, int why) {
     static NSMutableSet *told;
     if (!told) told = [NSMutableSet set];
-    NSString *name = NSStringFromClass(cell.class);
-    if (told.count >= 8 || [told containsObject:name]) return;
-    [told addObject:name];
+    NSString *name = NSStringFromClass(cell.class), *key = [name stringByAppendingFormat:@"%d",why];
+    if (told.count >= 14 || [told containsObject:key]) return;
+    [told addObject:key];
     PVLog(@"ui: cover row=%@ why=%d", name, why);
+}
+static void decorateRow(PVSurfaceState *state, UIView *cell) {
+    UIView *content = contentOf(cell);
+    CGFloat w = content.bounds.size.width, h = content.bounds.size.height;
+    BOOL full = cell.bounds.size.width >= state.list.bounds.size.width*.65 || w >= state.list.bounds.size.width*.7;
+    if (!full || h < 40 || h > 135 || content.layer.cornerRadius > 0) {
+        if (full && h >= 40 && h <= 135) refused(cell,4);
+        tile(state,content,NO); return;
+    }
+    // A row that shows nothing of its own when chosen keeps its glass.
+    BOOL selected = ([(id)cell isSelected] || [(id)cell isHighlighted]) &&
+        !([cell isKindOfClass:UITableViewCell.class] && ((UITableViewCell *)cell).selectionStyle == UITableViewCellSelectionStyleNone);
+    PVPane *existing = objc_getAssociatedObject(content,&rowKey);
+    CGFloat fastMargin = MIN(7,MAX(0,(w-150)*.04));
+    if (existing && !existing.hidden && existing.superview == content &&
+        CGRectEqualToRect(existing.frame,CGRectInset(content.bounds,fastMargin,2.5))) {
+        if (selected) { tile(state,content,NO); }
+        else if (state.deep) {
+            [state clearPanel:cell]; [state clearPanel:content];
+            clearShells(state,content,w,0);
+            if (existing.layer.zPosition >= 0) lowest(existing,content);
+            rowLines(cell,w,2);
+        }
+        return;
+    }
+    if (selected) { refused(cell,5); tile(state,content,NO); return; }
+    UIBackgroundConfiguration *config = [(id)cell backgroundConfiguration];
+    if (config.customView || config.image || containsOtherPane(content,0,w)) {
+        refused(cell,config.customView ? 1 : config.image ? 2 : 3);
+        tile(state,content,NO); return;
+    }
+    if (config && !config.customView && !config.image &&
+        (!config.backgroundColor || neutral(config.backgroundColor))) {
+        if (![state.configs objectForKey:cell]) [state.configs setObject:[config copy] forKey:cell];
+        UIBackgroundConfiguration *copy = [config copy];
+        copy.backgroundColor = UIColor.clearColor;
+        copy.visualEffect = nil;   // iOS 26 gives plain rows one of its own
+        [(id)cell setBackgroundConfiguration:copy];
+    }
+    [state clearPanel:cell];
+    [state clearPanel:content];
+    UIView *bg = [(id)cell backgroundView];
+    if (bg && ![bg isKindOfClass:UIImageView.class] && ![bg isKindOfClass:UIVisualEffectView.class]) {
+        [state clearPanel:bg]; clearShells(state,bg,w,0);
+    }
+    // Hide Zalo's private neutral *Background* subviews (ZaloLiquidGlass technique).
+    for (UIView *sub in cell.subviews) {
+        if (sub == content || sub.hidden || [sub isKindOfClass:PVPane.class]) continue;
+        if ([NSStringFromClass(sub.class) containsString:@"Background"] &&
+            sub.bounds.size.width >= w*.78 && sub.bounds.size.height >= h*.7) {
+            [state.hiddenBgs addObject:sub];
+            sub.hidden = YES;
+        }
+    }
+    clearShells(state,content,w,0);
+    tile(state,content,YES);
+    if (state.glassEnabled) rowLines(cell,w,2);
+    PVInkTree(content);
 }
 static void decorateRows(PVSurfaceState *state, UIView *parent, int depth) {
     for (UIView *cell in parent.subviews) {
@@ -1344,57 +1402,7 @@ static void decorateRows(PVSurfaceState *state, UIView *parent, int depth) {
                 decorateRows(state,cell,depth+1);
             continue;
         }
-        UIView *content = contentOf(cell);
-        CGFloat w = content.bounds.size.width, h = content.bounds.size.height;
-        BOOL full = cell.bounds.size.width >= state.list.bounds.size.width*.65 || w >= state.list.bounds.size.width*.7;
-        if (!full || h < 40 || h > 135 || content.layer.cornerRadius > 0) { tile(state,content,NO); continue; }
-        BOOL selected = [(id)cell isSelected] || [(id)cell isHighlighted];
-        PVPane *existing = objc_getAssociatedObject(content,&rowKey);
-        CGFloat fastMargin = MIN(7,MAX(0,(w-150)*.04));
-        if (existing && !existing.hidden && existing.superview == content &&
-            CGRectEqualToRect(existing.frame,CGRectInset(content.bounds,fastMargin,2.5))) {
-            if (selected) { tile(state,content,NO); }
-            else if (state.deep) {
-                [state clearPanel:cell]; [state clearPanel:content];
-                clearShells(state,content,w,0);
-                if (existing.layer.zPosition >= 0) lowest(existing,content);
-                rowLines(cell,w,2);
-            }
-            continue;
-        }
-        if (selected) { tile(state,content,NO); continue; }
-        UIBackgroundConfiguration *config = [(id)cell backgroundConfiguration];
-        if (config.customView || config.image || containsOtherPane(content,0,w)) {
-            refused(cell,config.customView ? 1 : config.image ? 2 : 3);
-            tile(state,content,NO); continue;
-        }
-        if (config && !config.customView && !config.image &&
-            (!config.backgroundColor || neutral(config.backgroundColor))) {
-            if (![state.configs objectForKey:cell]) [state.configs setObject:[config copy] forKey:cell];
-            UIBackgroundConfiguration *copy = [config copy];
-            copy.backgroundColor = UIColor.clearColor;
-            copy.visualEffect = nil;   // iOS 26 gives plain rows one of its own
-            [(id)cell setBackgroundConfiguration:copy];
-        }
-        [state clearPanel:cell];
-        [state clearPanel:content];
-        UIView *bg = [(id)cell backgroundView];
-        if (bg && ![bg isKindOfClass:UIImageView.class] && ![bg isKindOfClass:UIVisualEffectView.class]) {
-            [state clearPanel:bg]; clearShells(state,bg,w,0);
-        }
-        // Hide Zalo's private neutral *Background* subviews (ZaloLiquidGlass technique).
-        for (UIView *sub in cell.subviews) {
-            if (sub == content || sub.hidden || [sub isKindOfClass:PVPane.class]) continue;
-            if ([NSStringFromClass(sub.class) containsString:@"Background"] &&
-                sub.bounds.size.width >= w*.78 && sub.bounds.size.height >= h*.7) {
-                [state.hiddenBgs addObject:sub];
-                sub.hidden = YES;
-            }
-        }
-        clearShells(state,content,w,0);
-        tile(state,content,YES);
-        if (state.glassEnabled) rowLines(cell,w,2);
-        PVInkTree(content);
+        decorateRow(state,cell);
     }
 }
 static NSMutableDictionary<NSString *, NSString *> *uiShots;
@@ -1832,6 +1840,32 @@ void PVXLetterBars(UITableView *table) {
     if (!state || state.list != table || ![table isDescendantOfView:state.root]) return;
     unanimated(^{ clearBars(state,table); });
 }
+static BOOL wallBehind(void) {
+    return [prefs() boolForKey:@"pvx.appwall"] && (appImage || [NSFileManager.defaultManager fileExistsAtPath:PVXAppWallVideoURL().path]);
+}
+// A row takes its glass when it is laid out itself. The pass over the whole list saw only
+// the rows that were there when a list was taken on: in Danh bạ every later one stayed bare.
+void PVXRowGlass(UIView *cell) {
+    if (!cell.window || cell.hidden) return;
+    UIView *list = cell.superview;
+    for (int i = 0; list && i < 3 && !isList(list); i++) list = list.superview;
+    PVSurfaceState *state = list && isList(list) ? objc_getAssociatedObject(list,&listKey) : nil;
+    if (!state.glassEnabled || state.updating || state.list != list || ![list isDescendantOfView:state.root]) return;
+    state.updating = YES;
+    BOOL deep = state.deep; state.deep = YES;
+    unanimated(^{ decorateRow(state,cell); });
+    state.deep = deep;
+    state.updating = NO;
+}
+static void wakeRows(UIView *v, int depth) {
+    if (depth > 12) return;
+    if (isList(v)) {
+        [v setNeedsLayout];
+        for (UIView *cell in [(id)v visibleCells]) [cell setNeedsLayout];
+        return;
+    }
+    for (UIView *sub in v.subviews) wakeRows(sub,depth+1);
+}
 static void wallList(UIScrollView *sv) {
     coverList(sv);
     // An outer scroll view moved a cover: keep its picture still.
@@ -1870,7 +1904,10 @@ static void wallList(UIScrollView *sv) {
     state.priorOffset = sv.contentOffset;
     state.passCount++;
     [state fitTabBar];
-    [state clearPanel:sv];
+    // Without a wallpaper there is nothing to see through to: only the list lying below.
+    // Danh bạ keeps three on top of each other, and their names ran into one another.
+    BOOL through = wallBehind();
+    if (through) [state clearPanel:sv];
     if (state.deep && [sv isKindOfClass:UITableView.class]) {
         UITableView *table = (id)sv;
         decorateHeader(state,table.tableHeaderView);
@@ -1878,7 +1915,7 @@ static void wallList(UIScrollView *sv) {
     }
     if (isList(sv)) {
         UIView *background = [(id)sv backgroundView];
-        if (background && background != state.wall && [background isMemberOfClass:UIView.class] && !background.subviews.count && !background.layer.contents) {
+        if (through && background && background != state.wall && [background isMemberOfClass:UIView.class] && !background.subviews.count && !background.layer.contents) {
             [state clearPanel:background];
             clearShells(state,background,sv.bounds.size.width,0);
         }
@@ -4910,7 +4947,7 @@ static void applyApp(UIViewController *vc) {
             deepClear(s,root,root.bounds.size.width,0);
         }
     }
-    if (list) for (UIView *v = list.superview; v && v != root && [v isDescendantOfView:root]; v = v.superview)
+    if (list && wallBehind()) for (UIView *v = list.superview; v && v != root && [v isDescendantOfView:root]; v = v.superview)
         if (v.bounds.size.width >= root.bounds.size.width*.78) [s clearPanel:v];
 
     if (glassEnabled && tabPage(vc)) applySearch(vc,s);
@@ -5303,7 +5340,7 @@ UIColor *PVXFilterViewBgColor(UIView *v, UIColor *color) {
 }
 // A row filled in before it was on screen was passed over, and stayed black until the
 // list moved.
-void PVXRowArrived(UIView *row) { if (row.window && (appWallOn() || chatWallOn())) [row setNeedsLayout]; }
+void PVXRowArrived(UIView *row) { if (row.window && (appWallOn() || chatWallOn() || liquidOn())) [row setNeedsLayout]; }
 BOOL PVXShouldKeepCellClear(UIView *cell, UIColor *color) {
     if (!objc_getAssociatedObject(cell, &pvCellClearedKey)) return NO;
     return pvCellWallActive(cell) && neutralFor(color, cell.traitCollection);
@@ -5516,7 +5553,7 @@ void PVXRefreshSurfaces(void) {
             PVSurfaceState *s = objc_getAssociatedObject(vc,&rootKey);
             [s reset];
             objc_setAssociatedObject(vc,&rootKey,nil,OBJC_ASSOCIATION_ASSIGN);
-            if (vc.isViewLoaded) { PVXApplyAppWallpaper(vc); [vc.view setNeedsLayout]; }
+            if (vc.isViewLoaded) { PVXApplyAppWallpaper(vc); [vc.view setNeedsLayout]; wakeRows(vc.view,0); }
         }
         for (UIViewController *vc in chats.allObjects) {
             PVSurfaceState *s = objc_getAssociatedObject(vc,&chatKey);

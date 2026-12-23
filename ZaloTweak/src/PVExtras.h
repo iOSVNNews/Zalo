@@ -162,6 +162,7 @@ FOUNDATION_EXPORT void PVXLetterBar(UITableView *table, UIView *bar);
 FOUNDATION_EXPORT CGColorRef PVXFilterLayerColor(CALayer *layer, CGColorRef color);
 /// Direct cell/header transparency when wallpaper is active (ZaloLiquidGlass technique).
 FOUNDATION_EXPORT void PVXMakeCellTransparent(UIView *cell);
+FOUNDATION_EXPORT void PVXRowGlass(UIView *cell);
 FOUNDATION_EXPORT BOOL PVXShouldKeepCellClear(UIView *cell, UIColor *color);
 FOUNDATION_EXPORT UIColor *PVXFilterViewBgColor(UIView *v, UIColor *color);
 

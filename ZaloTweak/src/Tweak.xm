@@ -1234,6 +1234,7 @@ static void PVAttachTabPress(UIView *v) {
 - (void)layoutSubviews {
     %orig;
     PVXMakeCellTransparent(self);
+    PVXRowGlass(self);
 }
 - (void)setBackgroundColor:(UIColor *)color {
     %orig(PVXShouldKeepCellClear(self, color) ? UIColor.clearColor : color);

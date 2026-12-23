@@ -12,8 +12,10 @@
 
 Trên màn hình chính ứng dụng tên **Zalỏ**.
 
-## Mới nhất: 3.35.79
+## Mới nhất: 3.35.80
 
+- **Danh bạ có kính đủ mọi hàng**, bật hay tắt Liquid LS đều giữ. Trước đây hai danh sách phụ chỉ được gắn kính một lần lúc mở, hàng hiện ra sau thì không có; bật Liquid LS xong là mất hết.
+- **Không đặt hình nền:** các danh sách trong Danh bạ không còn chồng tên lên nhau.
 - **Liquid LS nhìn rõ hơn:** kính có viền sáng mảnh như ZaloLiquidGlass của LSNguyen, thấy khác ngay khi bật.
 - **Nhật ký xuất ra ít thông tin hơn:** chỉ giữ 12 giờ gần nhất và 40 dòng cuối về thông báo; bỏ mã nhóm ứng dụng, mã ảnh, tên tab, giờ bấm nút và việc có bật xem ẩn danh hay không. Tên người, tin nhắn, số điện thoại vốn đã không có.
 - Danh sách nút trong nhật ký gọn hơn, không báo nhầm nút tự vẽ là thiếu kính.
