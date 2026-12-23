@@ -147,6 +147,8 @@ FOUNDATION_EXPORT BOOL PVXShouldKeepCellClear(UIView *cell, UIColor *color);
 FOUNDATION_EXPORT UIColor *PVXFilterViewBgColor(UIView *v, UIColor *color);
 
 FOUNDATION_EXPORT void PVXSurfaceReturned(UIViewController *vc);
+FOUNDATION_EXPORT void PVXNoteSolid(UIViewController *vc);   // logs what is still solid on a page: class names and sizes
+FOUNDATION_EXPORT void PVXNoticesStart(void);                // glass for notices, tips and quick replies
 FOUNDATION_EXPORT void PVXCaptureUI(UIViewController *vc);   // remembers a screen's view structure (no text)
 FOUNDATION_EXPORT NSString *PVXUIDump(void);
 /// Record screen structure for the next ten minutes (it costs frames, so never by default).

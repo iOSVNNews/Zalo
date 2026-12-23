@@ -12,6 +12,13 @@
 
 Trên màn hình chính ứng dụng tên **Zalỏ**.
 
+## Bản 3.35.67
+
+- **Sao lưu có cả video trong chat:** Zalo để video đã xem trong chat và một phần ảnh ở thư mục Caches, bản sao lưu trước đây bỏ qua cả thư mục đó. Giờ lấy đúng hai kho này. Video chưa mở lần nào thì chưa có trên máy, nên không có để sao lưu.
+- **Tự phối màu thay một lần:** biểu tượng của Zalo được đổi màu ngay lúc nạp và giữ lại dùng chung, không dò và vẽ lại mỗi khi một hàng xếp lại. Đổi ảnh nền thì thay toàn bộ một lượt.
+- **Liquid Glass thêm chỗ:** thanh cảnh báo, chia sẻ vị trí, gợi ý trả lời nhanh, gợi ý sticker và ảnh, thanh đang phát tin thoại, báo đăng nhập trên máy tính, báo nổi trong app, nhắc sao lưu và dung lượng.
+- **Liquid Glass ổn định hơn:** tấm kính không giành chỗ với khung của Zalo mỗi lần xếp hình. Nhật ký lỗi ghi tên khung nào còn nền đặc để làm tiếp.
+
 ## Bản 3.35.66
 
 - **Ghi âm và ghi hình tách riêng:** trước đây bật ghi hình là tự bật ghi âm, tắt ghi âm là mất ghi hình. Giờ mỗi công tắc một việc: chỉ bật ghi hình thì cuộc gọi thường không bị ghi, cuộc gọi video được ghi cả hình lẫn tiếng.

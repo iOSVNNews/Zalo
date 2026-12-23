@@ -832,7 +832,14 @@ static BOOL gMenuOpening;
 %end
 
 %hook UIImageView
-- (void)setImage:(UIImage *)image { %orig; if (PVInkOn()) PVInkPicture((UIImageView *)self); }
+- (void)setImage:(UIImage *)image { %orig(PVInkIn((UIImageView *)self, image)); }
+%end
+// Zalo's signs, in the colour picked for the wallpaper from the moment they are loaded.
+%hook UIImage
++ (UIImage *)imageNamed:(NSString *)name { return PVInkNamed(%orig, name); }
+%end
+%hook UXAssetImageLoader
++ (id)ux_imageNamed:(id)name { return PVInkNamed(%orig, name); }
 %end
 %hook ProfileNavigationBar
 - (void)setBarAlpha:(double)alpha { %orig; PVXProfileBar((UIView *)self); }
@@ -2251,6 +2258,7 @@ static BOOL PVIsChatScreen(UIViewController *vc) {
     PVXSurfaceReturned(self);
     PVGlassHeader(self);
     PVXCaptureUI(self);
+    PVXNoteSolid(self);
     if (!PVIsChatScreen(self)) return;
     [PVChat setCurrent:self];
     PVComposerShow(self);
@@ -2338,6 +2346,7 @@ static int PVIgnoringTouches(void) { return UIApplication.sharedApplication.isIg
     PVXStart();
     PVLockStart();
     PVToolsStart();
+    PVXNoticesStart();
     PVWallVideoTidy();
     PVStyleStart();
     PVUStart();

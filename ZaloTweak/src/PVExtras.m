@@ -284,9 +284,18 @@ static NSURL *PVXGroup(void) {
     return [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:@"group.vn.com.vng.zingalo"];
 }
 
+/// Zalo keeps the videos played in a chat, and pictures seen there, only in these folders of
+/// Library/Caches. Its server drops them after a while, so they belong in a backup.
+static BOOL PVXSeenMedia(NSString *l) {
+    for (NSString *p in @[ @"library/caches/streamingcaches/chat", @"library/caches/streamingcaches/group", @"library/caches/uxthemes" ])
+        if ([l isEqualToString:p] || [l hasPrefix:[p stringByAppendingString:@"/"]]) return YES;
+    return NO;
+}
 /// Caches, logs and other things Zalo rebuilds by itself stay out of the backup.
 static BOOL PVXSkip(NSString *rel) {
     NSString *l = rel.lowercaseString;
+    if ([l isEqualToString:@"library/caches"] || [l isEqualToString:@"library/caches/streamingcaches"]) return NO;   // on the way there
+    if (PVXSeenMedia(l)) return [l hasSuffix:@".lock"];
     for (NSString *p in @[ @"library/caches", @"library/splashboard", @"library/webkit", @"library/saved application state",
                            @"library/cookies", @"library/httpstorages", @"library/logs", @"documents/logs", @"tmp",
                            @"library/pvrestore", @"documents/pvbackup", @"library/application support/pvappearance", @"library/application support/com.crashlytics",
@@ -379,7 +388,7 @@ static NSURL *PVXMakeBackup(NSString **problem, unsigned long long *bytesOut,
             if (!nameData.length || nameData.length > 0xFFFF) continue;
             FILE *i = fopen(src.fileSystemRepresentation, "rb");
             if (!i) continue;                                   // gone or locked: skip that one file
-            BOOL store = PVXStoreOnly(src);
+            BOOL store = PVXStoreOnly(src) || PVXSeenMedia([f[1] lowercaseString]);
             uint64_t offset = (uint64_t)ftello(o);
             uint8_t lh[30] = {0}, x[20] = {0};
             W32(lh, 0x04034b50); W16(lh + 4, 45); W16(lh + 6, 0x0800); W16(lh + 8, store ? 0 : 8);
@@ -457,7 +466,14 @@ static NSURL *PVXMakeBackup(NSString **problem, unsigned long long *bytesOut,
     }
     NSNumber *size = nil; [zip getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
     if (bytesOut) *bytesOut = size.unsignedLongLongValue;
+    unsigned videos = 0; unsigned long long weight = 0;
+    for (NSArray *f in files) {
+        NSString *l = [f[1] lowercaseString];
+        if (![l hasPrefix:@"library/caches/streamingcaches/"] && ![@[ @"mp4", @"mov" ] containsObject:l.pathExtension]) continue;
+        videos++; weight += [f[2] unsignedLongLongValue];
+    }
     PVLog(@"backup: made");
+    PVLog(@"backup: videos=%u mb=%llu", videos, weight >> 20);
     return zip;
 }
 
@@ -1015,6 +1031,7 @@ static PVSealAnswer PVXSeal(NSURL *file, NSString *password, BOOL lock, void (^p
     back.detail = _busy && _status ? _status : @"Thay dữ liệu Zalo đang có trên máy";
     return @[
         [PVMenuSection title:@"Sao lưu" style:PVMenuRows items:@[ save, sealed, remind ] footer:@"Gói tin nhắn, ảnh, video và cài đặt Zalo thành một tệp. Tệp .zip thường thì ai có tệp cũng mở được, nên để nơi khác ngoài iPhone thì dùng mật khẩu. Quên mật khẩu thì không có cách nào mở lại."
+            @"\n\nVideo và ảnh phải từng mở xem trên máy này thì mới có để sao lưu. Tin nào chưa mở, bấm xem một lần rồi hãy sao lưu."
             @"\n\nMáy cần trống dung lượng bằng cỡ dữ liệu Zalo. Từ iOS 26, thoát Zalỏ trong lúc chờ thì sao lưu vẫn chạy tiếp."],
         [PVMenuSection title:@"Khôi phục" style:PVMenuRows items:@[ back ] footer:@"Đăng nhập đúng tài khoản cũ trước khi khôi phục. Dữ liệu hiện có sẽ bị thay bằng bản sao lưu ở lần mở Zalỏ tiếp theo."],
     ];

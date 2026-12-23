@@ -285,6 +285,25 @@ static UIView *contentOf(UIView *cell) {
 // Glass must never cover what it backs. Zalo can add a row's content after the
 // pane is in, and underneath it, so subview order alone is not enough: where the
 // host draws no background of its own, the pane sits below every sibling.
+// Zalo sends views of its own to the back when it lays them out, and so do we. Each move asks
+// for another layout: with both insisting, that never ended. After a few tries ours gives way.
+static BOOL mayMove(UIView *v) {
+    static char tryKey;
+    NSMutableArray<NSNumber *> *tries = objc_getAssociatedObject(v,&tryKey);
+    double now = CACurrentMediaTime();
+    if (!tries) objc_setAssociatedObject(v,&tryKey,tries = [@[ @(now), @0 ] mutableCopy],OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (now-tries[0].doubleValue > 2) { tries[0] = @(now); tries[1] = @0; }
+    else if (tries[1].intValue >= 5) {
+        static int told;
+        if (tries[1].intValue == 5 && told++ < 8) { tries[1] = @6; PVLog(@"ui: gave way in %@",NSStringFromClass(v.superview.class)); }
+        return NO;
+    }
+    tries[1] = @(tries[1].intValue+1);
+    return YES;
+}
+static void lowest(UIView *v, UIView *host) {
+    if (v.superview == host && host.subviews.firstObject != v && mayMove(v)) [host sendSubviewToBack:v];
+}
 static CGFloat paneDepth(UIView *host) {
     if ([host isKindOfClass:UINavigationBar.class]) return 0;
     for (UIView *sub in host.subviews) {
@@ -306,7 +325,7 @@ static void place(PVPane *panel, UIView *host, CGRect frame, CGFloat radius) {
         if (bgSub) [host insertSubview:panel aboveSubview:bgSub];
         else [host insertSubview:panel atIndex:0];
     } else if (!bgSub && ![host.subviews.firstObject isKindOfClass:PVPane.class] && !objc_getAssociatedObject(panel,&barKey)) {
-        [host sendSubviewToBack:panel];
+        if (panel.layer.zPosition >= 0) lowest(panel,host);   // below zero it is drawn first anyway
     }
     if (!CGRectEqualToRect(panel.frame,frame)) panel.frame = frame;
     if (panel.layer.cornerRadius != radius) panel.layer.cornerRadius = radius;
@@ -823,7 +842,7 @@ static UIImageView *ensureSharedWall(UIViewController *host, UIImage *image, BOO
         [hosts addObject:host];
     }
     UIView *root = host.view;
-    if (wall.superview != root || root.subviews.firstObject != wall) [root insertSubview:wall atIndex:0];
+    if (wall.superview != root) [root insertSubview:wall atIndex:0]; else lowest(wall,root);
     if (!CGRectEqualToRect(wall.frame,root.bounds)) wall.frame = root.bounds;
     if ([wall isKindOfClass:PVLoopWallView.class]) {
         PVLoopWallView *video = (id)wall;
@@ -1269,7 +1288,7 @@ static void decorateRows(PVSurfaceState *state, UIView *parent, int depth) {
             else if (state.deep) {
                 [state clearPanel:cell]; [state clearPanel:content];
                 clearShells(state,content,w,0);
-                if (content.subviews.firstObject != existing) [content sendSubviewToBack:existing];
+                if (existing.layer.zPosition >= 0) lowest(existing,content);
                 rowLines(cell,w,2);
             }
             continue;
@@ -1481,7 +1500,7 @@ static void profileStrip(UIView *bar) {
             if (!covers) covers = NSHashTable.weakObjectsHashTable;
             [covers addObject:mine]; watchCovers();
         }
-        if (mine.superview != bar || bar.subviews.firstObject != mine) [bar insertSubview:mine atIndex:0];
+        if (mine.superview != bar) [bar insertSubview:mine atIndex:0]; else lowest(mine,bar);
         CGFloat above = MAX(0,[bar convertPoint:CGPointZero toView:w].y);
         CGRect frame = CGRectMake(0,-above,bar.bounds.size.width,bar.bounds.size.height+above);
         if (!CGRectEqualToRect(mine.frame,frame)) mine.frame = frame;
@@ -2411,7 +2430,7 @@ static void coverSearch(UIViewController *vc) {
         }];
         PVLog(@"ui: cover search=%@", NSStringFromClass(vc.class));
     }
-    if (!isList(root) && root.subviews.firstObject != cover) [root sendSubviewToBack:cover];
+    if (!isList(root)) lowest(cover,root);
     cover.hushed = YES;
     [cover align];
     repaint(root);
@@ -2469,7 +2488,7 @@ static void coverPushed(UIViewController *vc) {
     }
     if (s.wall && !isList(root)) {
         if (s.wall.superview != root) [root insertSubview:s.wall atIndex:0];
-        else if (root.subviews.firstObject != s.wall) [root sendSubviewToBack:s.wall];
+        else lowest(s.wall,root);
         if (!CGRectEqualToRect(s.wall.frame,root.bounds)) s.wall.frame = root.bounds;
     }
     [(PVWallSlice *)s.wall align];
@@ -2776,8 +2795,10 @@ static PVPane *backing(UIView *host, CGRect frame, CGFloat radius, BOOL real) {
         objc_setAssociatedObject(host,&backingKey,pane,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (real) [pane useGlass];
-    if (pane.superview != host || host.subviews.firstObject != pane) [host insertSubview:pane atIndex:0];
-    pane.layer.zPosition = paneDepth(host);
+    CGFloat deep = paneDepth(host);
+    if (pane.layer.zPosition != deep) pane.layer.zPosition = deep;
+    if (pane.superview != host) [host insertSubview:pane atIndex:0];
+    else if (deep >= 0) lowest(pane,host);
     if (!CGRectEqualToRect(pane.frame,frame)) pane.frame = frame;
     if (pane.layer.cornerRadius != radius) pane.layer.cornerRadius = radius;
     pane.hidden = NO;
@@ -4122,7 +4143,7 @@ void PVXPickerCover(UIView *picker) {
             [covers addObject:mine]; watchCovers();
         }
         if (mine.superview != picker) [picker insertSubview:mine atIndex:0];
-        else if (picker.subviews.firstObject != mine) [picker sendSubviewToBack:mine];
+        else lowest(mine,picker);
         if (!CGRectEqualToRect(mine.frame,picker.bounds)) mine.frame = picker.bounds;
         mine.hidden = !full;
         [mine align];
@@ -4672,7 +4693,7 @@ static void applyApp(UIViewController *vc) {
          [[(id)root backgroundView] isKindOfClass:PVWallSlice.class])) [(id)root setBackgroundView:s.wall];
     if (s.wall && !isList(root) && s.wall.superview != root) [root insertSubview:s.wall atIndex:0];
     if (s.wall && !isList(root)) {
-        if (root.subviews.firstObject != s.wall) [root sendSubviewToBack:s.wall];
+        lowest(s.wall,root);
         if (!CGRectEqualToRect(s.wall.frame,root.bounds)) s.wall.frame = root.bounds;
     }
     s.bar = vc.tabBarController.tabBar;
@@ -4914,7 +4935,7 @@ static BOOL addCover(UIScrollView *sv) {
     UIView *current = [(id)sv backgroundView];
     PVWallSlice *cover = page ? coverIn(page) : ([current isKindOfClass:PVWallSlice.class] ? (id)current : nil);
     if (cover) {
-        if (page && page.subviews.firstObject != cover) [page sendSubviewToBack:cover];
+        if (page) lowest(cover,page);
         [cover align];
         return NO;
     }
@@ -5018,7 +5039,7 @@ static void coverList(UIScrollView *sv) {
         [(id)sv setBackgroundView:quiet];
         return;
     }
-    if (cover) { if (sv.superview.subviews.firstObject != cover) [sv.superview sendSubviewToBack:cover]; return; }
+    if (cover) { if (sv.superview) lowest(cover,sv.superview); return; }
     UIViewController *vc = pvOwningVC(sv);
     if (!vc || pvBlockedVC(vc) || !screenEligible(vc)) return;
     coverStacked(vc);
@@ -5205,7 +5226,7 @@ void PVXMakeCellTransparent(UIView *cell) {
     }
 #endif
     if (!pvCellWallActive(cell)) return;
-    if (PVInkOn() && ![chats containsObject:pvOwningVC(cell)]) { PVInkTree(cell); PVInkLater(cell); }
+    if (PVInkOn() && ![chats containsObject:pvOwningVC(cell)]) PVInkRow(cell);
     if ([prefs() boolForKey:@"pvx.appwall"]) pvClearListChrome(cell, pvOwningVC(cell));
     UIView *content = contentOf(cell);
     UIView *existingBg = [cell respondsToSelector:@selector(backgroundView)] ? [(id)cell backgroundView] : nil;
@@ -5411,4 +5432,111 @@ NSString *PVXUIDump(void) {
         return [@"\n=== Cấu trúc màn hình (chỉ tên lớp, kích thước, màu) ===\n"
                 stringByAppendingString:[uiShots.allValues componentsJoinedByString:@""]];
     }
+}
+
+#pragma mark - Notices, bars and tips that were still solid
+
+// Grey that belongs to the theme in use. A dark notice in the light theme has white words,
+// and those would vanish on light glass: it stays as Zalo made it.
+static BOOL themeFill(UIView *v) {
+    if (!flatFill(v)) return NO;
+    UIColor *color = v.backgroundColor ?: [UIColor colorWithCGColor:v.layer.backgroundColor];
+    CGFloat r=0,g=0,b=0,a=0;
+    if (![[color resolvedColorWithTraitCollection:v.traitCollection] getRed:&r green:&g blue:&b alpha:&a]) return NO;
+    return (r+g+b)/3 < .5 ? v.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark : v.traitCollection.userInterfaceStyle != UIUserInterfaceStyleDark;
+}
+static void barPlates(UIView *v, CGSize full, int depth, NSMutableArray<UIView *> *out) {
+    if (v.hidden || [v isKindOfClass:PVPane.class] || [v isKindOfClass:UIVisualEffectView.class] || [v isKindOfClass:UILabel.class] ||
+        v.bounds.size.width < full.width*.8 || v.bounds.size.height < full.height*.7) return;
+    if (themeFill(v)) [out addObject:v];
+    if (depth > 0) for (UIView *sub in v.subviews) barPlates(sub,full,depth-1,out);
+}
+static void glassNotice(UIView *bar) {
+    static char plateKey;
+    CGSize size = bar.bounds.size;
+    PVPane *pane = objc_getAssociatedObject(bar,&backingKey);
+    if (!bar.window || !liquidOn() || PVXPlainLook(bar,YES) || size.height < 24 || size.height > 220 || size.width < 60) { pane.hidden = YES; return; }
+    unanimated(^{
+        NSMutableArray<UIView *> *plates = [NSMutableArray array];
+        barPlates(bar,size,3,plates);
+        UIView *plate = plates.lastObject;       // the innermost is the card itself
+        if (plate) {
+            CGRect at = [plate convertRect:plate.bounds toView:bar];
+            CGFloat radius = plate.layer.cornerRadius;
+            // From edge to edge it was a stripe; as glass it becomes a pill with some air.
+            if (radius < 4) { if (at.size.width >= bar.window.bounds.size.width-2) at = CGRectInset(at,6,2); radius = MIN(16,at.size.height/2); }
+            for (UIView *v in plates) { dropFill(v); v.layer.shadowOpacity = 0; v.layer.borderWidth = 0; }
+            objc_setAssociatedObject(bar,&plateKey,@[ [NSValue valueWithCGRect:at], @(radius), [NSValue valueWithCGSize:size] ],OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        NSArray *was = objc_getAssociatedObject(bar,&plateKey);
+        if (!was) return;
+        CGRect at = [was[0] CGRectValue]; CGSize then = [was[2] CGSizeValue];
+        at.size.width += size.width-then.width; at.size.height += size.height-then.height;
+        [backing(bar,at,MIN([was[1] doubleValue],at.size.height/2),YES) dense];
+        PVInkWords(bar);
+    });
+}
+// These classes are only there once Zalo's frameworks are, and some have no layout of their own.
+void PVXNoticesStart(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once,^{
+        if (!NSClassFromString(@"UIGlassEffect")) return;
+        int found = 0;
+        for (NSString *name in @[ @"LiveLocationBannerView", @"E2EEChatBannerView", @"WarningBannerView", @"OARelationBannerView", @"MentionViewHeader",
+                @"C4WRollSuggestionView", @"ZDOAQuickReplyView", @"OAQuickReplyCollectionViewCell", @"TransparentQuickReplyView", @"ContactSuggestionView",
+                @"PhotoSuggestionView", @"MCAIFeedbackSnackBar", @"MSPlayingBottomView", @"ReplyStickerPopup", @"PCBannerView", @"ZAPhotoPermissionBanner",
+                @"NotifPermissionRemindBanner", @"ALFloatingNotiView", @"_TtC10ZAZCloudUI18ZABannerStatusView", @"CDBRestoreBanner", @"CDBPwdRemindView",
+                @"ZAWarningFullStorageBannerView", @"ContactBanner", @"GroupInviteBottomView", @"UXPhotoHDToastView", @"UXSocialPhotoSavingToastView",
+                @"ZASocialTooltipView", @"ZInstantOAMenuV2View", @"ZInstantOAQuickMenuView", @"ZInstantQuickMenuView",
+                @"_TtC12ChatCommonUIP33_8464F196BCFD5F5BB76E1E1A3B72F5CC17FullWidthSnackbar" ]) {
+            Class type = NSClassFromString(name);
+            if (![type isSubclassOfClass:UIView.class]) continue;
+            SEL sel = @selector(layoutSubviews);
+            Class parent = class_getSuperclass(type);
+            __block IMP before = NULL;
+            IMP mine = imp_implementationWithBlock(^(UIView *me) {
+                if (before) ((void (*)(id, SEL))before)(me,sel);
+                else { struct objc_super up = { me, parent }; ((void (*)(struct objc_super *, SEL))objc_msgSendSuper)(&up,sel); }
+                glassNotice(me);
+            });
+            Method own = class_getInstanceMethod(type,sel);
+            if (!class_addMethod(type,sel,mine,method_getTypeEncoding(own))) before = method_setImplementation(own,mine);
+            found++;
+        }
+        PVLog(@"ui: notices found=%d",found);
+    });
+}
+
+// What is still solid on a page, by class name and size, for the log: the only way to know
+// about pages nobody has sent a picture of.
+static void findSolid(UIView *v, UIWindow *w, int depth, NSMutableArray<NSString *> *out, int *left) {
+    if (--*left < 0 || depth > 26 || out.count >= 6 || v.hidden || v.alpha < .05) return;
+    NSString *name = NSStringFromClass(v.class);
+    if ([name hasPrefix:@"PV"] || [name hasPrefix:@"WK"] || [v isKindOfClass:UILabel.class] || [v isKindOfClass:UIVisualEffectView.class] ||
+        [v isKindOfClass:UISwitch.class] || [v isKindOfClass:UIImageView.class]) return;
+    CGRect at = [v convertRect:v.bounds toView:w];
+    if (!CGRectIntersectsRect(at,w.bounds)) return;
+    if (at.size.width >= 40 && at.size.height >= 20 && flatFill(v) && !underPane(v)) {
+        NSString *line = [NSString stringWithFormat:@"%@ %dx%d",name,(int)at.size.width,(int)at.size.height];
+        if (![out containsObject:line]) [out addObject:line];
+        return;
+    }
+    for (UIView *sub in v.subviews) findSolid(sub,w,depth+1,out,left);
+}
+void PVXNoteSolid(UIViewController *vc) {
+    static NSMutableDictionary<NSString *, NSNumber *> *seen;
+    NSString *name = NSStringFromClass(vc.class);
+    if (!liquidOn() || !vc.isViewLoaded || [name hasPrefix:@"PV"] || (!appWallOn() && !chatWallOn()) || pvBlockedVC(vc)) return;
+    if (!seen) seen = [NSMutableDictionary dictionary];
+    if (seen[name].intValue >= 2 || seen.count > 40) return;
+    seen[name] = @(seen[name].intValue+1);
+    __weak UIViewController *weak = vc;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(2*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        UIWindow *w = weak.viewIfLoaded.window;
+        if (!w) return;
+        NSMutableArray<NSString *> *out = [NSMutableArray array];
+        int left = 700;
+        findSolid(weak.view,w,0,out,&left);
+        for (NSString *line in out) PVLog(@"ui: solid %@ at %@",line,name);
+    });
 }

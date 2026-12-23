@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #import "PVInk.h"
 #import "PVInkCore.h"
+#import "PVLog.h"
 #import <CoreText/CoreText.h>
 #import <objc/runtime.h>
 
@@ -78,6 +79,9 @@ static void putBack(void) {
         for (int i = 0; i < 4; i++) objc_setAssociatedObject(item,keys[i],nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 }
+static UIImage *sourceOf(UIImage *image);
+static UIImage *named(UIImage *image);
+static void sweep(void);
 static void touched(id item) {
     if (!gTouched) gTouched = [NSHashTable hashTableWithOptions:NSPointerFunctionsWeakMemory|NSPointerFunctionsObjectPointerPersonality];
     [gTouched addObject:item];
@@ -91,8 +95,10 @@ void PVInkUse(UIImage *wallpaper, UITraitCollection *traits, BOOL dimmed) {
     NSString *state = on ? [NSString stringWithFormat:@"%d%d%@",dark,dimmed,accent ?: @""] : nil;
     if (state == gState || ([state isEqualToString:gState] && gWall == wallpaper)) return;
     gState = state; gWall = wallpaper;
+    BOOL had = gInk != nil;
     gInk = nil;
     putBack();
+    if (had || on) dispatch_async(dispatch_get_main_queue(),^{ sweep(); });   // everything there is, once
     if (!on) return;
     gDark = dark;
     float hue = -1;
@@ -276,6 +282,46 @@ static UIImage *inkedImage(UIImage *image, BOOL lead) {
     objc_setAssociatedObject(image,toKey,out ?: (id)NSNull.null,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return out;
 }
+// Zalo's signs take their colour where they are loaded, so a page finds them ready and has
+// nothing to repaint. Each is painted once for a wallpaper and kept under its name.
+static char fromKey;
+static UIImage *sourceOf(UIImage *image) { return image ? objc_getAssociatedObject(image,&fromKey) ?: image : nil; }
+static UIImage *named(UIImage *image) {
+    UIImage *src = sourceOf(image);
+    CGSize s = src.size;
+    if (!gInk || !src.CGImage || src.isSymbolImage || src.images || src.renderingMode == UIImageRenderingModeAlwaysTemplate ||
+        s.width < 6 || s.height < 6 || s.width > 34 || s.height > 34 ||
+        !UIEdgeInsetsEqualToEdgeInsets(src.capInsets,UIEdgeInsetsZero) || !UIEdgeInsetsEqualToEdgeInsets(src.alignmentRectInsets,UIEdgeInsetsZero)) return src;
+    if (src != image && objc_getAssociatedObject(image,&inkKey) == gInk) return image;
+    static char namedKey, namedInk;
+    if (objc_getAssociatedObject(src,&namedInk) == gInk) return objc_getAssociatedObject(src,&namedKey) ?: src;
+    UIImage *out = inkedImage(src,NO);
+    if (out) {
+        // As a tab or a bar button a picture is used as a mask, unless it says otherwise.
+        out = [out imageWithRenderingMode:src.renderingMode];
+        const void *by[] = { &inkKey, &leadInkKey }, *to[] = { &outKey, &leadOutKey };
+        for (int i = 0; i < 2; i++) {
+            objc_setAssociatedObject(out,by[i],gInk,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            objc_setAssociatedObject(out,to[i],NSNull.null,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        objc_setAssociatedObject(out,&fromKey,src,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    objc_setAssociatedObject(src,&namedKey,out,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(src,&namedInk,gInk,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return out ?: src;
+}
+UIImage *PVInkNamed(UIImage *image, NSString *name) {
+    if (!image || !NSThread.isMainThread || ![image isKindOfClass:UIImage.class] || ![name isKindOfClass:NSString.class]) return image;
+    if (!gInk) return sourceOf(image);
+    static NSMutableDictionary<NSString *, UIImage *> *known;   // the loader may hand out a new copy each time
+    static __weak UIColor *when;
+    if (!known || when != gInk) { known = [NSMutableDictionary dictionary]; when = gInk; }
+    UIImage *had = known[name];
+    if (had && CGSizeEqualToSize(had.size,image.size) && had.scale == image.scale) return named(had);
+    known[name] = sourceOf(image);
+    return named(image);
+}
+
 // Whoever puts its own picture back as fast as we change it gets its way.
 static BOOL mayChange(id item) {
     static char fightKey;
@@ -365,10 +411,57 @@ void PVInkSwitch(CALayer *track) {
 }
 // Zalo puts its own picture back without laying the row out again (a new state, a theme
 // change): some rows of one page then stood in blue among the others. Met as it happens.
-void PVInkPicture(UIImageView *view) {
-    if (!gInk || !NSThread.isMainThread || !objc_getAssociatedObject(view,&inkKey) || objc_getAssociatedObject(view,&outKey) == view.image) return;
-    if (!mayChange(view)) return;
-    inkView(view);
+// It is exchanged on its way in, so the view is set once and not set again.
+UIImage *PVInkIn(UIImageView *view, UIImage *image) {
+    if (!image || !NSThread.isMainThread) return image;
+    if (objc_getAssociatedObject(image,&fromKey)) image = gInk ? named(image) : sourceOf(image);   // painted for an earlier wallpaper
+    if (!gInk || !objc_getAssociatedObject(view,&inkKey) || image == objc_getAssociatedObject(view,&outKey)) return image;
+    if (image.renderingMode == UIImageRenderingModeAlwaysTemplate || image.isSymbolImage || [view.superview isKindOfClass:UIButton.class]) return image;
+    UIImage *out = inkedImage(image,objc_getAssociatedObject(view,&leadKey) != nil);
+    if (!out) return image;
+    objc_setAssociatedObject(view,&srcKey,image,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(view,&outKey,out,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(view,&inkKey,gInk,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    touched(view);
+    return out;
+}
+// All that is on screen or waiting behind it, once after the colour has changed.
+static void sweepView(UIView *v, int depth, int *left) {
+    if (--*left < 0 || depth > 40) return;
+    if ([v isKindOfClass:UIImageView.class]) {
+        UIImageView *view = (UIImageView *)v;
+        UIImage *now = view.image;
+        if (now && objc_getAssociatedObject(now,&fromKey)) { UIImage *next = gInk ? named(now) : sourceOf(now); if (next != now) view.image = next; }
+        else if (gInk && now && now.size.width <= 32 && now.size.height <= 32 && ![view.superview isKindOfClass:UIButton.class]) inkView(view);
+        return;
+    }
+    if ([v isKindOfClass:UILabel.class] || [v isKindOfClass:UIVisualEffectView.class] || [NSStringFromClass(v.class) hasPrefix:@"PV"]) return;
+    if ([v isKindOfClass:UIButton.class] && !((UIButton *)v).configuration) {
+        UIButton *b = (UIButton *)v;
+        for (NSNumber *state in @[ @(UIControlStateNormal), @(UIControlStateHighlighted), @(UIControlStateSelected) ]) {
+            UIImage *now = [b imageForState:state.unsignedIntegerValue], *next = now && objc_getAssociatedObject(now,&fromKey) ? (gInk ? named(now) : sourceOf(now)) : now;
+            if (next != now) [b setImage:next forState:state.unsignedIntegerValue];
+        }
+    }
+    for (UIView *sub in v.subviews) sweepView(sub,depth+1,left);
+}
+static void sweepPage(UIViewController *vc, NSMutableSet *seen, int *left) {
+    if (!vc || [seen containsObject:vc] || seen.count > 60) return;
+    [seen addObject:vc];
+    if (vc.isViewLoaded && !vc.view.window) sweepView(vc.view,0,left);
+    for (UIViewController *child in vc.childViewControllers) sweepPage(child,seen,left);
+    sweepPage(vc.presentedViewController,seen,left);
+}
+static void sweep(void) {
+    int left = 6000;
+    NSMutableSet *seen = [NSMutableSet set];
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *w in ((UIWindowScene *)scene).windows) { sweepView(w,0,&left); sweepPage(w.rootViewController,seen,&left); }
+    }
+    [CATransaction commit];
+    PVLog(@"ui: colours once views=%d on=%d",6000-MAX(0,left),gInk != nil);
 }
 // Zalo's server-driven rows put the picture straight into a layer.
 static void inkContents(CALayer *layer) {
@@ -445,8 +538,8 @@ void PVInkTree(UIView *row) {
 }
 
 // Pictures that arrive after the row was laid out: one more look, never more than one waiting.
+static char waitKey;
 void PVInkLater(UIView *row) {
-    static char waitKey;
     if (!gInk || !row || objc_getAssociatedObject(row,&waitKey)) return;
     objc_setAssociatedObject(row,&waitKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     __weak UIView *weak = row;
@@ -456,6 +549,18 @@ void PVInkLater(UIView *row) {
         objc_setAssociatedObject(now,&waitKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         if (now.window) PVInkTree(now);
     });
+}
+
+// A row is laid out several times in one go. One look is enough, the later one catches the rest.
+void PVInkRow(UIView *row) {
+    static char lastKey, lastInk;
+    if (!gInk || !row) return;
+    double now = CACurrentMediaTime();
+    if (objc_getAssociatedObject(row,&waitKey) && objc_getAssociatedObject(row,&lastInk) == gInk && now-[objc_getAssociatedObject(row,&lastKey) doubleValue] < .1) return;
+    objc_setAssociatedObject(row,&lastKey,@(now),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(row,&lastInk,gInk,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    PVInkTree(row);
+    PVInkLater(row);
 }
 
 void PVInkTabs(UITabBar *bar) {
