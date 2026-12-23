@@ -5592,3 +5592,30 @@ void PVXGlassDay(UIView *cell) {
         });
     }
 }
+
+void PVXGlassDate(CALayer *text, int shown) {
+    if (!NSThread.isMainThread) return;
+    CALayer *up = text.superlayer;
+    while (up && ![up.delegate isKindOfClass:UIView.class]) up = up.superlayer;
+    UIView *host = (UIView *)up.delegate;
+    if (!host.window) return;
+    PVPane *pane = objc_getAssociatedObject(host,&backingKey);
+    if (!liquidOn() || PVXPlainLook(host,YES)) { pane.hidden = YES; return; }
+    CGRect at = [text.superlayer convertRect:text.frame toLayer:host.layer];
+    if (at.size.width < 20 || at.size.height < 12 || at.size.height > 60) { pane.hidden = YES; return; }
+    BOOL wasHidden = !pane || pane.hidden;
+    if (wasHidden && shown != 1) return;         // nothing to follow before it has come
+    unanimated(^{
+        text.backgroundColor = UIColor.clearColor.CGColor;
+        text.borderWidth = 0; text.shadowOpacity = 0;
+        PVPane *mine = backing(host,at,at.size.height/2,YES);
+        if (wasHidden) mine.alpha = 0;
+    });
+    if (shown < 0) return;
+    pane = objc_getAssociatedObject(host,&backingKey);
+    static char goingKey;
+    objc_setAssociatedObject(pane,&goingKey,@(shown == 0),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [UIView animateWithDuration:.2 delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{ pane.alpha = shown; } completion:^(BOOL done) {
+        if ([objc_getAssociatedObject(pane,&goingKey) boolValue]) pane.hidden = YES;
+    }];
+}

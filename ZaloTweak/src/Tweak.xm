@@ -1814,6 +1814,14 @@ static void PVCloseWeb(UIViewController *vc, int tries) {
 %hook HNSegmentedControl
 - (void)layoutSubviews { %orig; PVXGlassSwitch((UIView *)self); }
 %end
+// The day beside the scroll bar while a chat is scrolled: drawn on a text layer, not a view.
+%hook MSTimeScrollBarTextLayer
+- (void)fadeInText { %orig; PVXGlassDate((CALayer *)self, 1); }
+- (void)fadeOutText { %orig; PVXGlassDate((CALayer *)self, 0); }
+- (void)updateTextFrame { %orig; PVXGlassDate((CALayer *)self, -1); }
+- (void)setPosition:(CGPoint)at { %orig; PVXGlassDate((CALayer *)self, -1); }
+- (void)setBounds:(CGRect)bounds { %orig; PVXGlassDate((CALayer *)self, -1); }
+%end
 %hook TimeTableItemCell
 - (void)layoutSubviews { %orig; PVXGlassDay((UIView *)self); }
 %end

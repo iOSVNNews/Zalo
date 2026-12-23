@@ -12,6 +12,11 @@
 
 Trên màn hình chính ứng dụng tên **Zalỏ**.
 
+## Bản 3.35.71
+
+- **Liquid Glass** cho viên ngày hiện cạnh thanh cuộn khi lướt tin nhắn ("T4, 23/12").
+- **Nút cặp cam** tự hiện lại lên trên nếu có khung nào của Zalo che mất.
+
 ## Bản 3.35.70
 
 - **Giọng nói từ video gửi thành một tin dài** (tối đa 5 phút), không chia nhỏ 22 giây nữa. Nếu Zalo từ chối tệp lớn, Zalỏ tự cắt thành nhiều tin và gửi tiếp, tiếng không bị nén lại.

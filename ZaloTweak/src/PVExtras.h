@@ -148,6 +148,7 @@ FOUNDATION_EXPORT UIColor *PVXFilterViewBgColor(UIView *v, UIColor *color);
 
 FOUNDATION_EXPORT void PVXSurfaceReturned(UIViewController *vc);
 FOUNDATION_EXPORT void PVXGlassSwitch(UIView *bar);           // a pill with two or three choices
+FOUNDATION_EXPORT void PVXGlassDate(CALayer *text, int shown);  // the day beside the scroll bar; 1 it comes, 0 it goes, -1 it moved
 FOUNDATION_EXPORT void PVXGlassDay(UIView *cell);              // "07:52 Hôm nay" between messages
 FOUNDATION_EXPORT void PVXNoteSolid(UIViewController *vc);   // logs what is still solid on a page: class names and sizes
 FOUNDATION_EXPORT void PVXNoticesStart(void);                // glass for notices, tips and quick replies

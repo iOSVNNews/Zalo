@@ -107,7 +107,7 @@ static NSString *PVPublicDiagnostics(NSString *raw) {
                  @"|video: paused, restarted reason=[A-Za-z0-9_.-]{1,60}"
                  @"|perf: main busy [0-9]{1,6} ms at [A-Za-z0-9_.]{1,90}"
                  @"|tabs: (name at [0-9] was|label was|bar) [^\\[\\]]{1,100}"
-                 @"|ui: colours once views=[0-9]{1,5} on=[01]|ui: notices found=[0-9]{1,3}|ui: (gave way in|loop stopped at) [A-Za-z0-9_.]{1,90}"
+                 @"|ui: colours once views=[0-9]{1,5} on=[01]|ui: briefcase x=-?[0-9]{1,5} y=-?[0-9]{1,5} bar=[0-9]{1,5} of=[0-9]{1,5}|ui: notices found=[0-9]{1,3}|ui: (gave way in|loop stopped at) [A-Za-z0-9_.]{1,90}"
                  @"|ui: solid [A-Za-z0-9_.]{1,90} [0-9]{1,4}x[0-9]{1,4} at [A-Za-z0-9_.]{1,90}"
                  @"|backup: videos=[0-9]{1,7} mb=[0-9]{1,7}"
                  @"|ui: tabs moved from -?[0-9]{1,4} to [0-9]{1,4})$"

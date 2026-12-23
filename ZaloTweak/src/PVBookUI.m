@@ -14,6 +14,7 @@
 #import "PVExtras.h"
 #import "PVBookUI.h"
 #import "PVLock.h"
+#import "PVInk.h"
 #include <math.h>
 #import "PVBook.h"
 #import "PVAutoReply.h"
@@ -718,6 +719,7 @@ enum { SInfo, STags, SNote, SOrders, SAppts, SActions, SCount };
 #pragma mark - Floating button
 
 @interface PVFloatButton : UIButton
+- (void)comeForward;
 @end
 @implementation PVFloatButton { CGPoint _start; CGPoint _center; BOOL _dragging; NSTimer *_look; __weak UIView *_bar; double _searched; }
 - (instancetype)init {
@@ -744,6 +746,8 @@ enum { SInfo, STags, SNote, SOrders, SAppts, SActions, SCount };
     if (_dragging || !sv) return;
     CGPoint to = [self spot];
     if (fabs(to.x - self.center.x) < .5 && fabs(to.y - self.center.y) < .5) return;
+    static int told;
+    if (told++ < 12) PVLog(@"ui: briefcase x=%d y=%d bar=%d of=%d", (int)to.x, (int)to.y, (int)MIN(9999, [self barTop]), (int)sv.bounds.size.height);
     if (!self.window || UIAccessibilityIsReduceMotionEnabled()) { self.center = to; return; }
     [UIView animateWithDuration:0.25 delay:0 options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction|UIViewAnimationOptionCurveEaseOut
         animations:^{ self.center = to; } completion:nil];
@@ -756,9 +760,21 @@ enum { SInfo, STags, SNote, SOrders, SAppts, SActions, SCount };
     [_look invalidate]; _look = nil;
     if (!self.window) return;
     __weak typeof(self) weak = self;
-    _look = [NSTimer timerWithTimeInterval:.15 repeats:YES block:^(NSTimer *t) { if (weak) [weak placeIfNeeded]; else [t invalidate]; }];
+    _look = [NSTimer timerWithTimeInterval:.15 repeats:YES block:^(NSTimer *t) { if (weak) { [weak placeIfNeeded]; [weak comeForward]; } else [t invalidate]; }];
     _look.tolerance = .05;
     [NSRunLoop.mainRunLoop addTimer:_look forMode:NSRunLoopCommonModes];
+}
+// Only when something really lies over it: two views that both want to be in front never rest.
+- (void)comeForward {
+    UIView *sv = self.superview;
+    NSUInteger mine = [sv.subviews indexOfObjectIdenticalTo:self];
+    if (!sv || mine == NSNotFound) return;
+    for (NSUInteger i = mine + 1; i < sv.subviews.count; i++) {
+        UIView *over = sv.subviews[i];
+        if (over.hidden || over.alpha < .05 || !CGRectContainsPoint(over.frame, self.center) || [NSStringFromClass(over.class) hasPrefix:@"PV"]) continue;
+        if (PVInkMay(self)) [sv bringSubviewToFront:self];
+        return;
+    }
 }
 static UIView *barIn(UIView *v, int depth, int *left) {
     for (UIView *sub in v.subviews) {
@@ -889,7 +905,7 @@ static UIView *PVFloatHost(UIViewController *chat) {
     if (!host) return;
     if (b.superview != host) { [host addSubview:b]; [b place]; }
     else [b placeIfNeeded];
-    if (host.subviews.lastObject != b) [host bringSubviewToFront:b];
+    [b comeForward];
 }
 // The message field moved. Several parts of it report in one go; answer once.
 + (void)floatButtonMakeRoom {
