@@ -38,6 +38,7 @@ FOUNDATION_EXPORT void PVXRefreshSurfaces(void);
 FOUNDATION_EXPORT NSString *const PVLiquidLSKey;
 FOUNDATION_EXPORT BOOL PVXLiquidLS(void);
 FOUNDATION_EXPORT void PVXLiquidLSChanged(void);
+FOUNDATION_EXPORT void PVXLSEdge(UIView *glass);    // its bright edge; none in the other look
 FOUNDATION_EXPORT void PVXRemakePanes(void);
 FOUNDATION_EXPORT void PVXBounce(UIView *button);   // a small spring under the finger, in that look only
 /// The log's list of every button of every screen, and the last ones pressed. No words, no names.

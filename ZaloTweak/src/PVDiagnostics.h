@@ -162,3 +162,35 @@ static NSString *PVPublicDiagnostics(NSString *raw) {
     }
     return safe.copy;
 }
+
+// What is left still told more than a fault needs: the hour of every notification for days, the
+// folder number of this installation, the names of the tabs, that somebody reads unseen. Kept are
+// the last twelve hours, the latest few lines about notifications (the counts below tell the
+// rest), and no numbers of that kind.
+static NSString *PVLessOfIt(NSString *safe) {
+    static NSRegularExpression *mark, *group;
+    static NSDateFormatter *read;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        mark = [NSRegularExpression regularExpressionWithPattern:@"[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}" options:0 error:nil];
+        group = [NSRegularExpression regularExpressionWithPattern:@" grp=[A-Za-z0-9-]{1,40}" options:0 error:nil];
+        read = [NSDateFormatter new];
+        read.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+        read.dateFormat = @"yyyy-MM-dd HH:mm:ss Z";
+    });
+    NSDate *from = [NSDate dateWithTimeIntervalSinceNow:-12 * 3600];
+    NSMutableArray<NSString *> *kept = [NSMutableArray array];
+    [safe enumerateLinesUsingBlock:^(NSString *line, BOOL *stop) {
+        if (line.length > 25) {
+            NSDate *at = [read dateFromString:[line substringToIndex:25]];
+            if (at && [at compare:from] == NSOrderedAscending) return;
+        }
+        for (NSString *word in @[ @" ghost: on", @" tabs: " ]) if ([line containsString:word]) return;
+        line = [group stringByReplacingMatchesInString:line options:0 range:NSMakeRange(0, line.length) withTemplate:@" grp=yes"];
+        [kept addObject:[mark stringByReplacingMatchesInString:line options:0 range:NSMakeRange(0, line.length) withTemplate:@"<mã>"]];
+    }];
+    int left = 40;
+    for (NSInteger i = (NSInteger)kept.count - 1; i >= 0; i--)
+        if ([kept[i] containsString:@"extension] "] && left-- <= 0) [kept removeObjectAtIndex:i];
+    return kept.count ? [[kept componentsJoinedByString:@"\n"] stringByAppendingString:@"\n"] : @"";
+}

@@ -80,6 +80,14 @@ BOOL PVXLiquidLS(void) {
     if (lsState < 0) lsState = [NSUserDefaults.standardUserDefaults boolForKey:PVLiquidLSKey];
     return lsState == 1;
 }
+// The thin bright edge is what its glass is known by. A bar from side to side has none.
+void PVXLSEdge(UIView *glass) {
+    CGSize size = glass.bounds.size;
+    BOOL on = PVXLiquidLS() && size.width >= 16 && size.height >= 14 && size.width < (glass.window ?: UIApplication.sharedApplication.keyWindow).bounds.size.width - 3 && size.height < 420;
+    CGFloat width = on ? .8 : 0;
+    if (glass.layer.borderWidth != width) glass.layer.borderWidth = width;
+    if (on) glass.layer.borderColor = [UIColor colorWithWhite:1 alpha:glass.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark ? .36 : .58].CGColor;
+}
 @interface PVXSpring : NSObject
 @end
 @implementation PVXSpring
@@ -214,6 +222,7 @@ typedef NS_ENUM(NSInteger, PVGlassKind) { PVGlassIncoming, PVGlassOutgoing, PVGl
         _glass.frame = self.bounds;
         _tint.frame = _glass.contentView.bounds;
         _glass.layer.cornerRadius = self.layer.cornerRadius;
+        PVXLSEdge(_glass);
     }
 }
 @end

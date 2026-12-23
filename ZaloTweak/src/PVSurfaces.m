@@ -223,6 +223,7 @@ static CGFloat lsRadius(CGFloat radius, CGSize size) {
     if (!_real) { _real = (UIVisualEffectView *)old; return; }
     if (stain) [self stain:stain];
     if (thick) [self denseAt:_strength];
+    [self setNeedsLayout];
     [old removeFromSuperview];
 }
 - (void)didMoveToSuperview {
@@ -304,7 +305,7 @@ static CGFloat lsRadius(CGFloat radius, CGSize size) {
         _glint.frame = self.bounds;
         [CATransaction commit];
     }
-    if (_real) { _real.frame = self.bounds; _real.layer.cornerRadius = self.layer.cornerRadius; }
+    if (_real) { _real.frame = self.bounds; _real.layer.cornerRadius = self.layer.cornerRadius; PVXLSEdge(_real); }
 }
 - (void)sample:(UIImage *)image inWall:(UIImageView *)wall {
     (void)image; (void)wall;
@@ -5630,7 +5631,8 @@ static NSString *pictureOf(UIView *v, int depth) {
         id asset = image.imageAsset;
         SEL ask = NSSelectorFromString(@"assetName");
         NSString *name = [asset respondsToSelector:ask] ? codeName(((id (*)(id,SEL))objc_msgSend)(asset,ask)) : nil;
-        return name ?: @"có";
+        // Pictures made while running are called by a number of their own.
+        return name && [name rangeOfString:@"^[0-9A-Fa-f]{8}-" options:NSRegularExpressionSearch].location == NSNotFound ? name : @"có";
     }
     if (depth > 0) for (UIView *sub in v.subviews) { NSString *name = sub.hidden ? nil : pictureOf(sub,depth-1); if (name) return name; }
     return nil;
@@ -5646,7 +5648,7 @@ static NSString *fillOf(UIView *v, CGSize size, int depth, BOOL *solid) {
         return [NSString stringWithFormat:@"%02X%02X%02X/%d",(int)(MIN(1,MAX(0,r))*255),(int)(MIN(1,MAX(0,g))*255),(int)(MIN(1,MAX(0,b))*255),(int)(a*100)];
     }
     if ([v isKindOfClass:UIImageView.class] && ((UIImageView *)v).image && (((UIImageView *)v).image.capInsets.left > 0)) { *solid = YES; return @"tấm-ảnh"; }
-    if (v.layer.contents && ![v isKindOfClass:UIImageView.class] && ![v isKindOfClass:UILabel.class]) { *solid = YES; return @"vẽ-liền"; }
+    if (v.layer.contents && ![v isKindOfClass:UIImageView.class] && ![v isKindOfClass:UILabel.class]) return @"vẽ-liền";
     if (depth > 0) for (UIView *sub in v.subviews) { NSString *found = fillOf(sub,size,depth-1,solid); if (found) return found; }
     return nil;
 }
@@ -5684,7 +5686,7 @@ static NSString *callOf(UIControl *c) {
     return nil;
 }
 static void listButtons(UIView *v, UIWindow *w, int depth, int *left, int *count, int *bare, NSMutableString *out) {
-    if (depth > 60 || --*left < 0 || *count >= 170 || v.hidden || v.alpha < .02 || [v isKindOfClass:UIVisualEffectView.class] || [v isKindOfClass:PVPane.class]) return;
+    if (depth > 60 || --*left < 0 || *count >= 170 || v.hidden || v.alpha < .02 || [v isKindOfClass:UIVisualEffectView.class] || [v isKindOfClass:PVPane.class] || [v isKindOfClass:UITabBar.class]) return;
     BOOL control = [v isKindOfClass:UIControl.class], tap = NO;
     if (!control && v.userInteractionEnabled && v.gestureRecognizers.count && v.bounds.size.height <= 90)
         for (UIGestureRecognizer *g in v.gestureRecognizers) if ([g isKindOfClass:UITapGestureRecognizer.class] && g.enabled) tap = YES;
@@ -5740,6 +5742,8 @@ void PVXCaptureButtons(UIViewController *vc) {
     UIView *view = vc.viewIfLoaded;
     if (!view.window || [vc isKindOfClass:UINavigationController.class] || [vc isKindOfClass:UITabBarController.class] || view.window.windowLevel != UIWindowLevelNormal ||
         view.bounds.size.height < view.window.bounds.size.height*.45 || view.bounds.size.width < view.window.bounds.size.width*.6) return;
+    // A page inside a page (the panel of a chat) goes under the name of the page.
+    for (UIViewController *up = vc.parentViewController; up && ![up isKindOfClass:UINavigationController.class] && ![up isKindOfClass:UITabBarController.class] && up.parentViewController; up = up.parentViewController) vc = up;
     NSString *name = NSStringFromClass(vc.class), *window = NSStringFromClass(view.window.class);
     if ([name hasPrefix:@"PV"] || [name hasPrefix:@"UI"] || [window hasPrefix:@"UIText"] || [window hasPrefix:@"UIRemote"] || [window hasPrefix:@"PV"]) return;
     buttonScreen = vc;
@@ -5748,14 +5752,12 @@ void PVXCaptureButtons(UIViewController *vc) {
 void PVXButtonPressed(UIControl *button, SEL action, id target) {
     NSString *call = codeName(NSStringFromSelector(action));
     if (!call || [call isEqualToString:@"down:"] || [call isEqualToString:@"up:"] || [NSStringFromClass([target class]) hasPrefix:@"PV"]) return;
-    static NSDateFormatter *clock;
-    if (!clock) { clock = [NSDateFormatter new]; clock.dateFormat = @"HH:mm:ss"; }
     CGRect r = [button convertRect:button.bounds toView:nil];
-    NSString *line = [NSString stringWithFormat:@"  %@ %@ %.0f,%.0f %.0fx%.0f gọi=%@.%@ ở %@\n",[clock stringFromDate:NSDate.date],NSStringFromClass(button.class),
+    NSString *line = [NSString stringWithFormat:@"  %@ %.0f,%.0f %.0fx%.0f gọi=%@.%@ ở %@\n",NSStringFromClass(button.class),
         r.origin.x,r.origin.y,r.size.width,r.size.height,NSStringFromClass([target class]),call,NSStringFromClass(buttonScreen.class)];
     if (!presses) presses = [NSMutableArray array];
     [presses addObject:line];
-    if (presses.count > 80) [presses removeObjectAtIndex:0];
+    if (presses.count > 40) [presses removeObjectAtIndex:0];
     if (buttonScreen) takeSoon(.9);       // what opened may have buttons of its own
 }
 NSString *PVXButtonDump(void) {

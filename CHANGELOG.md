@@ -1,5 +1,11 @@
 # Các bản Zalỏ
 
+## Bản 3.35.79
+
+- **Liquid LS nhìn rõ hơn:** kính có viền sáng mảnh như ZaloLiquidGlass của LSNguyen, thấy khác ngay khi bật.
+- **Nhật ký xuất ra ít thông tin hơn:** chỉ giữ 12 giờ gần nhất và 40 dòng cuối về thông báo; bỏ mã nhóm ứng dụng, mã ảnh, tên tab, giờ bấm nút và việc có bật xem ẩn danh hay không. Tên người, tin nhắn, số điện thoại vốn đã không có.
+- Danh sách nút trong nhật ký gọn hơn, không báo nhầm nút tự vẽ là thiếu kính.
+
 ## Bản 3.35.77
 
 - **Quét mã QR không còn văng app.** Lỗi do tính năng Màu nhấn: màu đã chọn bị giải phóng quá sớm, Zalo dùng lại khi vẽ khung quanh mã thì văng. Lỗi này có thể làm văng cả ở chỗ khác có màu xanh Zalo.

@@ -175,6 +175,7 @@ static UIView *fieldFor(UIViewController *chat) {
     if (!CGRectEqualToRect(_pane.frame,rect)) _pane.frame = rect;
     CGFloat radius = MIN(_ls ? 22 : 20, CGRectGetHeight(rect)*.5);
     if (_pane.layer.cornerRadius != radius) _pane.layer.cornerRadius = radius;
+    PVXLSEdge(_pane);
     if (_pane.hidden) _pane.hidden = NO;
     field.clipsToBounds = YES;   // long messages stay inside the frame
     field.layer.cornerRadius = MIN(radius,16);
