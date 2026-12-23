@@ -17,6 +17,7 @@ NSString *const PVInboxGlassKey = @"pvx.glass.inbox";
 @end
 @implementation PVWeakBox
 @end
+static char postKey;       // a row of a feed that has a card of its own
 static char rootKey, listKey, chatKey, rowKey, barKey;
 static NSHashTable<UIViewController *> *tabs, *chats;
 static UIImage *appImage, *chatImage, *callImage;
@@ -192,6 +193,42 @@ static UIImage *glassSample(UIImage *image) {
 - (void)stain:(UIColor *)color;
 @end
 static NSHashTable<PVPane *> *panes;
+// A piece of glass or a wallpaper that comes and goes, or jumps between two sizes, several times
+// within a moment: what the eye sees as flicker. For the log: class names and sizes only.
+@interface PVFlips : NSObject
+@property(nonatomic) CFTimeInterval began;
+@property(nonatomic) int count;
+@property(nonatomic) CGSize last, before;
+@end
+@implementation PVFlips
+@end
+static PVFlips *flipsOf(UIView *v) {
+    static char flipKey;
+    PVFlips *f = objc_getAssociatedObject(v,&flipKey);
+    if (!f) { f = [PVFlips new]; objc_setAssociatedObject(v,&flipKey,f,OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+    return f;
+}
+static void flipped(UIView *v, UIView *host, NSString *what) {
+    static int told;
+    if (told >= 40 || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+    PVFlips *f = flipsOf(v);
+    CFTimeInterval now = CACurrentMediaTime();
+    if (now-f.began > 1.5) { f.began = now; f.count = 0; }
+    if (++f.count != 4) return;
+    told++;
+    UIResponder *vc = host;
+    while (vc && ![vc isKindOfClass:UIViewController.class]) vc = vc.nextResponder;
+    CGSize size = v.bounds.size;
+    PVLog(@"flick: %@ %@ %.0fx%.0f in %@ < %@ at %@ within %.1f s",[v isKindOfClass:UIImageView.class] || ![NSStringFromClass(v.class) isEqualToString:@"PVPane"] ? @"wallpaper" : @"glass",what,
+          size.width,size.height,NSStringFromClass(host.class),NSStringFromClass(host.superview.class),vc ? NSStringFromClass(vc.class) : @"-",now-f.began);
+}
+static void flippedSize(UIView *v) {
+    PVFlips *f = flipsOf(v);
+    CGSize size = v.bounds.size;
+    if (CGSizeEqualToSize(size,f.last)) return;
+    if (v.window && f.last.width > 0 && CGSizeEqualToSize(size,f.before)) flipped(v,v.superview,@"two sizes");
+    f.before = f.last; f.last = size;
+}
 static UIColor *lsTint(void) {
     static UIColor *tint; static dispatch_once_t once;
     dispatch_once(&once,^{ tint = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *t) {
@@ -241,6 +278,11 @@ static CGFloat lsRadius(CGFloat radius, CGSize size) {
 - (void)didMoveToSuperview {
     [super didMoveToSuperview];
     PVXBounce(self.superview);
+    if (self.superview.window) flipped(self,self.superview,@"put back");
+}
+- (void)setHidden:(BOOL)hidden {
+    if (hidden != self.hidden && self.window) flipped(self,self.superview,@"on and off");
+    [super setHidden:hidden];
 }
 - (void)denseAt:(CGFloat)strength {
     _strength = strength;
@@ -318,6 +360,7 @@ static CGFloat lsRadius(CGFloat radius, CGSize size) {
         [CATransaction commit];
     }
     if (_real) { _real.frame = self.bounds; _real.layer.cornerRadius = self.layer.cornerRadius; PVXLSEdge(_real); }
+    flippedSize(self);
 }
 - (void)sample:(UIImage *)image inWall:(UIImageView *)wall {
     (void)image; (void)wall;
@@ -568,6 +611,10 @@ static AVPlayerItem *pictureOnly(NSURL *url) {
     [self resume];
 }
 - (void)pause { [_player pause]; }
+- (void)tellBlank {
+    static int told;
+    if (told < 8 && self.window && !self.behind && _player.rate > 0 && !_layer.readyForDisplay) { told++; PVLog(@"flick: wallpaper film plays but is not drawn %.0fx%.0f picture=%d",self.bounds.size.width,self.bounds.size.height,self.image != nil); }
+}
 // Zalo pauses players at moments of its own. Start again at once: waiting for
 // the next layout left a still screen frozen.
 - (void)rateChanged:(NSNotification *)note {
@@ -597,8 +644,18 @@ static AVPlayerItem *pictureOnly(NSURL *url) {
 }
 - (void)appPaused { [_player pause]; }
 - (void)appActive { [self resume]; }
+- (void)setHidden:(BOOL)hidden {
+    if (hidden != self.hidden && self.window) flipped(self,self.superview,@"on and off");
+    [super setHidden:hidden];
+}
 - (void)didMoveToWindow {
     [super didMoveToWindow];
+    if (self.window) {
+        flipped(self,self.superview,@"put back");
+        // Playing, and nothing drawn: the still picture shows, or black.
+        __weak PVLoopWallView *weak = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(1.2*NSEC_PER_SEC)),dispatch_get_main_queue(),^{ [weak tellBlank]; });
+    }
     if (self.window) [self resume];
     else {
         [_player pause];
@@ -692,6 +749,14 @@ static void bindChatPlayer(UIViewController *chat, UIImageView *view) {
     [CATransaction commit];
 }
 - (void)setShaded:(BOOL)shaded { _shaded = shaded; [self shade]; }
+- (void)setHidden:(BOOL)hidden {
+    if (hidden != self.hidden && self.window) flipped(self,self.superview,@"on and off");
+    [super setHidden:hidden];
+}
+- (void)didMoveToSuperview {
+    [super didMoveToSuperview];
+    if (self.superview.window) flipped(self,self.superview,@"put back");
+}
 // Behind a search the clear picture made the words hard to read: blur it there.
 - (void)setHushed:(BOOL)hushed {
     if (!hushed || _hushed) return;
@@ -1353,6 +1418,7 @@ static void refused(UIView *cell, int why) {
 }
 static void decorateRow(PVSurfaceState *state, UIView *cell) {
     UIView *content = contentOf(cell);
+    if (objc_getAssociatedObject(content,&postKey)) { tile(state,content,NO); return; }
     CGFloat w = content.bounds.size.width, h = content.bounds.size.height;
     BOOL full = cell.bounds.size.width >= state.list.bounds.size.width*.65 || w >= state.list.bounds.size.width*.7;
     if (!full || h < 40 || h > 135 || content.layer.cornerRadius > 0) {
@@ -1560,12 +1626,50 @@ void PVXGlassTab(UIView *tab) {
         backing(tab,CGRectInset(tab.bounds,3,5),(size.height-10)/2,YES);
     });
 }
+// The chosen tab of such a strip. Zalo draws a line under it, and the line lay across the rim of
+// the glass. A lighter pill round the word instead, inside the long one.
+void PVXTabPill(UIView *line) {
+    static char pillKey;
+    UIView *strip = line.superview;
+    for (int i = 0; strip && i < 5 && ![NSStringFromClass(strip.class) hasSuffix:@"ZDSTabs"]; i++) strip = strip.superview;
+    if (![line.layer isKindOfClass:CAShapeLayer.class]) return;
+    CAShapeLayer *layer = (CAShapeLayer *)line.layer;
+    PVPane *pane = strip ? objc_getAssociatedObject(strip,&backingKey) : nil;
+    BOOL ours = objc_getAssociatedObject(line,&pillKey) != nil;
+    if (!line.window || !liquidOn() || !pane.superview || pane.hidden || line.bounds.size.width < 8) {
+        if (!ours) return;
+        objc_setAssociatedObject(line,&pillKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        line.alpha = 1;
+        UIBezierPath *(^make)(CGSize) = [layer respondsToSelector:NSSelectorFromString(@"zds_pathGenerator")] ? [layer valueForKey:@"zds_pathGenerator"] : nil;
+        if (make) layer.path = make(line.bounds.size).CGPath;
+        return;
+    }
+    CGRect glass = pane.frame, at = [line convertRect:line.bounds toView:strip];
+    UIScrollView *list = nil;
+    for (UIView *sub in strip.subviews) if ([sub isKindOfClass:UIScrollView.class]) { list = (UIScrollView *)sub; break; }
+    // The line begins twelve points into its tab. The first one's pill stays clear of the end.
+    CGFloat out = MAX(1,MIN(9,(list ? list.contentInset.left : 0)+12-(MAX(0,glass.origin.x)+3)));
+    CGFloat high = glass.size.height-6;
+    if (high < 16) return;
+    CGRect pill = CGRectMake(-out,CGRectGetMinY(glass)+3-at.origin.y,line.bounds.size.width+2*out,high);
+    unanimated(^{
+        layer.path = [UIBezierPath bezierPathWithRoundedRect:pill cornerRadius:high/2].CGPath;
+        line.clipsToBounds = NO;
+        line.alpha = line.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark ? .2 : .14;
+    });
+    objc_setAssociatedObject(line,&pillKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+static void stripPill(UIView *strip) {
+    if (![strip respondsToSelector:NSSelectorFromString(@"zds_indicatorView")]) return;
+    UIView *line = [strip valueForKey:@"zds_indicatorView"];
+    if ([line isKindOfClass:UIView.class]) PVXTabPill(line);
+}
 void PVXGlassStrip(UIView *strip) {
     UIWindow *w = strip.window;
     CGSize size = strip.bounds.size;
     if (w && liquidOn()) rowLines(strip,size.width,1);
     if (!w || !liquidOn() || size.height < 32 || size.height > 54 ||
-        size.width < w.bounds.size.width*.8 || underPane(strip)) { dropBacking(strip); return; }
+        size.width < w.bounds.size.width*.8 || underPane(strip)) { dropBacking(strip); stripPill(strip); return; }
     CGRect frame = CGRectInset(strip.bounds,8,3);
     UIViewController *page = pvOwningVC(strip);
     if (page && (chatScreen(page) || [NSStringFromClass(page.class) containsString:@"MyCloud"])) {
@@ -1600,6 +1704,7 @@ void PVXGlassStrip(UIView *strip) {
     }
     PVPane *pane = backing(strip,frame,frame.origin.x < 0 ? 0 : (size.height-6)/2,YES);
     if (coverIn(strip)) { pane.layer.zPosition = -2; [strip insertSubview:pane aboveSubview:coverIn(strip)]; }
+    stripPill(strip);
 }
 // A bar of Zalo's that hid something under it by being solid: the row of signs in the
 // post composer lies on the photo picker's own title.
@@ -1709,6 +1814,28 @@ void PVXGlassTyping(id chat) {
         CGRect at = box.frame;
         if (at.origin.x < 6) { at.origin.x = 10; at.origin.y -= 3; box.frame = at; }
     });
+}
+// "Có bài đăng mới", hanging over the timeline: a stretched picture, given a new size each time.
+static void glassNewPosts(UIButton *button) {
+    CGSize size = button.bounds.size;
+    if (!button.window || button.hidden || !liquidOn() || PVXPlainLook(button,NO) || size.height < 24 || size.height > 64 || size.width < 50) return;
+    refuseGrey(button);
+    PVXGlassPostAction(button);
+    unanimated(^{ [backing(button,CGRectInset(button.bounds,2,3),(size.height-6)/2,YES) denseAt:.62]; });
+    if (button.traitCollection.userInterfaceStyle != UIUserInterfaceStyleDark) [button setTitleColor:UIColor.labelColor forState:UIControlStateNormal];
+}
+void PVXNewPosts(id button) {
+    static char waitKey;
+    if (![button isKindOfClass:UIButton.class] || !NSThread.isMainThread || objc_getAssociatedObject(button,&waitKey)) return;
+    objc_setAssociatedObject(button,&waitKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    __weak UIButton *weak = button;
+    for (NSNumber *wait in @[ @0.0, @0.4 ])
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(wait.doubleValue*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+            UIButton *now = weak;
+            if (!now) return;
+            glassNewPosts(now);
+            if (wait.doubleValue > 0) objc_setAssociatedObject(now,&waitKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        });
 }
 // "Đăng bài", hanging over a profile: a black pill that Zalo paints as a picture for each state.
 static UIView *postPill(UIView *v, int depth) {
@@ -3203,7 +3330,6 @@ static BOOL holdsHint(UIView *v, int depth) {
 // Feed posts and the stories row are tall cells, so the row rules skip them.
 static void glassPosts(UIScrollView *sv) {
     if (![sv isKindOfClass:UICollectionView.class] || ![prefs() boolForKey:PVInboxGlassKey]) return;
-    static char postKey;
     for (UICollectionViewCell *cell in ((UICollectionView *)sv).visibleCells) {
         UIView *content = cell.contentView;
         PVPane *pane = objc_getAssociatedObject(content,&backingKey);
@@ -3216,7 +3342,12 @@ static void glassPosts(UIScrollView *sv) {
         // Only undo our own: short rows may carry glass put there by other code.
         BOOL mine = objc_getAssociatedObject(content,&postKey) != nil;
         // Faces and pictures begin eight points in: a card drawn in by seven had them on its rim.
-        if (post) backing(content,CGRectInset(content.bounds,2,2.5),16,YES);
+        if (post) {
+            backing(content,CGRectInset(content.bounds,2,2.5),16,YES);
+            // "Noel của bạn thế nào?" is as low as a row and had been given a row's glass too.
+            PVPane *row = objc_getAssociatedObject(content,&rowKey);
+            if (row && !row.hidden) row.hidden = YES;
+        }
         else if (mine) pane.hidden = YES;
         if (post != mine)
             objc_setAssociatedObject(content,&postKey,post ? @YES : nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);

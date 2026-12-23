@@ -1,5 +1,12 @@
 # Các bản Zalỏ
 
+## Bản 3.35.83
+
+- **Tường nhà:** tab đang chọn ("Nhật Ký", "Zalo Video") được bao bằng một viên sáng nằm gọn trong thanh kính, bỏ vạch trắng đè lên mép. Các thanh tab khác cũng vậy.
+- **Thẻ đăng bài** còn đúng một lớp kính, không còn hai viền lồng nhau.
+- **Nút báo có bài đăng mới** có kính.
+- **Nhật ký ghi cả kính và nền bị chập chờn:** tấm nào hiện, ẩn hoặc nhảy cỡ liên tục trong 1,5 giây, ở màn nào, mấy lần.
+
 ## Bản 3.35.82
 
 - **Bớt khựng khi mở Danh bạ:** ba danh sách của trang này nằm chồng nhau, giờ chỉ gắn kính ngay cho danh sách đang thấy, hai cái dưới làm sau từng hàng một.

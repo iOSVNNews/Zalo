@@ -163,6 +163,8 @@ FOUNDATION_EXPORT CGColorRef PVXFilterLayerColor(CALayer *layer, CGColorRef colo
 /// Direct cell/header transparency when wallpaper is active (ZaloLiquidGlass technique).
 FOUNDATION_EXPORT void PVXMakeCellTransparent(UIView *cell);
 FOUNDATION_EXPORT void PVXRowGlass(UIView *cell);
+FOUNDATION_EXPORT void PVXTabPill(UIView *line);
+FOUNDATION_EXPORT void PVXNewPosts(id button);
 FOUNDATION_EXPORT double PVXCostBegin(void);
 FOUNDATION_EXPORT void PVXCostEnd(double began);
 FOUNDATION_EXPORT void PVXGlassTyping(id chat);

@@ -594,6 +594,12 @@ static BOOL gPVCallConfirmed;
     });
 }
 %end
+%hook ZDSTabsIndicatorView
+- (void)layoutSubviews { %orig; PVXTabPill((UIView *)self); }
+%end
+%hook ZATimelineBaseViewController
+- (id)newActivityBadge { id badge = %orig; PVXNewPosts(badge); return badge; }
+%end
 %hook ZDSTabsItemView
 - (void)layoutSubviews { %orig; PVXGlassTab((UIView *)self); }
 - (void)setBackgroundColor:(UIColor *)color { %orig(PVXTabPaint((UIView *)self, color)); }
