@@ -640,6 +640,50 @@ void PVGlassReorderHeader(UIView *background) {
     UIView *content = PVBarContent(bar);
     if (content && content.superview == pane.superview) PVOrderChatPane(pane,content);
 }
+// From one header to the other in one frame, glass gone here and new glass there, is what the eye
+// took for a blink. The long capsule now grows out of the search field when a chat opens and
+// draws in to it when the chat closes. Only the layers move: whatever is laid out meanwhile
+// finds everything at its place already.
+static NSHashTable<UIView *> *headerGlass;
+static char kStayKey;                 // until when the chat's capsule is still drawing in
+static const CFTimeInterval kGlide = .24;
+static BOOL PVBarStays(UIView *pane) {
+    return pane && !pane.hidden && CACurrentMediaTime() < [objc_getAssociatedObject(pane,&kStayKey) doubleValue];
+}
+static void PVGlide(UIView *pane, CGRect from, CGRect to, BOOL hold) {
+    if (from.size.width < 20 || to.size.width < 20) return;
+    CAMediaTimingFunction *ease = [CAMediaTimingFunction functionWithControlPoints:.25 :.8 :.25 :1];
+    void (^move)(CALayer *, CGRect, CGRect) = ^(CALayer *layer, CGRect a, CGRect b) {
+        CABasicAnimation *size = [CABasicAnimation animationWithKeyPath:@"bounds.size.width"], *place = [CABasicAnimation animationWithKeyPath:@"position.x"];
+        size.fromValue = @(a.size.width); size.toValue = @(b.size.width);
+        place.fromValue = @(CGRectGetMidX(a)); place.toValue = @(CGRectGetMidX(b));
+        for (CABasicAnimation *one in @[size,place]) {
+            one.duration = kGlide; one.timingFunction = ease;
+            if (hold) { one.fillMode = kCAFillModeForwards; one.removedOnCompletion = NO; }   // until it is hidden
+        }
+        [layer addAnimation:size forKey:@"pvGlideWidth"];
+        [layer addAnimation:place forKey:@"pvGlidePlace"];
+    };
+    move(pane.layer,from,to);
+    CGRect a = CGRectMake(0,0,from.size.width,1), b = CGRectMake(0,0,to.size.width,1);
+    for (UIView *glass in pane.subviews) if ([glass isKindOfClass:UIVisualEffectView.class]) move(glass.layer,a,b);   // its edge goes along
+}
+static void PVGlideEnd(UIView *pane) {
+    objc_setAssociatedObject(pane,&kStayKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    NSMutableArray<UIView *> *all = [NSMutableArray arrayWithObject:pane];
+    [all addObjectsFromArray:pane.subviews];
+    for (UIView *v in all) { [v.layer removeAnimationForKey:@"pvGlideWidth"]; [v.layer removeAnimationForKey:@"pvGlidePlace"]; }
+}
+// The list's search glass on this header, or none.
+static UIView *PVListCapsule(UINavigationBar *bar) {
+    CGFloat y = CGRectGetMidY([bar convertRect:bar.bounds toView:nil]);
+    for (UIView *pane in headerGlass.allObjects) {
+        if (pane.hidden || !pane.window || pane.window != bar.window || pane.bounds.size.width < 140) continue;
+        CGRect at = [pane convertRect:pane.bounds toView:nil];
+        if (fabs(CGRectGetMidY(at)-y) < 16 && at.origin.x >= -1 && CGRectGetMaxX(at) <= bar.window.bounds.size.width+1) return pane;
+    }
+    return nil;
+}
 // The navigation bar stays from screen to screen. The chat used to show whatever
 // capsule the message list had left on it, which the list takes away again
 // whenever it reloads while the chat is open.
@@ -650,7 +694,13 @@ void PVGlassChatBar(UIViewController *vc) {
     PVGlassLook *pane = objc_getAssociatedObject(bar, &kChatBarKey);
     BOOL want = PVGlassHeaderOn() && PVClearGlass(nil) && (PVIsChat(nav.topViewController) || PVXChatHeld(nav)) && !bar.hidden && !PVXPlainLook(bar,YES) &&
                 bar.bounds.size.height >= 36 && !UIAccessibilityIsReduceTransparencyEnabled();
-    if (!want) { pane.hidden = YES; return; }
+    if (!want) { if (!PVBarStays(pane)) pane.hidden = YES; return; }
+    BOOL slides = nav.transitionCoordinator.isAnimated && !nav.transitionCoordinator.isInteractive && PVIsChat(nav.topViewController);
+    BOOL fresh = !pane || pane.hidden || !pane.window;
+    if (pane && objc_getAssociatedObject(pane,&kStayKey) && PVIsChat(nav.topViewController)) PVGlideEnd(pane);   // opened again at once
+    UIView *field = fresh && slides && !UIAccessibilityIsReduceMotionEnabled() ? PVListCapsule(bar) : nil;
+    CGRect fieldAt = field ? [field convertRect:field.bounds toView:nil] : CGRectZero;
+    if (fresh && slides) PVXFilmHeader(nav,YES);
     // Below the words and buttons: under Zalo's own bar when it has one.
     UIView *content = PVBarContent(bar);
     UIView *back = content ? nil : PVBarBackground(bar);
@@ -684,8 +734,52 @@ void PVGlassChatBar(UIViewController *vc) {
         if (content) PVHideListPanes(content, 3);
     }];
     pane.hidden = NO;
+    if (field && pane.superview) PVGlide(pane,[pane.superview convertRect:fieldAt fromView:nil],pane.frame,NO);
     static BOOL said;
     if (!said) { said = YES; PVLog(@"ui: cover chatbar=%@ own=%d back=%d", NSStringFromClass(host.class), content != nil, back != nil); }
+}
+
+// A chat closes: its capsule stays for the moment it takes to draw in to the search field.
+BOOL PVGlassBarStay(UINavigationBar *bar) {
+    UIView *pane = objc_getAssociatedObject(bar,&kChatBarKey);
+    if (!pane.window || pane.hidden || UIAccessibilityIsReduceMotionEnabled()) return NO;
+    objc_setAssociatedObject(pane,&kStayKey,@(CACurrentMediaTime()+kGlide),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return YES;
+}
+void PVGlassBarGive(UINavigationBar *bar, UIView *field, NSArray<UIView *> *discs) {
+    UIView *pane = objc_getAssociatedObject(bar,&kChatBarKey);
+    if (!field.window || !pane.superview || pane.hidden) { if (pane) PVGlideEnd(pane); return; }
+    CGRect to = [pane.superview convertRect:[field convertRect:field.bounds toView:nil] fromView:nil];
+    PVGlide(pane,pane.frame,to,YES);
+    // The field's own glass is there already, unseen, and is shown when the other has arrived.
+    CABasicAnimation *wait = [CABasicAnimation animationWithKeyPath:@"opacity"];
+    wait.fromValue = wait.toValue = @0;
+    wait.duration = kGlide-.03;
+    [field.layer addAnimation:wait forKey:@"pvGlideWait"];
+    for (UIView *disc in discs) {
+        CABasicAnimation *grow = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
+        grow.fromValue = @.3; grow.toValue = @1; grow.duration = kGlide;
+        grow.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+        [disc.layer addAnimation:grow forKey:@"pvGlideGrow"];
+    }
+    __weak UIView *weak = pane;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(kGlide*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        UIView *gone = weak;
+        if (!gone || !objc_getAssociatedObject(gone,&kStayKey)) return;   // a chat has it again
+        gone.hidden = YES;
+        PVGlideEnd(gone);
+    });
+}
+// "C4x432": the chat's capsule, "L12x300": the list's, "d2": round ones.
+NSString *PVGlassBarState(UINavigationBar *bar) {
+    UIView *pane = objc_getAssociatedObject(bar,&kChatBarKey), *field = PVListCapsule(bar);
+    NSMutableString *out = [NSMutableString string];
+    if (pane.window && !pane.hidden) [out appendFormat:@"C%.0fx%.0f",MAX(0,[pane convertPoint:CGPointZero toView:nil].x),pane.bounds.size.width];
+    if (field) [out appendFormat:@"L%.0fx%.0f",MAX(0,[field convertPoint:CGPointZero toView:nil].x),field.bounds.size.width];
+    int discs = 0;
+    for (UIView *disc in headerGlass.allObjects) if (disc != field && !disc.hidden && disc.window && disc.window == bar.window && disc.bounds.size.width < 60) discs++;
+    [out appendFormat:@"d%d",discs];
+    return out;
 }
 
 #pragma mark - Header buttons
@@ -796,7 +890,6 @@ static CGRect PVGlyphRect(UIControl *c) {
 // fades and leaves with the button and cannot drift from it or stay behind.
 // A header that already is one long capsule takes no second layer of glass:
 // round discs and field capsules inside it looked stacked on one another.
-static NSHashTable<UIView *> *headerGlass;
 void PVGlassNoteHeader(UIView *pane) {
     if (!headerGlass) headerGlass = NSHashTable.weakObjectsHashTable;
     [headerGlass addObject:pane];
@@ -868,7 +961,7 @@ CGRect PVGlassGlyphRect(UIControl *control) { return PVGlyphRect(control); }
 void PVGlassDropDiscs(UIView *v) {
     for (UIView *child in v.subviews.copy) {
         if (child.tag == kPillTag) {
-            if ([child.accessibilityIdentifier isEqualToString:@"PVChatHeaderGlass"]) { child.hidden = YES; continue; }
+            if ([child.accessibilityIdentifier isEqualToString:@"PVChatHeaderGlass"]) { if (!PVBarStays(child)) child.hidden = YES; continue; }
             PVRestoreControls(child);
             [child removeFromSuperview];
             continue;

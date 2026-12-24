@@ -1,5 +1,12 @@
 # Các bản Zalỏ
 
+## Bản 3.35.89
+
+- **Giữ vào một tên trong Danh bạ hoặc danh sách đoạn chat: hết ám chữ.** Bảng hiện ra dùng kính mờ có nền riêng nên không còn đọc xuyên thấy tên bên dưới. Dòng đang giữ có nền che kín, tên, ảnh và nút gọi không còn hiện hai lần.
+- **Bỏ vệt trắng ở mép trên và mép dưới** của bảng đó. Hộp thoại và bảng kéo từ dưới lên cũng được làm cùng kiểu.
+- **Vào và ra đoạn chat bớt chớp:** viên kính ở đầu trang giãn ra từ ô tìm kiếm và thu về đó, thay vì đổi hình trong một khung. Với hình nền video, trang mới mở hiện đúng cảnh đang chạy thay vì nháy về cảnh đầu của video.
+- **Nhật ký xuất ra giờ có dòng "flick".** Mod đã ghi chỗ kính chập chờn từ 3.35.83 nhưng bộ lọc lúc xuất lại bỏ mất. Thêm phần ghi từng bước của đầu trang khi vào và ra đoạn chat.
+
 ## Bản 3.35.88
 
 - **Thanh tìm kiếm không còn nhảy khi rời chat.** Viên kính dài của thanh chat từng nằm lại gần nửa giây rồi mới đổi thành ô tìm kiếm và hai nút tròn. Giờ nó đổi ngay trong lúc trang đang trượt.

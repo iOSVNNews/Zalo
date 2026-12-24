@@ -128,6 +128,13 @@ static NSString *PVPublicDiagnostics(NSString *raw) {
                  @"|record: kept [0-9]{1,3} separate parts|record: started by hand (film=[01]|heard nothing)"
                  @"|zcloud: (cloudkit=[01]|account check without cloudkit|apple key unavailable))$"
                  options:NSRegularExpressionSearch].location != NSNotFound) event = body;
+        // What blinked: class names, sizes and moments. These were written for a while without
+        // ever getting into an exported log.
+        else if ([body hasPrefix:@"flick: "] && body.length < 420 && [body rangeOfString:
+                 @"^flick: ((glass|wallpaper) (on and off|put back|two sizes) [0-9]{1,5}x[0-9]{1,5} in [A-Za-z0-9_.]{1,90} < [A-Za-z0-9_.()]{1,90} at [A-Za-z0-9_.-]{1,90} within [0-9.]{1,5} s"
+                 @"|wallpaper film plays but is not drawn [0-9]{1,5}x[0-9]{1,5} picture=[01]"
+                 @"|header (open|back) n=[0-9]{1,2} gap=[0-9]{1,5}( [0-9]{1,5}ms=[A-Za-z0-9]{1,30}){0,12})$"
+                 options:NSRegularExpressionSearch].location != NSNotFound) event = body;
         // Wallpaper placement: class names and counts only.
         else if ([body hasPrefix:@"ui: cover "] && body.length < 160 &&
                  [body rangeOfString:@"^ui: cover (search|pushed|chat|screen|pinned|header|chatbar|extra|row)=[A-Za-z0-9_.]{1,90}( [a-z]+=[0-9]{1,4}){0,4}$"

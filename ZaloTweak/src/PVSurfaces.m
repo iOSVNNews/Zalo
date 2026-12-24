@@ -8,6 +8,7 @@
 #import "PVStyle.h"
 #import "PVDiscCore.h"
 #import <AVFoundation/AVFoundation.h>
+#import <VideoToolbox/VideoToolbox.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
 
@@ -189,6 +190,8 @@ static UIImage *glassSample(UIImage *image) {
 /// Denser system glass, for words that lie over other words.
 - (void)dense;
 - (void)denseAt:(CGFloat)strength;
+/// A menu, a dialog, a sheet: what lies beneath must not be read through it.
+- (void)words;
 /// The glass itself takes a colour (a red "Xóa"); nil for plain glass.
 - (void)stain:(UIColor *)color;
 @end
@@ -246,6 +249,34 @@ static CGFloat lsRadius(CGFloat radius, CGSize size) {
     BOOL _moving;
     NSInteger _denseFor;
     UIColor *_stain;
+    BOOL _words;
+}
+// Clear glass only bends what is behind it: the names in a list could be read right through the
+// menu over them. Here the glass is the frosted one, on a thin plate of its own. Its lit rim was
+// a white bar along the top and the bottom of a dimmed screen, so the glass reaches a little past
+// the edge, where it is cut off, and a hairline marks the edge instead.
+static const CGFloat wordsPast = 7;
+- (void)words {
+    UIUserInterfaceStyle style = self.traitCollection.userInterfaceStyle;
+    if (!_real) return;
+    if (_words && _denseFor == style+1) return;
+    if (!_words) {
+        _words = YES;
+        UIView *old = _real;
+        _real = nil;
+        [self useGlass];
+        if (!_real) { _real = (UIVisualEffectView *)old; _words = NO; return; }
+        [old removeFromSuperview];
+    }
+    BOOL dark = style == UIUserInterfaceStyleDark, ls = PVXLiquidLS();
+    id effect = [_real.effect copy];
+    if ([effect respondsToSelector:NSSelectorFromString(@"setTintColor:")]) {
+        [effect setValue:[UIColor colorWithWhite:dark ? .11 : .97 alpha:ls ? .6 : .46] forKey:@"tintColor"];
+        _real.effect = effect;
+    }
+    _denseFor = style+1;
+    [self rim];
+    [self setNeedsLayout];
 }
 - (void)useMotionGlass:(BOOL)moving {
     // Keep a native surface, remade when the backdrop starts or stops moving.
@@ -266,12 +297,13 @@ static CGFloat lsRadius(CGFloat radius, CGSize size) {
     if (!_real) return;
     UIView *old = _real;
     UIColor *stain = _stain;
-    BOOL thick = _denseFor > 0;
+    BOOL thick = _denseFor > 0, words = _words;
     _real = nil; _stain = nil; _denseFor = 0;
     [self useGlass];
     if (!_real) { _real = (UIVisualEffectView *)old; return; }
     if (stain) [self stain:stain];
-    if (thick) [self denseAt:_strength];
+    if (words) [self words];
+    else if (thick) [self denseAt:_strength];
     [self setNeedsLayout];
     [old removeFromSuperview];
 }
@@ -285,6 +317,7 @@ static CGFloat lsRadius(CGFloat radius, CGSize size) {
     [super setHidden:hidden];
 }
 - (void)denseAt:(CGFloat)strength {
+    if (_words) { [self words]; return; }
     _strength = strength;
     if (PVXLiquidLS()) strength = MIN(strength,.44);
     UIUserInterfaceStyle style = self.traitCollection.userInterfaceStyle;
@@ -308,9 +341,9 @@ static CGFloat lsRadius(CGFloat radius, CGSize size) {
     Class c = NSClassFromString(@"UIGlassEffect");
     // UIKit's own glass adapts to Reduce Transparency itself.
     if (_real || !c || ![c respondsToSelector:@selector(effectWithStyle:)]) return;
-    id effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(c, @selector(effectWithStyle:), PVXLiquidLS() ? 1 : 0);   // regular: text stays readable
+    id effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(c, @selector(effectWithStyle:), PVXLiquidLS() && !_words ? 1 : 0);   // regular: text stays readable
     if (![effect isKindOfClass:UIVisualEffect.class]) return;
-    if (PVXLiquidLS() && [effect respondsToSelector:NSSelectorFromString(@"setTintColor:")]) [effect setValue:lsTint() forKey:@"tintColor"];
+    if (PVXLiquidLS() && !_words && [effect respondsToSelector:NSSelectorFromString(@"setTintColor:")]) [effect setValue:lsTint() forKey:@"tintColor"];
     _real = [[UIVisualEffectView alloc] initWithEffect:effect];
     _real.userInteractionEnabled = NO;
     _real.clipsToBounds = YES;
@@ -347,6 +380,11 @@ static CGFloat lsRadius(CGFloat radius, CGSize size) {
     self.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:dark ? 0.22 : 0.72].CGColor;
     // iOS 26+: the system glass alone. Older iOS: no glass at all.
     self.backgroundColor = UIColor.clearColor; self.layer.borderWidth = 0; _glint.hidden = YES;
+    if (_words && _real) {
+        self.backgroundColor = [UIColor colorWithWhite:dark ? .11 : .97 alpha:PVXLiquidLS() ? .42 : .26];
+        self.layer.borderWidth = .5;
+        self.layer.borderColor = [UIColor colorWithWhite:dark ? 1 : 0 alpha:dark ? .16 : .1].CGColor;
+    }
     _glint.colors = @[(id)[UIColor colorWithWhite:1.0 alpha:dark ? 0.13 : 0.30].CGColor,
                       (id)[UIColor colorWithWhite:1.0 alpha:dark ? 0.04 : 0.08].CGColor,
                       (id)[UIColor colorWithWhite:1.0 alpha:0.01].CGColor,
@@ -359,7 +397,11 @@ static CGFloat lsRadius(CGFloat radius, CGSize size) {
         _glint.frame = self.bounds;
         [CATransaction commit];
     }
-    if (_real) { _real.frame = self.bounds; _real.layer.cornerRadius = self.layer.cornerRadius; PVXLSEdge(_real); }
+    if (_real && _words) {
+        _real.frame = CGRectInset(self.bounds,-wordsPast,-wordsPast);
+        _real.layer.cornerRadius = self.layer.cornerRadius+wordsPast;
+        if (_real.layer.borderWidth > 0) _real.layer.borderWidth = 0;
+    } else if (_real) { _real.frame = self.bounds; _real.layer.cornerRadius = self.layer.cornerRadius; PVXLSEdge(_real); }
     flippedSize(self);
 }
 - (void)sample:(UIImage *)image inWall:(UIImageView *)wall {
@@ -367,7 +409,7 @@ static CGFloat lsRadius(CGFloat radius, CGSize size) {
 }
 - (void)traitCollectionDidChange:(UITraitCollection *)prev {
     [super traitCollectionDidChange:prev];
-    if (prev.userInterfaceStyle != self.traitCollection.userInterfaceStyle) [self rim];
+    if (prev.userInterfaceStyle != self.traitCollection.userInterfaceStyle) { [self rim]; if (_words) [self words]; }
 }
 @end
 
@@ -484,6 +526,8 @@ void PVXSetDimLevel(BOOL chat, double level) {
 - (void)resume;
 - (void)pause;
 - (AVPlayer *)wallPlayer;
+- (void)armFrames;
+- (UIImage *)frameNow;
 - (void)follow:(PVLoopWallView *)other;
 - (void)refreshVideo;
 @property(nonatomic) BOOL idle;            // nobody can see it now
@@ -544,7 +588,8 @@ static AVPlayerItem *pictureOnly(NSURL *url) {
     AVPlayerLayer *_layer;
     UIView *_dim;
     BOOL _stopped;
-    CFTimeInterval _restarted;
+    CFTimeInterval _restarted, _frameAt;
+    UIImage *_frame;
 }
 - (instancetype)initWithVideo:(NSURL *)url poster:(UIImage *)poster soften:(NSInteger)soften {
     if ((self = [super initWithFrame:CGRectZero])) {
@@ -598,6 +643,36 @@ static AVPlayerItem *pictureOnly(NSURL *url) {
         UIApplication.sharedApplication.applicationState == UIApplicationStateActive) [_player play];
 }
 - (AVPlayer *)wallPlayer { return _player; }
+// A new view of the film needs a few frames before it draws. Until then its page showed the
+// film's first picture and then jumped to where the film was: a blink at every chat opened.
+// The looper plays copies of the item in turn, so each of them gets a way to be looked at.
+- (void)armFrames {
+    if (_stopped || !self.window) return;
+    for (AVPlayerItem *item in _looper.loopingPlayerItems) {
+        BOOL has = NO;
+        for (AVPlayerItemOutput *o in item.outputs) if ([o isKindOfClass:AVPlayerItemVideoOutput.class]) has = YES;
+        if (!has) [item addOutput:[[AVPlayerItemVideoOutput alloc] initWithPixelBufferAttributes:@{ (id)kCVPixelBufferIOSurfacePropertiesKey : @{} }]];
+    }
+}
+- (UIImage *)frameNow {
+    CFTimeInterval now = CACurrentMediaTime();
+    if (_frame && now-_frameAt < .05) return _frame;
+    AVPlayerItem *item = _player.currentItem;
+    AVPlayerItemVideoOutput *look = nil;
+    for (AVPlayerItemOutput *o in item.outputs) if ([o isKindOfClass:AVPlayerItemVideoOutput.class]) look = (id)o;
+    CVPixelBufferRef buffer = look ? [look copyPixelBufferForItemTime:item.currentTime itemTimeForDisplay:NULL] : NULL;
+    if (!buffer) return _frame && now-_frameAt < .25 ? _frame : nil;
+    CGSize size = CGSizeMake(CVPixelBufferGetWidth(buffer),CVPixelBufferGetHeight(buffer)), shown = item.presentationSize;
+    CGImageRef raw = NULL;
+    // A film that is turned when shown comes out lying on its side here: leave that one.
+    if (size.width > 0 && shown.width > 0 && fabs(size.width/size.height-shown.width/shown.height) < .03) VTCreateCGImageFromCVPixelBuffer(buffer,NULL,&raw);
+    CVPixelBufferRelease(buffer);
+    if (!raw) return nil;
+    _frame = [UIImage imageWithCGImage:raw];
+    _frameAt = now;
+    CGImageRelease(raw);
+    return _frame;
+}
 - (void)refreshVideo {
     if (_stopped || !self.window) return;
     [CATransaction begin]; [CATransaction setDisableActions:YES];
@@ -866,6 +941,10 @@ static void bindChatPlayer(UIViewController *chat, UIImageView *view) {
         [UIView performWithoutAnimation:^{ self->_picture.frame = full; }];
     }
     AVPlayer *player = (!self.hidden && self.window) ? [(PVLoopWallView *)live wallPlayer] : nil;
+    if (player && !_videoLayer) {
+        UIImage *now = [(PVLoopWallView *)live frameNow];
+        if (now) _picture.image = now;
+    }
     if (player || _videoLayer) [self displayVideo:player];
 }
 // A video layer that was off screen during pushes and pops can keep showing its
@@ -900,6 +979,7 @@ static void watchCallFilm(void) {
     film.idle = r.size.width < 200;        // also while the call is only a small badge
     [film resume];
 }
+static void armFilms(void);
 static void watchCovers(void) {
     static NSTimer *timer;
     if (timer) return;
@@ -907,6 +987,7 @@ static void watchCovers(void) {
         if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
         for (PVWallSlice *cover in covers.allObjects)
             if (cover.window && !cover.hidden) [cover align];
+        armFilms();
         watchCallFilm();
     }];
     timer.tolerance = 0.3;
@@ -2499,6 +2580,51 @@ static void leaveSearch(void) {
 // Swiping back from a chat: the navigation already names the list as its top screen
 // while the chat is still under the finger. Until the slide has ended (or been let go)
 // the header belongs to the chat; both sets of glass on it at once were the mess.
+// What the header does while a chat opens or closes, step by step: which glass is up, from where
+// and how wide, and the longest gap between two frames. A blink cannot be told from a picture.
+@interface PVHeaderFilm : NSObject
+@property(nonatomic,weak) UINavigationController *nav;
+@property(nonatomic) BOOL opening;
+@end
+@implementation PVHeaderFilm {
+    CADisplayLink *_link;
+    CFTimeInterval _began, _last, _gap;
+    NSMutableArray<NSString *> *_steps;
+    NSString *_state;
+}
+- (void)start {
+    _steps = [NSMutableArray array];
+    _began = _last = CACurrentMediaTime();
+    _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick)];
+    [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
+- (void)tick {
+    CFTimeInterval now = CACurrentMediaTime();
+    _gap = MAX(_gap,now-_last); _last = now;
+    UINavigationController *nav = _nav;
+    int walls = 0;
+    for (PVWallSlice *cover in covers.allObjects) if (cover.header && cover.window && !cover.hidden) walls++;
+    NSString *state = nav ? [NSString stringWithFormat:@"%@w%d",PVGlassBarState(nav.navigationBar),walls] : nil;
+    if (state && ![state isEqualToString:_state] && _steps.count < 12) {
+        _state = state;
+        [_steps addObject:[NSString stringWithFormat:@"%.0fms=%@",(now-_began)*1000,state]];
+    }
+    if (nav && now-_began < 1) return;
+    [_link invalidate]; _link = nil;
+    static int told, calm;
+    if (told >= 24 || (_steps.count < 4 && _gap < .06 && calm++ >= 3)) return;
+    told++;
+    PVLog(@"flick: header %@ n=%lu gap=%.0f %@",_opening ? @"open" : @"back",(unsigned long)_steps.count,_gap*1000,[_steps componentsJoinedByString:@" "]);
+}
+@end
+void PVXFilmHeader(UINavigationController *nav, BOOL opening) {
+    static __weak PVHeaderFilm *running;
+    if (!nav || running || !liquidOn()) return;
+    PVHeaderFilm *film = [PVHeaderFilm new];
+    film.nav = nav; film.opening = opening;
+    running = film;
+    [film start];                                      // the display link keeps it until it is done
+}
 static char heldKey;                                   // the chat whose header has been handed to the list already
 static void applySearch(UIViewController *vc, PVSurfaceState *state);
 UIViewController *PVXChatHeld(UINavigationController *nav) {
@@ -2513,6 +2639,8 @@ static void handHeader(UINavigationController *nav, UIViewController *from, int 
     if (!nav || !from || PVXChatLeaving(nav) != from || objc_getAssociatedObject(nav,&heldKey) == from) return;
     objc_setAssociatedObject(nav,&heldKey,from,OBJC_ASSOCIATION_ASSIGN);
     __block BOOL there = NO;
+    __block PVSurfaceState *given = nil;
+    BOOL glide = PVGlassBarStay(nav.navigationBar);
     unanimated(^{
         for (UIViewController *page in tabs.allObjects) {
             PVSurfaceState *state = objc_getAssociatedObject(page,&rootKey);
@@ -2520,8 +2648,9 @@ static void handHeader(UINavigationController *nav, UIViewController *from, int 
             state.updating = YES;
             applySearch(page,state);
             state.updating = NO;
-            if (state.search.superview && !state.search.hidden) there = YES;
+            if (state.search.superview && !state.search.hidden) { there = YES; given = state; }
         }
+        if (glide) PVGlassBarGive(nav.navigationBar,there ? given.search : nil,given.discs);
         if (there) PVGlassChatBar(nav.topViewController);
     });
     static int told;
@@ -2542,6 +2671,7 @@ UIViewController *PVXChatLeaving(UINavigationController *nav) {
     if (objc_getAssociatedObject(nav,&slideKey) != from) {
         objc_setAssociatedObject(nav,&slideKey,from,OBJC_ASSOCIATION_ASSIGN);
         objc_setAssociatedObject(nav,&heldKey,nil,OBJC_ASSOCIATION_ASSIGN);
+        PVXFilmHeader(nav,NO);
         __weak UINavigationController *weak = nav;
         __weak UIViewController *weakFrom = from;
         // Under the finger the chat may still come back: then only once it has been let go for good.
@@ -3180,6 +3310,14 @@ static void chatCover(UIScrollView *sv) {
     if (nav) pvMakeNavBarClear(nav.navigationBar);
 }
 
+static void armFilms(void) {
+    for (UIViewController *host in hosts) {
+        UIImageView *wall = sharedWall(host);
+        if ([wall isKindOfClass:PVLoopWallView.class]) [(PVLoopWallView *)wall armFrames];
+    }
+    for (UIView *wall in chatCovers)
+        if ([wall isKindOfClass:PVLoopWallView.class]) [(PVLoopWallView *)wall armFrames];
+}
 static void resumeWalls(void) {
     for (UIViewController *host in hosts) {
         UIImageView *wall = sharedWall(host);
@@ -4083,10 +4221,57 @@ void PVXGlassMenu(UIView *menu) {
         v.backgroundColor = UIColor.clearColor;
         v.opaque = NO;
     }
-    backing(menu,menu.bounds,radius,YES);
+    [backing(menu,menu.bounds,radius,YES) words];
+}
+// The row that is held is shown again, as a picture, above the dimmed list. Zalo first gives it a
+// solid ground so that the picture hides the row itself; the wallpaper takes such grounds away
+// from everything in a list, and the name, the face and the signs were there twice, a little apart.
+static PVPane *rowPane(UIView *v, int depth) {
+    for (UIView *sub in v.subviews)
+        if ([sub isKindOfClass:PVPane.class] && !sub.hidden && sub.bounds.size.width >= v.bounds.size.width*.7 && sub.bounds.size.height >= v.bounds.size.height*.6) return (id)sub;
+    if (depth > 0) for (UIView *sub in v.subviews) {
+        PVPane *in = sub.hidden ? nil : rowPane(sub,depth-1);
+        if (in) return in;
+    }
+    return nil;
+}
+UIImage *PVXHeldRow(UIImage *shot, UIView *row) {
+    UIWindow *w = row.window;
+    CGSize size = row.bounds.size;
+    if (!shot || !w || !liquidOn() || !appWallOn() || size.width < 200 || size.height < 36 || size.height > 220 ||
+        fabs(shot.size.width-size.width) > 1 || fabs(shot.size.height-size.height) > 1) return shot;
+    BOOL dark = row.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
+    PVPane *pane = rowPane(row,4);
+    CGRect card = pane ? [pane convertRect:pane.bounds toView:row] : CGRectInset(row.bounds,7,2.5);
+    CGFloat radius = pane.layer.cornerRadius > 0 ? pane.layer.cornerRadius : 16;
+    UIImageView *main = sharedWall(mainTabs);
+    UIImage *wall = [main isKindOfClass:PVLoopWallView.class] ? [(PVLoopWallView *)main frameNow] ?: appImage : appImage;
+    CGRect screen = [row convertRect:w.bounds fromView:w];
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = shot.scale; format.opaque = NO;
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:shot.size format:format] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        CGContextRef c = context.CGContext;
+        UIBezierPath *path = [UIBezierPath bezierPathWithRoundedRect:card cornerRadius:MIN(radius,card.size.height/2)];
+        CGContextSaveGState(c);
+        [path addClip];
+        [(dark ? [UIColor colorWithWhite:.12 alpha:1] : [UIColor colorWithWhite:.93 alpha:1]) setFill];
+        UIRectFill(card);
+        if (wall.size.width > 0 && wall.size.height > 0) {
+            CGFloat by = MAX(screen.size.width/wall.size.width,screen.size.height/wall.size.height);
+            CGSize full = CGSizeMake(wall.size.width*by,wall.size.height*by);
+            [wall drawInRect:CGRectMake(CGRectGetMidX(screen)-full.width/2,CGRectGetMidY(screen)-full.height/2,full.width,full.height)];
+            [[PVXDimColor(PVXDimLevel(NO)) resolvedColorWithTraitCollection:row.traitCollection] setFill];
+            UIRectFillUsingBlendMode(card,kCGBlendModeNormal);
+            [(dark ? [UIColor colorWithWhite:0 alpha:.36] : [UIColor colorWithWhite:1 alpha:.52]) setFill];
+            UIRectFillUsingBlendMode(card,kCGBlendModeNormal);
+        }
+        CGContextRestoreGState(c);
+        [shot drawInRect:CGRectMake(0,0,shot.size.width,shot.size.height)];
+    }];
 }
 // Long-press menus, confirm dialogs and the notices after them: each solid card
 // gets glass, the dimmed screen around it stays as it is.
+static BOOL cardsOverWords;   // a dialog or a menu, not a card that is part of the page
 static void glassCards(UIView *v, CGFloat cardWidth, int depth) {
     if (depth > 9 || v.hidden || [v isKindOfClass:PVPane.class] || [v isKindOfClass:UILabel.class] ||
         [v isKindOfClass:UIImageView.class] || [v isKindOfClass:UIVisualEffectView.class] ||
@@ -4102,7 +4287,8 @@ static void glassCards(UIView *v, CGFloat cardWidth, int depth) {
         v.layer.backgroundColor = nil;
         v.opaque = NO;
         if (!cardWidth || (carded && !part)) {
-            backing(v,v.bounds,radius,YES);
+            PVPane *card = backing(v,v.bounds,radius,YES);
+            if (cardsOverWords) [card words];
             cardWidth = size.width;
         }
     }
@@ -4110,7 +4296,9 @@ static void glassCards(UIView *v, CGFloat cardWidth, int depth) {
 }
 void PVXGlassDialog(UIView *dialog) {
     if (!dialog.window || !liquidOn()) return;
+    cardsOverWords = YES;
     glassCards(dialog,0,0);
+    cardsOverWords = NO;
 }
 // The sheets that rise from the bottom ("Hiện trạng thái truy cập", option lists).
 static BOOL holdsWeb(UIView *v, int depth) {
@@ -4140,7 +4328,7 @@ void PVXGlassSheet(UIView *surface) {
         CGRect frame = surface.bounds;
         // Square at the bottom, where it meets the edge of the screen.
         if (CGRectGetMaxY([surface convertRect:frame toView:w]) >= w.bounds.size.height-1) frame.size.height += radius;
-        [backing(surface,frame,radius,YES) dense];
+        [backing(surface,frame,radius,YES) words];
     });
     if (!sheets) sheets = NSHashTable.weakObjectsHashTable;
     [sheets addObject:surface];

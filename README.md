@@ -12,8 +12,12 @@
 
 Trên màn hình chính ứng dụng tên **Zalỏ**.
 
-## Mới nhất: 3.35.88
+## Mới nhất: 3.35.89
 
+- **Giữ vào một tên trong Danh bạ hoặc danh sách đoạn chat: hết ám chữ.** Bảng hiện ra dùng kính mờ có nền riêng nên không còn đọc xuyên thấy tên bên dưới. Dòng đang giữ có nền che kín, tên, ảnh và nút gọi không còn hiện hai lần.
+- **Bỏ vệt trắng ở mép trên và mép dưới** của bảng đó. Hộp thoại và bảng kéo từ dưới lên cũng được làm cùng kiểu.
+- **Vào và ra đoạn chat bớt chớp:** viên kính ở đầu trang giãn ra từ ô tìm kiếm và thu về đó, thay vì đổi hình trong một khung. Với hình nền video, trang mới mở hiện đúng cảnh đang chạy thay vì nháy về cảnh đầu của video.
+- **Nhật ký xuất ra giờ có dòng "flick".** Mod đã ghi chỗ kính chập chờn từ 3.35.83 nhưng bộ lọc lúc xuất lại bỏ mất. Thêm phần ghi từng bước của đầu trang khi vào và ra đoạn chat.
 - **Thanh tìm kiếm không còn nhảy khi rời chat.** Viên kính dài của thanh chat từng nằm lại gần nửa giây rồi mới đổi thành ô tìm kiếm và hai nút tròn. Giờ nó đổi ngay trong lúc trang đang trượt.
 - **Đổi biểu tượng ứng dụng** nhanh nhiều lần không còn báo lỗi, mod tự thử lại khi iOS bận.
 - **Siêu cảm xúc** như Facebook VN: bạn thả cảm xúc ở tin nhắn, Nhật ký hoặc story thì cả đàn biểu tượng bay khắp màn hình, theo bộ bạn đang chọn. Tim văng tứ phía, like phun lên, haha lăn lộn, wow lao vào mặt, buồn đổ mưa, phẫn nộ nổ tung. Các biểu tượng còn lại bay theo tâm trạng của chúng. Bấm nhanh nhiều lần thì bung nhỏ hơn. Chỉ máy bạn thấy, bên kia vẫn nhận cảm xúc thường. Bật sẵn; tắt và xem thử ở Hình nền và kính → Trang trí → Bộ biểu tượng cảm xúc.

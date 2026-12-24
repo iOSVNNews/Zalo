@@ -708,6 +708,10 @@ static BOOL gPVCallConfirmed;
 }
 %end
 
+%hook _TtC13ZAContextMenu31ZAContextMenuInteractionManager
+- (UIImage *)snapshotImageFromView:(UIView *)view { return PVXHeldRow(%orig, view); }
+%end
+
 %hook ZDSPopoverBubbleView
 - (void)layoutSubviews {
     %orig;

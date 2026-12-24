@@ -128,6 +128,8 @@ FOUNDATION_EXPORT UIColor *PVXDimColor(double level);
 FOUNDATION_EXPORT void PVXGlassPanel(UIView *panel);
 FOUNDATION_EXPORT void PVXGlassStickerTab(UIView *tab);
 FOUNDATION_EXPORT void PVXGlassMenu(UIView *menu);
+FOUNDATION_EXPORT UIImage *PVXHeldRow(UIImage *shot, UIView *row);     // the row under a long-press menu, on a ground of its own
+FOUNDATION_EXPORT void PVXFilmHeader(UINavigationController *nav, BOOL opening);
 FOUNDATION_EXPORT void PVXGlassDialog(UIView *dialog);
 /// A sheet that rises from the bottom of the screen.
 FOUNDATION_EXPORT void PVXGlassSheet(UIView *surface);
