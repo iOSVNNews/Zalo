@@ -712,6 +712,11 @@ static BOOL gPVCallConfirmed;
 - (UIImage *)snapshotImageFromView:(UIView *)view { return PVXHeldRow(%orig, view); }
 %end
 
+%hook ZDSSpacingView
+- (void)applyConfiguration:(id)configuration { %orig; PVXMenuGap((UIView *)self); }
+- (void)didMoveToWindow { %orig; PVXMenuGap((UIView *)self); }
+%end
+
 %hook ZDSPopoverBubbleView
 - (void)layoutSubviews {
     %orig;

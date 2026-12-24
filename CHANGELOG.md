@@ -1,5 +1,9 @@
 # Các bản Zalỏ
 
+## Bản 3.35.91
+
+- **Bảng khi giữ vào một tên: hết hai thanh ở đầu và cuối bảng.** Danh sách trong bảng của Zalo có hai ô đệm mỏng tô màu đặc, giờ chúng trong suốt như phần còn lại.
+
 ## Bản 3.35.90
 
 - **Tên đoạn chat ở đầu trang hết nháy khi vừa mở.** Trong video quay màn hình, viên kính sau tên nhảy qua lại giữa sáng và tối gần chục lần trong nửa giây đầu. Lớp tô tối của kính iOS chập chờn lúc trang đang trượt vào; giờ phần tối là một lớp riêng, luôn đứng yên.

@@ -12,11 +12,12 @@
 
 Trên màn hình chính ứng dụng tên **Zalỏ**.
 
-## Mới nhất: 3.35.90
+## Mới nhất: 3.35.91
 
+- **Bảng khi giữ vào một tên: hết hai thanh ở đầu và cuối bảng.** Danh sách trong bảng của Zalo có hai ô đệm mỏng tô màu đặc, giờ chúng trong suốt như phần còn lại.
 - **Tên đoạn chat ở đầu trang hết nháy khi vừa mở.** Trong video quay màn hình, viên kính sau tên nhảy qua lại giữa sáng và tối gần chục lần trong nửa giây đầu. Lớp tô tối của kính iOS chập chờn lúc trang đang trượt vào; giờ phần tối là một lớp riêng, luôn đứng yên.
 - **Giữ vào một tên trong Danh bạ hoặc danh sách đoạn chat: hết ám chữ.** Bảng hiện ra dùng kính mờ có nền riêng nên không còn đọc xuyên thấy tên bên dưới. Dòng đang giữ có nền che kín, tên, ảnh và nút gọi không còn hiện hai lần.
-- **Bỏ vệt trắng ở mép trên và mép dưới** của bảng đó. Hộp thoại và bảng kéo từ dưới lên cũng được làm cùng kiểu.
+- **Hộp thoại và bảng kéo từ dưới lên** dùng cùng loại kính mờ đó.
 - **Vào và ra đoạn chat bớt chớp:** viên kính ở đầu trang giãn ra từ ô tìm kiếm và thu về đó, thay vì đổi hình trong một khung. Với hình nền video, trang mới mở hiện đúng cảnh đang chạy thay vì nháy về cảnh đầu của video.
 - **Nhật ký xuất ra giờ có dòng "flick".** Mod đã ghi chỗ kính chập chờn từ 3.35.83 nhưng bộ lọc lúc xuất lại bỏ mất. Thêm phần ghi từng bước của đầu trang khi vào và ra đoạn chat.
 - **Thanh tìm kiếm không còn nhảy khi rời chat.** Viên kính dài của thanh chat từng nằm lại gần nửa giây rồi mới đổi thành ô tìm kiếm và hai nút tròn. Giờ nó đổi ngay trong lúc trang đang trượt.

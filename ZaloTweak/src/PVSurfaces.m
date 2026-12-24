@@ -253,9 +253,8 @@ static CGFloat lsRadius(CGFloat radius, CGSize size) {
     UIView *_wash;
 }
 // Clear glass only bends what is behind it: the names in a list could be read right through the
-// menu over them. Here the glass is the frosted one, on a thin plate of its own. Its lit rim was
-// a white bar along the top and the bottom of a dimmed screen, so the glass reaches a little past
-// the edge, where it is cut off, and a hairline marks the edge instead.
+// menu over them. Here the glass is the frosted one, on a thin plate of its own. It reaches a little
+// past the edge, where its lit rim is cut off, and a hairline marks the edge instead.
 static const CGFloat wordsPast = 7;
 - (void)words {
     UIUserInterfaceStyle style = self.traitCollection.userInterfaceStyle;
@@ -4226,6 +4225,21 @@ void PVXGlassMenu(UIView *menu) {
         v.opaque = NO;
     }
     [backing(menu,menu.bounds,radius,YES) words];
+}
+// Zalo's list in such a menu begins and ends with an empty strip a few points high, painted in the
+// menu's own colour. Too low to count as a part of the card, both stayed solid on the glass: a
+// white bar at the top and one at the bottom, dark grey in the dark theme.
+void PVXMenuGap(UIView *gap) {
+    if (!gap.window || !NSClassFromString(@"UIGlassEffect") || ![prefs() boolForKey:PVGlassHeaderKey]) return;
+    static Class type; static dispatch_once_t once;
+    dispatch_once(&once,^{ type = NSClassFromString(@"ZDSPopoverBubbleView"); });
+    UIView *menu = gap.superview;
+    while (menu && !(type && [menu isKindOfClass:type])) menu = menu.superview;
+    if (!menu) return;
+    unanimated(^{ gap.backgroundColor = UIColor.clearColor; gap.opaque = NO; });
+    // The rows come together with it: take their solid ground away before they are seen.
+    __weak UIView *weak = menu;
+    dispatch_async(dispatch_get_main_queue(),^{ if (weak) PVXGlassMenu(weak); });
 }
 // The row that is held is shown again, as a picture, above the dimmed list. Zalo first gives it a
 // solid ground so that the picture hides the row itself; the wallpaper takes such grounds away
