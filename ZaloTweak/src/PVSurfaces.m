@@ -250,6 +250,7 @@ static CGFloat lsRadius(CGFloat radius, CGSize size) {
     NSInteger _denseFor;
     UIColor *_stain;
     BOOL _words;
+    UIView *_wash;
 }
 // Clear glass only bends what is behind it: the names in a list could be read right through the
 // menu over them. Here the glass is the frosted one, on a thin plate of its own. Its lit rim was
@@ -269,11 +270,14 @@ static const CGFloat wordsPast = 7;
         [old removeFromSuperview];
     }
     BOOL dark = style == UIUserInterfaceStyleDark, ls = PVXLiquidLS();
-    id effect = [_real.effect copy];
-    if ([effect respondsToSelector:NSSelectorFromString(@"setTintColor:")]) {
-        [effect setValue:[UIColor colorWithWhite:dark ? .11 : .97 alpha:ls ? .6 : .46] forKey:@"tintColor"];
-        _real.effect = effect;
+    // A layer of its own and not the glass's tint, which can flicker as the glass comes up.
+    if (!_wash) {
+        _wash = [UIView new];
+        _wash.userInteractionEnabled = NO;
+        _wash.autoresizingMask = UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
     }
+    if (_wash.superview != _real.contentView) { _wash.frame = _real.contentView.bounds; [_real.contentView addSubview:_wash]; }
+    _wash.backgroundColor = [UIColor colorWithWhite:dark ? .11 : .97 alpha:ls ? .6 : .46];
     _denseFor = style+1;
     [self rim];
     [self setNeedsLayout];

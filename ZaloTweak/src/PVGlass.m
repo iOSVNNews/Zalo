@@ -177,17 +177,20 @@ typedef NS_ENUM(NSInteger, PVGlassKind) { PVGlassIncoming, PVGlassOutgoing, PVGl
 - (void)restyle { _styled = 0; _effectShade = 0; [self setNeedsLayout]; }
 - (void)styleGlass:(BOOL)dark {
     BOOL pill = _kind == PVGlassPill, ls = PVXLiquidLS();
-    // Headers keep dark polarity so Zalo's white icons stay crisp; bubbles follow the app.
-    UIUserInterfaceStyle look = pill || dark ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
-    UIColor *tint = pill ? [UIColor colorWithWhite:0 alpha:ls ? (dark ? 0.18 : 0.26) : dark ? 0.08 : 0.14] : nil;
+    // The shade under a header's white words is a plain layer. As the glass's own tint it came
+    // and went from frame to frame for half a second after a chat was opened: a recording shows
+    // the capsule light and dark by turns behind the chat's name, eight times in twelve frames.
+    // The list's search field, the same glass with next to no tint and no style forced on it,
+    // stands still in that recording, so this one is made the same way.
+    UIUserInterfaceStyle look = pill ? UIUserInterfaceStyleUnspecified : dark ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
     [UIView performWithoutAnimation:^{
         self->_glass.overrideUserInterfaceStyle = look;
         // Setting a glass effect again replays its appear animation: the pills
         // blinked on every restyle. Set it only when it is missing or its shade changes.
-        NSInteger shadeKey = (pill ? (dark ? 2 : 1) : 3) + (ls ? 10 : 0);
+        NSInteger shadeKey = (pill ? 1 : 3) + (ls ? 10 : 0);
         if (!self->_glass.effect || self->_effectShade != shadeKey) {
             self->_effectShade = shadeKey;
-            self->_glass.effect = PVClearGlass(tint);   // bubbles and pills bend the picture
+            self->_glass.effect = PVClearGlass(nil);   // bubbles and pills bend the picture
         }
         // Clear glass lets a bright picture through; a light shade keeps names readable.
         BOOL shade = self->_kind == PVGlassIncoming && dark;
@@ -195,7 +198,7 @@ typedef NS_ENUM(NSInteger, PVGlassKind) { PVGlassIncoming, PVGlassOutgoing, PVGl
         self->_tint.backgroundColor = shade ? [UIColor colorWithWhite:0 alpha:0.18]
             : [PVAccent() colorWithAlphaComponent:dark ? 0.30 : 0.16];
     }];
-    self.backgroundColor = ls && pill ? [UIColor colorWithWhite:0 alpha:dark ? 0.08 : 0.12] : UIColor.clearColor;
+    self.backgroundColor = pill ? [UIColor colorWithWhite:0 alpha:ls ? (dark ? 0.25 : 0.35) : dark ? 0.10 : 0.16] : UIColor.clearColor;
     self.layer.borderWidth = 0;
 }
 - (void)setKind:(PVGlassKind)kind { if (_kind != kind) { _kind = kind; _styled = 0; [self setNeedsLayout]; } }

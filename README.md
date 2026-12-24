@@ -12,8 +12,9 @@
 
 Trên màn hình chính ứng dụng tên **Zalỏ**.
 
-## Mới nhất: 3.35.89
+## Mới nhất: 3.35.90
 
+- **Tên đoạn chat ở đầu trang hết nháy khi vừa mở.** Trong video quay màn hình, viên kính sau tên nhảy qua lại giữa sáng và tối gần chục lần trong nửa giây đầu. Lớp tô tối của kính iOS chập chờn lúc trang đang trượt vào; giờ phần tối là một lớp riêng, luôn đứng yên.
 - **Giữ vào một tên trong Danh bạ hoặc danh sách đoạn chat: hết ám chữ.** Bảng hiện ra dùng kính mờ có nền riêng nên không còn đọc xuyên thấy tên bên dưới. Dòng đang giữ có nền che kín, tên, ảnh và nút gọi không còn hiện hai lần.
 - **Bỏ vệt trắng ở mép trên và mép dưới** của bảng đó. Hộp thoại và bảng kéo từ dưới lên cũng được làm cùng kiểu.
 - **Vào và ra đoạn chat bớt chớp:** viên kính ở đầu trang giãn ra từ ô tìm kiếm và thu về đó, thay vì đổi hình trong một khung. Với hình nền video, trang mới mở hiện đúng cảnh đang chạy thay vì nháy về cảnh đầu của video.
