@@ -2499,6 +2499,39 @@ static void leaveSearch(void) {
 // Swiping back from a chat: the navigation already names the list as its top screen
 // while the chat is still under the finger. Until the slide has ended (or been let go)
 // the header belongs to the chat; both sets of glass on it at once were the mess.
+static char heldKey;                                   // the chat whose header has been handed to the list already
+static void applySearch(UIViewController *vc, PVSurfaceState *state);
+UIViewController *PVXChatHeld(UINavigationController *nav) {
+    UIViewController *from = PVXChatLeaving(nav);
+    return from && objc_getAssociatedObject(nav,&heldKey) == from ? nil : from;
+}
+// The slide counts as running for almost half a second after the list has come to rest. All that
+// time the chat's one long capsule lay over "Tìm kiếm" and its buttons, and then jumped. As soon
+// as it is sure that the chat goes, the list's own glass takes its place, all in one go: the
+// long capsule leaves only when the others are there.
+static void handHeader(UINavigationController *nav, UIViewController *from, int tries) {
+    if (!nav || !from || PVXChatLeaving(nav) != from || objc_getAssociatedObject(nav,&heldKey) == from) return;
+    objc_setAssociatedObject(nav,&heldKey,from,OBJC_ASSOCIATION_ASSIGN);
+    __block BOOL there = NO;
+    unanimated(^{
+        for (UIViewController *page in tabs.allObjects) {
+            PVSurfaceState *state = objc_getAssociatedObject(page,&rootKey);
+            if (!state.glassEnabled || state.updating || !page.viewIfLoaded.window || page.navigationController != nav || !tabPage(page)) continue;
+            state.updating = YES;
+            applySearch(page,state);
+            state.updating = NO;
+            if (state.search.superview && !state.search.hidden) there = YES;
+        }
+        if (there) PVGlassChatBar(nav.topViewController);
+    });
+    static int told;
+    if (told++ < 6) PVLog(@"ui: cover header=back ok=%d left=%d",there,tries);
+    if (there) return;
+    objc_setAssociatedObject(nav,&heldKey,nil,OBJC_ASSOCIATION_ASSIGN);        // its words are not in yet
+    if (tries <= 0) return;
+    __weak UINavigationController *weak = nav; __weak UIViewController *weakFrom = from;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.06*NSEC_PER_SEC)),dispatch_get_main_queue(),^{ handHeader(weak,weakFrom,tries-1); });
+}
 UIViewController *PVXChatLeaving(UINavigationController *nav) {
     id<UIViewControllerTransitionCoordinator> slide = nav.transitionCoordinator;
     if (!slide) return nil;
@@ -2508,12 +2541,20 @@ UIViewController *PVXChatLeaving(UINavigationController *nav) {
     static char slideKey;
     if (objc_getAssociatedObject(nav,&slideKey) != from) {
         objc_setAssociatedObject(nav,&slideKey,from,OBJC_ASSOCIATION_ASSIGN);
+        objc_setAssociatedObject(nav,&heldKey,nil,OBJC_ASSOCIATION_ASSIGN);
         __weak UINavigationController *weak = nav;
+        __weak UIViewController *weakFrom = from;
+        // Under the finger the chat may still come back: then only once it has been let go for good.
+        if (slide.isInteractive) [slide notifyWhenInteractionChangesUsingBlock:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+            if (!context.isInteractive && !context.isCancelled) dispatch_async(dispatch_get_main_queue(),^{ handHeader(weak,weakFrom,5); });
+        }];
+        else dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.1*NSEC_PER_SEC)),dispatch_get_main_queue(),^{ handHeader(weak,weakFrom,5); });
         [slide animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
             dispatch_async(dispatch_get_main_queue(),^{
                 UINavigationController *strong = weak;
                 if (!strong) return;
                 objc_setAssociatedObject(strong,&slideKey,nil,OBJC_ASSOCIATION_ASSIGN);
+                objc_setAssociatedObject(strong,&heldKey,nil,OBJC_ASSOCIATION_ASSIGN);
                 UIViewController *top = strong.topViewController;
                 refreshHeader(top);
                 PVGlassChatBar(top);
@@ -2527,7 +2568,7 @@ UIViewController *PVXChatLeaving(UINavigationController *nav) {
     return from;
 }
 static void applySearch(UIViewController *vc, PVSurfaceState *state) {
-    if (PVXChatLeaving(vc.navigationController)) return;
+    if (PVXChatHeld(vc.navigationController)) return;
     CGFloat w = vc.view.bounds.size.width;
     if (PVXSearchIsEditing(vc)) { dropHeader(state); return; }
     UIView *host = knownSearchBar(vc,state);
@@ -2569,6 +2610,7 @@ static void applySearch(UIViewController *vc, PVSurfaceState *state) {
         objc_setAssociatedObject(host,&capsuleKey,capsule,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(host,&discsKey,discs,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    NSUInteger had = state.discs.count;                  // on the header it was on last
     if (state.search && state.search != capsule) dropHeader(state);
     state.search = capsule;
     state.discs = discs;
@@ -2596,6 +2638,7 @@ static void applySearch(UIViewController *vc, PVSurfaceState *state) {
     // A tab's icons load a moment after its header. Fewer signs than a moment ago is
     // a passing state: wait for it rather than stretch the capsule and shrink it back.
     CFTimeInterval clock = CACurrentMediaTime();
+    if (signs.count < MAX(had,discs.count) && capsule.superview != host && PVXChatLeaving(vc.navigationController)) return;
     if (signs.count >= discs.count) state.signsSeen = clock;
     else if (capsule.superview == host && clock-state.signsSeen < .5) {
         __weak UIViewController *weak = vc;

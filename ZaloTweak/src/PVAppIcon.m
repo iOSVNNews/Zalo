@@ -37,12 +37,15 @@ static UIImage *picture(NSString *name) {
 @end
 @implementation PVAppIconCtl
 - (void)viewDidLoad { [super viewDidLoad]; self.title = @"Biểu tượng ứng dụng"; }
-- (void)use:(NSString *)name {
+- (void)use:(NSString *)name { [self use:name tries:3]; }
+- (void)use:(NSString *)name tries:(int)tries {
     if (name == now() || [name isEqual:now()]) return;
     __weak typeof(self) weak = self;
     [UIApplication.sharedApplication setAlternateIconName:name completionHandler:^(NSError *error) {
         dispatch_async(dispatch_get_main_queue(),^{
             PVLog(@"app icon: %@ %@",name ?: @"default",error ? [NSString stringWithFormat:@"failed %@ %ld",error.domain,(long)error.code] : @"set");
+            // iOS turns a change down while it is busy with the one before it.
+            if (error && tries > 1) { dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.7*NSEC_PER_SEC)),dispatch_get_main_queue(),^{ [weak use:name tries:tries-1]; }); return; }
             if (error) [PVBookUI toast:@"iOS không cho đổi biểu tượng"];
             [weak refresh];
         });

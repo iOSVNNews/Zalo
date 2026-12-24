@@ -648,7 +648,7 @@ void PVGlassChatBar(UIViewController *vc) {
     if (!nav || vc.parentViewController != nav) return;
     UINavigationBar *bar = nav.navigationBar;
     PVGlassLook *pane = objc_getAssociatedObject(bar, &kChatBarKey);
-    BOOL want = PVGlassHeaderOn() && PVClearGlass(nil) && (PVIsChat(nav.topViewController) || PVXChatLeaving(nav)) && !bar.hidden && !PVXPlainLook(bar,YES) &&
+    BOOL want = PVGlassHeaderOn() && PVClearGlass(nil) && (PVIsChat(nav.topViewController) || PVXChatHeld(nav)) && !bar.hidden && !PVXPlainLook(bar,YES) &&
                 bar.bounds.size.height >= 36 && !UIAccessibilityIsReduceTransparencyEnabled();
     if (!want) { pane.hidden = YES; return; }
     // Below the words and buttons: under Zalo's own bar when it has one.
@@ -956,7 +956,7 @@ void PVGlassPrune(void) {
 void PVGlassHeader(UIViewController *vc) {
     if ([NSStringFromClass(vc.class) isEqualToString:@"PVKeepViewer"]) return;   // its buttons are glass already
     PVGlassChatBar(vc);
-    if (PVXChatLeaving(vc.navigationController)) return;   // the header is still the chat's
+    if (PVXChatHeld(vc.navigationController)) return;   // the header is still the chat's
     PVGlassPrune();
     if (PVIsViewer(vc)) { PVGlassViewer(vc,NO); return; }
     NSMutableSet<PVGlassLook *> *pills = objc_getAssociatedObject(vc, &kPillsKey);

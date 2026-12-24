@@ -146,6 +146,7 @@ FOUNDATION_EXPORT UIColor *PVXRowPaint(UIView *content, UIColor *color);
 FOUNDATION_EXPORT void PVXRowLight(UIView *cell);
 /// The chat that is sliding away in this navigation, or nil.
 FOUNDATION_EXPORT UIViewController *PVXChatLeaving(UINavigationController *nav);
+FOUNDATION_EXPORT UIViewController *PVXChatHeld(UINavigationController *nav);   // the same, but only until the list's own glass is on the header
 FOUNDATION_EXPORT void PVXGlassLike(UIView *button);
 FOUNDATION_EXPORT void PVXGlassStrip(UIView *strip);
 FOUNDATION_EXPORT void PVXGlassTab(UIView *tab);

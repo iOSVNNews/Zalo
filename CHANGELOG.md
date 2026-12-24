@@ -1,5 +1,10 @@
 # Các bản Zalỏ
 
+## Bản 3.35.88
+
+- **Thanh tìm kiếm không còn nhảy khi rời chat.** Viên kính dài của thanh chat từng nằm lại gần nửa giây rồi mới đổi thành ô tìm kiếm và hai nút tròn. Giờ nó đổi ngay trong lúc trang đang trượt.
+- **Đổi biểu tượng ứng dụng** nhanh nhiều lần không còn báo lỗi, mod tự thử lại khi iOS bận.
+
 ## Bản 3.35.87
 
 - **Siêu cảm xúc có cả ở Nhật ký và story:** chạm "Thích", chọn cảm xúc ở hàng hiện ra khi giữ, hoặc thả cảm xúc vào story.
