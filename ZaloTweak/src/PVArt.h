@@ -33,4 +33,5 @@ FOUNDATION_EXPORT UIViewController *PVSeasonController(void);
 
 /// Biểu tượng ứng dụng.
 FOUNDATION_EXPORT NSString *PVAppIconName(void);
+FOUNDATION_EXPORT void PVAppIconStart(void);
 FOUNDATION_EXPORT UIViewController *PVAppIconController(void);

@@ -296,7 +296,13 @@ void PVGlassBubblePlan(id config) {
     UIEdgeInsets m = ((UIEdgeInsets (*)(id, SEL))objc_msgSend)(config, @selector(edgeInsets));
     if (MIN(MIN(m.top, m.bottom), MIN(m.left, m.right)) >= 0 && MAX(MAX(m.top, m.bottom), MAX(m.left, m.right)) <= 16) plannedMargin = m;
 }
+static char kCardMarginKey;                      // how far a card drawn by Zalo's server stands in from its button
 static CGRect PVBubbleBody(UIButton *b) {
+    NSValue *card = objc_getAssociatedObject(b, &kCardMarginKey);
+    if (card) {
+        CGRect in = UIEdgeInsetsInsetRect(b.bounds, card.UIEdgeInsetsValue);
+        if (in.size.width >= b.bounds.size.width * .7 && in.size.height >= 40) return in;
+    }
     UIEdgeInsets m = [objc_getAssociatedObject(b, &kBubbleMarginKey) UIEdgeInsetsValue];
     CGRect body = UIEdgeInsetsInsetRect(b.bounds, m);
     return body.size.width < 24 || body.size.height < 16 ? b.bounds : body;
@@ -372,12 +378,40 @@ static void PVInsertAtBack(UIView *host, UIView *v) {
 /// Cards (a photo with "Quét mã QR" under it, files, links) paint their own
 /// solid panels over the bubble, which hid the glass. Clear the neutral ones
 /// that sit inside the bubble, and remember them so they can be put back.
-static char kFillKey, kFillsKey;
+static char kFillKey, kFillsKey, kEdgeKey, kEdgeLayerKey;
+// Such a card has a thin dark outline of its own. On the glass it was a black frame inside the
+// bright one.
+static BOOL PVDropEdge(UIView *v) {
+    BOOL done = NO;
+    if (v.layer.borderWidth > 0) {
+        objc_setAssociatedObject(v, &kEdgeKey, @(v.layer.borderWidth), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        v.layer.borderWidth = 0;
+        done = YES;
+    }
+    // Its border, the outline outside that and the shadow are three layers of one view.
+    NSMutableArray<CALayer *> *gone = [NSMutableArray array];
+    for (CALayer *layer in v.layer.sublayers) {
+        NSString *name = NSStringFromClass(layer.class);
+        if (layer.hidden || [layer.delegate isKindOfClass:UIView.class] || (![name containsString:@"Border"] && ![name containsString:@"BoxShadow"])) continue;
+        [CATransaction begin]; [CATransaction setDisableActions:YES];
+        layer.hidden = YES;
+        [CATransaction commit];
+        [gone addObject:layer];
+    }
+    if (gone.count) {
+        [gone addObjectsFromArray:objc_getAssociatedObject(v, &kEdgeLayerKey) ?: @[]];
+        objc_setAssociatedObject(v, &kEdgeLayerKey, gone, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        done = YES;
+    }
+    return done;
+}
 static void PVClearFills(UIView *v, UIButton *b, NSHashTable *cleared, int depth) {
     for (UIView *sub in v.subviews) {
         if (sub.hidden || [sub isKindOfClass:PVGlassLook.class]) continue;
         UIColor *color = sub.backgroundColor;
         CGFloat r = 0, g = 0, bl = 0, a = 0;
+        if ([NSStringFromClass(sub.class) hasPrefix:@"ZINSIOS"] && sub.bounds.size.width >= b.bounds.size.width * .75 && sub.bounds.size.height >= b.bounds.size.height * .6 &&
+            PVDropEdge(sub)) [cleared addObject:sub];
         if (color && [[color resolvedColorWithTraitCollection:sub.traitCollection] getRed:&r green:&g blue:&bl alpha:&a] &&
             a > .6 && MAX(r, MAX(g, bl)) - MIN(r, MIN(g, bl)) < .14) {
             CGRect f = [sub convertRect:sub.bounds toView:b];
@@ -401,8 +435,28 @@ static void PVRestoreFills(UIButton *b) {
     for (UIView *v in cleared.allObjects) {
         UIColor *color = objc_getAssociatedObject(v, &kFillKey);
         if (color) v.backgroundColor = color;
+        NSNumber *edge = objc_getAssociatedObject(v, &kEdgeKey);
+        if (edge) { v.layer.borderWidth = edge.doubleValue; objc_setAssociatedObject(v, &kEdgeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+        for (CALayer *layer in (NSArray *)objc_getAssociatedObject(v, &kEdgeLayerKey)) layer.hidden = NO;
+        objc_setAssociatedObject(v, &kEdgeLayerKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     [cleared removeAllObjects];
+}
+// The card itself, where it is narrower than the row it is sent in: the glass takes its shape and
+// not that of the whole row, which went from one edge of the screen to the other.
+static BOOL PVCardMargin(UIView *in, UIView *host, NSHashTable *cleared, UIEdgeInsets *margin) {
+    CGSize all = host.bounds.size;
+    CGRect best = CGRectZero;
+    for (UIView *v in cleared.allObjects) {
+        if (v.hidden || !v.window || ![v isDescendantOfView:in] || ![NSStringFromClass(v.class) hasPrefix:@"ZINSIOS"]) continue;
+        CGRect f = [v convertRect:v.bounds toView:host];
+        if (f.size.width < all.width * .75 || f.size.width > all.width - 8 || f.size.height < all.height * .75 || f.origin.x < 0 || f.origin.y < -1 ||
+            CGRectGetMaxX(f) > all.width + 1 || CGRectGetMaxY(f) > all.height + 1) continue;
+        if (f.size.width * f.size.height > best.size.width * best.size.height) best = f;
+    }
+    if (CGRectIsEmpty(best)) return NO;
+    *margin = UIEdgeInsetsMake(MAX(0, best.origin.y), best.origin.x, MAX(0, all.height - CGRectGetMaxY(best)), MAX(0, all.width - CGRectGetMaxX(best)));
+    return YES;
 }
 
 static UIView *PVBubbleCellOf(UIButton *bubble) {
@@ -463,7 +517,10 @@ static void PVGlassCard(UIView *cell) {
         }
         [UIView performWithoutAnimation:^{
             if (g.superview != card) PVInsertAtBack(card, g);
-            g.frame = card.bounds;
+            UIEdgeInsets margin = UIEdgeInsetsZero;
+            PVCardMargin(card, card, cleared, &margin);
+            CGRect body = UIEdgeInsetsInsetRect(card.bounds, margin);
+            if (!CGRectEqualToRect(g.frame, body)) g.frame = body;
             [g setRadius:16];
         }];
         return;
@@ -560,6 +617,15 @@ static void PVGlassBubbleOne(UIView *cell, UIButton *b) {
     // The cell, not just the bubble: a card's panel can be the bubble's sibling.
     if (!b.hidden && b.alpha > .05 && b.bounds.size.height >= 24)
         PVClearFills(cell, b, cleared, template ? 10 : 4);   // template cards nest deeply
+    if (template || objc_getAssociatedObject(b, &kCardMarginKey)) {
+        UIEdgeInsets margin;
+        BOOL inside = template && PVCardMargin(cell, b, cleared, &margin);
+        NSValue *now = inside ? [NSValue valueWithUIEdgeInsets:margin] : nil, *was = objc_getAssociatedObject(b, &kCardMarginKey);
+        if (now != was && ![now isEqual:was]) {
+            objc_setAssociatedObject(b, &kCardMarginKey, now, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            PVAttachGlass(b, cell);
+        }
+    }
     PVGlassNameCard(cell, b, YES);
     if (b.currentBackgroundImage) {
         static dispatch_once_t left;

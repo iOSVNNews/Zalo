@@ -7,6 +7,7 @@
 #import "PVArt.h"
 #import "PVMenu.h"
 #import "PVLog.h"
+#import "PVRemote.h"
 
 static NSString *const kSeason = @"pvx.season";             // "auto", "noel", "tet", "off"
 static NSString *const kSkip   = @"pvx.season.skip";        // the season somebody chose other faces in
@@ -20,6 +21,8 @@ static NSString *byDate(NSDate *date, NSInteger *year) {
     NSCalendar *calendar = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
     NSDateComponents *day = [calendar components:NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay fromDate:date];
     *year = day.year;
+    NSString *said = PVRemoteSeason(date);     // dates of a year not in the list above, or a longer season
+    if (said) return said;
     if (day.month == 12 && day.day >= 15) return @"13";
     for (size_t i = 0; i < sizeof kTet / sizeof *kTet; i++) {
         NSDateComponents *first = [NSDateComponents new];

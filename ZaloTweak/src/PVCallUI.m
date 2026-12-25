@@ -35,8 +35,9 @@
 #import "PVFont.h"
 #import "PVExtras.h"
 #import "PVUtility.h"
+#import "PVHelp.h"
 
-NSString *PVVersion(void) { return @"3.35.91"; }
+NSString *PVVersion(void) { return @"3.37.2"; }
 #import <AVKit/AVKit.h>
 #import <AVFoundation/AVFoundation.h>
 
@@ -619,6 +620,16 @@ static void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
 }
 @end
 
+NSString *PVSafeLog(void) {
+    NSString *raw = PVLogText();
+    // Zalo's extensions (notifications, sharing) log through the
+    // compat layer into the shared container it maps the App Group to.
+    NSURL *grp = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:@"group.vn.com.vng.zingalo"];
+    NSString *ext = grp ? PVLogRead([grp.URLByDeletingLastPathComponent URLByAppendingPathComponent:@"zalopv-compat.log"]) : nil;
+    if (ext.length) raw = [(raw ?: @"") stringByAppendingString:ext];
+    return [[PVLessOfIt(PVPublicDiagnostics(raw)) stringByAppendingString:[PVXUIDump() stringByAppendingString:PVXButtonDump()]] stringByAppendingString:PVUNoticeReport()];
+}
+
 @interface PVRootController : PVMenuController
 @end
 @implementation PVRootController { BOOL _chat, _readingLog; }
@@ -713,7 +724,9 @@ static NSString *PVCount(NSUInteger n, NSString *unit) { return n ? [NSString st
     PVMenuItem *change = [PVMenuItem row:@"Đổi tài khoản Zalo" symbol:@"person.2.circle.fill" tone:PVToneBlue
         value:signedIn > 1 ? [NSString stringWithFormat:@"%lu tài khoản", (unsigned long)signedIn] : nil
         tap:^(UIView *from) { PVAccountsPresent(weak); }];
-    [all addObject:[PVMenuSection title:nil style:PVMenuRows items:@[ change ] footer:nil]];
+    NSArray *news = PVHelpNews(self);
+    if (news.count) [all insertObject:[PVMenuSection title:nil style:PVMenuRows items:news footer:nil] atIndex:0];
+    [all addObject:[PVMenuSection title:nil style:PVMenuRows items:@[ change, go(@"Hỏi đáp", @"questionmark.bubble.fill", PVToneOrange, nil, ^{ return PVHelpController(); }) ] footer:nil]];
     [all addObject:[PVMenuSection title:@"Bật tắt nhanh" style:PVMenuTiles items:[self tiles] footer:nil]];
     [all addObject:[PVMenuSection title:@"Bán hàng" style:PVMenuShortcuts items:@[
         go(@"Sổ khách", @"person.2.fill", PVToneOrange, PVCount(PVBook.shared.customers.count, @"khách"), ^{ return [PVBookUI customersController]; }),
@@ -744,11 +757,12 @@ static NSString *PVCount(NSUInteger n, NSString *unit) { return n ? [NSString st
         go(@"Riêng tư", @"lock.fill", PVTonePurple, nil, ^{ return PVXPrivacyController(); }),
         go(@"Sao lưu và khôi phục", @"archivebox.fill", PVToneGreen, nil, ^{ return PVXBackupController(); }),
         go(@"Dọn bộ nhớ đệm", @"trash.fill", PVToneOrange, nil, ^{ return PVCleanController(); }),
+        go(@"Đặt lại mặc định", @"arrow.counterclockwise", PVToneRed, nil, ^{ return PVResetController(); }),
     ] footer:nil]];
     [all addObject:[PVMenuSection title:@"Khác" style:PVMenuRows items:@[
         go(@"Lịch âm", @"moon.stars.fill", PVToneRed, PVLunarToday(), ^{ return PVLunarController(); }),
         go(@"Nút mở nhanh", @"hand.tap.fill", PVToneOrange, nil, ^UIViewController *{ return [PVButtonsController new]; }),
-        test, log,
+        test, go(@"Gửi báo lỗi cho iOSVN", @"paperplane.fill", PVToneBlue, nil, ^{ return PVReportController(); }), log,
         go(@"Giới thiệu", @"info", PVToneGray, PVVersion(), ^UIViewController *{ return [PVAboutController new]; }),
     ] footer:@"Mở lại màn hình này: giữ lâu thanh tab. Giữ ở tab Cá nhân thì ra bảng đổi tài khoản."]];
     return all;
@@ -758,13 +772,7 @@ static NSString *PVCount(NSUInteger n, NSString *unit) { return n ? [NSString st
     _readingLog = YES;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         @autoreleasepool {
-            NSString *raw = PVLogText();
-            // Zalo's extensions (notifications, sharing) log through the
-            // compat layer into the shared container it maps the App Group to.
-            NSURL *grp = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:@"group.vn.com.vng.zingalo"];
-            NSString *ext = grp ? PVLogRead([grp.URLByDeletingLastPathComponent URLByAppendingPathComponent:@"zalopv-compat.log"]) : nil;
-            if (ext.length) raw = [(raw ?: @"") stringByAppendingString:ext];
-            NSString *safe = [[PVLessOfIt(PVPublicDiagnostics(raw)) stringByAppendingString:[PVXUIDump() stringByAppendingString:PVXButtonDump()]] stringByAppendingString:PVUNoticeReport()];
+            NSString *safe = PVSafeLog();
             dispatch_async(dispatch_get_main_queue(), ^{
                 self->_readingLog = NO;
                 if (!self.viewIfLoaded.window || self.presentedViewController ||
@@ -793,6 +801,34 @@ static NSString *PVCount(NSUInteger n, NSString *unit) { return n ? [NSString st
     });
 }
 @end
+
+// The pages an answer of Hỏi đáp may lead to; remote/ky.js reads the names here.
+UIViewController *PVPageNamed(NSString *name, NSString **title) {
+    static NSDictionary<NSString *, NSArray *> *pages; static dispatch_once_t once;
+    dispatch_once(&once, ^{ pages = @{
+        @"sao-luu": @[ @"Sao lưu và khôi phục", ^{ return PVXBackupController(); } ],
+        @"rieng-tu": @[ @"Riêng tư", ^{ return PVXPrivacyController(); } ],
+        @"giao-dien": @[ @"Hình nền và kính", ^{ return PVXLookController(); } ],
+        @"phong-chu": @[ @"Phông chữ và cỡ chữ", ^{ return PVFontPicker(); } ],
+        @"am-thanh": @[ @"Nhạc chuông và cuộc gọi", ^{ return PVStyleController(); } ],
+        @"tu-tra-loi": @[ @"Cài đặt tự trả lời", ^UIViewController *{ return [PVAutoReplyController new]; } ],
+        @"dich": @[ @"Dịch tin nhắn", ^{ return PVTranslateController(); } ],
+        @"thu-hoi": @[ @"Tin đã bị thu hồi", ^{ return [PVAntiRecall archiveController]; } ],
+        @"ghi-am": @[ @"Bản ghi âm cuộc gọi", ^UIViewController *{ return [PVRecordsController new]; } ],
+        @"tai-ve": @[ @"Tải ảnh, video, Story", ^{ return [PVMedia videosController]; } ],
+        @"don-dep": @[ @"Dọn bộ nhớ đệm", ^{ return PVCleanController(); } ],
+        @"so-khach": @[ @"Sổ khách", ^{ return [PVBookUI customersController]; } ],
+        @"mau": @[ @"Mẫu trả lời", ^{ return [PVBookUI templatesControllerPicking:NO]; } ],
+        @"gui-nhan": @[ @"Gửi theo nhãn", ^{ return [PVBizPlus broadcastController]; } ],
+        @"nut-mo": @[ @"Nút mở nhanh", ^UIViewController *{ return [PVButtonsController new]; } ],
+        @"dat-lai": @[ @"Đặt lại mặc định", ^{ return PVResetController(); } ],
+        @"bao-loi": @[ @"Báo lỗi", ^{ return PVReportController(); } ],
+    }; });
+    NSArray *page = [name isKindOfClass:NSString.class] ? pages[name] : nil;
+    if (!page) return nil;
+    if (title) *title = page[0];
+    return ((UIViewController *(^)(void))page[1])();
+}
 
 #pragma mark - Recording pill
 

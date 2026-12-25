@@ -113,7 +113,7 @@ static BOOL PVIsRecalled(id e) {
 }
 
 - (void)start {
-    [NSUserDefaults.standardUserDefaults registerDefaults:@{ PVRecallKeyEnabled: @YES, PVRecallKeyDays: @7, PVRecallKeyMax: @200, PVRecallKeyHide: @NO, PVKeepKeyMode: @(PVKeepSmart) }];
+    [NSUserDefaults.standardUserDefaults registerDefaults:@{ PVRecallKeyEnabled: @YES, PVRecallKeyDays: @7, PVRecallKeyMax: @200, PVRecallKeyHide: @NO, @"pvrc.comments": @YES, PVKeepKeyMode: @(PVKeepSmart) }];
     gMyUid = [NSUserDefaults.standardUserDefaults stringForKey:@"pvrc.me"];
     _io = dispatch_queue_create("pv.recall", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
     [PVKeep start];

@@ -789,6 +789,9 @@ static PVMenuItem *PVXShade(BOOL chat) {
             PVXSwitch(@"Hỏi lại trước khi gọi", @"phone.fill", PVToneGreen, nil, kCallConfirm),
             PVXSwitch(@"Ẩn hẳn mục Media Box", @"shippingbox.fill", PVToneGreen, @"Mất cả tin của trang ngân hàng, cửa hàng nằm trong đó", kNoMediaBox),
         ] footer:nil],
+        [PVMenuSection title:@"Nhật ký" style:PVMenuRows items:@[
+            PVXSwitch(@"Giữ bình luận bị xoá", @"text.bubble.fill", PVToneOrange, @"Chỉ giữ được bình luận bạn đã xem trước khi bị xoá", @"pvrc.comments"),
+        ] footer:nil],
         [PVMenuSection title:@"Tìm kiếm" style:PVMenuRows items:@[
             PVXSwitch(@"Không lưu lịch sử tìm kiếm", @"clock.arrow.circlepath", PVToneOrange, @"Ẩn cả những mục đã tìm trước đó", kNoHistory),
         ] footer:nil],

@@ -108,10 +108,15 @@ BOOL PVXOwnCallWall(void) {
 // Our changes often run inside a transition or keyboard animation. Without this
 // the old solid colours fade out and new backgrounds slide or grow into place.
 // How much of a stall is the mod's own, for the log.
-static CFTimeInterval ownCost;
+static CFTimeInterval ownCost, ownTotal;
+static __weak UIScrollView *latestMoving;   // the list last moved by a finger, for the log
 static int ownDepth;
 double PVXCostBegin(void) { return ownDepth++ ? 0 : CACurrentMediaTime(); }
-void PVXCostEnd(double began) { if (!--ownDepth && began > 0) ownCost += CACurrentMediaTime()-began; }
+void PVXCostEnd(double began) {
+    if (--ownDepth || began <= 0) return;
+    double took = CACurrentMediaTime()-began;
+    ownCost += took; ownTotal += took;
+}
 static void unanimated(void (^changes)(void)) {
     double cost = PVXCostBegin();
     [CATransaction begin];
@@ -192,6 +197,8 @@ static UIImage *glassSample(UIImage *image) {
 - (void)denseAt:(CGFloat)strength;
 /// A menu, a dialog, a sheet: what lies beneath must not be read through it.
 - (void)words;
+/// The same: 0 over a page that is dimmed already, 1 for a menu or a sheet, 2 for a bar that messages go under.
+- (void)wordsAt:(NSInteger)level;
 /// The glass itself takes a colour (a red "Xóa"); nil for plain glass.
 - (void)stain:(UIColor *)color;
 @end
@@ -202,28 +209,55 @@ static NSHashTable<PVPane *> *panes;
 @property(nonatomic) CFTimeInterval began;
 @property(nonatomic) int count;
 @property(nonatomic) CGSize last, before;
+@property(nonatomic) int stood;            // 0 never looked at, 1 seen, 2 not seen
+@property(nonatomic) BOOL asked;
 @end
 @implementation PVFlips
 @end
 static PVFlips *flipsOf(UIView *v) {
     static char flipKey;
+    if (!v) return nil;
     PVFlips *f = objc_getAssociatedObject(v,&flipKey);
     if (!f) { f = [PVFlips new]; objc_setAssociatedObject(v,&flipKey,f,OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
     return f;
 }
 static void flipped(UIView *v, UIView *host, NSString *what) {
     static int told;
-    if (told >= 40 || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+    if (!v || told >= 40 || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
     PVFlips *f = flipsOf(v);
     CFTimeInterval now = CACurrentMediaTime();
     if (now-f.began > 1.5) { f.began = now; f.count = 0; }
-    if (++f.count != 4) return;
+    if (++f.count != 3) return;
     told++;
     UIResponder *vc = host;
     while (vc && ![vc isKindOfClass:UIViewController.class]) vc = vc.nextResponder;
     CGSize size = v.bounds.size;
     PVLog(@"flick: %@ %@ %.0fx%.0f in %@ < %@ at %@ within %.1f s",[v isKindOfClass:UIImageView.class] || ![NSStringFromClass(v.class) isEqualToString:@"PVPane"] ? @"wallpaper" : @"glass",what,
           size.width,size.height,NSStringFromClass(host.class),NSStringFromClass(host.superview.class),vc ? NSStringFromClass(vc.class) : @"-",now-f.began);
+}
+// Taken away and put back in one go is never drawn: only what is left at the end of the turn
+// counts. Without this the letters of Danh bạ and the "•••" board filled the log, and nobody
+// had seen them blink.
+static void maybeFlipped(UIView *v, UIView *host, NSString *what) {
+    PVFlips *f = flipsOf(v);
+    if (!f.stood) f.stood = v.hidden ? 2 : 1;   // as it is before the change now being made
+    if (f.asked) return;
+    f.asked = YES;
+    __weak UIView *weak = v, *weakHost = host;
+    dispatch_async(dispatch_get_main_queue(),^{
+        UIView *pane = weak;
+        // Gone for good by now, as when a header changes from one picture to another. 3.35.95 went
+        // on here with nothing in hand and the app closed.
+        if (!pane) return;
+        UIView *under = pane.superview ?: weakHost;
+        PVFlips *mark = flipsOf(pane);
+        mark.asked = NO;
+        if (!under.window) { mark.stood = 0; return; }       // the row itself went away
+        int now = pane.window && !pane.hidden ? 1 : 2;
+        if (now == mark.stood) return;
+        mark.stood = now;
+        flipped(pane,under,what);
+    });
 }
 static void flippedSize(UIView *v) {
     PVFlips *f = flipsOf(v);
@@ -250,13 +284,46 @@ static CGFloat lsRadius(CGFloat radius, CGSize size) {
     NSInteger _denseFor;
     UIColor *_stain;
     BOOL _words;
+    NSInteger _level;                    // see wordsAt:
     UIView *_wash;
+    CALayer *_ground;
+}
+// The colour of the glass: thicker over a page that goes by, red on "Xóa", the light smoke of
+// Liquid LS. As the glass's own tint it can come and go while the glass comes up or the page
+// under it slides, and giving the glass another tint makes it come up anew. So it is a plain
+// layer under the glass, and the glass is never touched again once it is made.
+- (void)ground {
+    if (!_ground) {
+        _ground = [CALayer layer];
+        [self.layer insertSublayer:_ground atIndex:0];
+    }
+    BOOL dark = self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark, ls = PVXLiquidLS();
+    UIColor *colour = nil;
+    if (_words || !_real) colour = nil;
+    else if (_stain) colour = _stain;
+    else if (_strength > 0) colour = [UIColor colorWithWhite:dark ? .1 : .97 alpha:ls ? MIN(_strength,.44) : _strength];
+    else if (ls) colour = lsTint();
+    CGColorRef now = [colour resolvedColorWithTraitCollection:self.traitCollection].CGColor;
+    if (now == _ground.backgroundColor || (now && _ground.backgroundColor && CGColorEqualToColor(now,_ground.backgroundColor))) return;
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    _ground.backgroundColor = now;
+    [CATransaction commit];
 }
 // Clear glass only bends what is behind it: the names in a list could be read right through the
 // menu over them. Here the glass is the frosted one, on a thin plate of its own. It reaches a little
 // past the edge, where its lit rim is cut off, and a hairline marks the edge instead.
 static const CGFloat wordsPast = 7;
-- (void)words {
+- (void)words { [self wordsAt:1]; }
+// How much of a plate lies under the frosted glass, and over it. With most of it plate, the menus
+// were plain dark grey boxes: the frosting alone already makes names unreadable.
+- (CGFloat)plate:(BOOL)over {
+    static const CGFloat under[3] = {.14,.28,.36}, above[3] = {.24,.42,.50};
+    if (!PVXLiquidLS() && _level < 2) return over ? .46 : .26;
+    return over ? above[_level] : under[_level];
+}
+- (void)wordsAt:(NSInteger)level {
+    level = MAX(0,MIN(2,level));
+    if (level != _level) { _level = level; _denseFor = 0; }
     UIUserInterfaceStyle style = self.traitCollection.userInterfaceStyle;
     if (!_real) return;
     if (_words && _denseFor == style+1) return;
@@ -268,7 +335,7 @@ static const CGFloat wordsPast = 7;
         if (!_real) { _real = (UIVisualEffectView *)old; _words = NO; return; }
         [old removeFromSuperview];
     }
-    BOOL dark = style == UIUserInterfaceStyleDark, ls = PVXLiquidLS();
+    BOOL dark = style == UIUserInterfaceStyleDark;
     // A layer of its own and not the glass's tint, which can flicker as the glass comes up.
     if (!_wash) {
         _wash = [UIView new];
@@ -276,7 +343,7 @@ static const CGFloat wordsPast = 7;
         _wash.autoresizingMask = UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
     }
     if (_wash.superview != _real.contentView) { _wash.frame = _real.contentView.bounds; [_real.contentView addSubview:_wash]; }
-    _wash.backgroundColor = [UIColor colorWithWhite:dark ? .11 : .97 alpha:ls ? .6 : .46];
+    _wash.backgroundColor = [UIColor colorWithWhite:dark ? .11 : .97 alpha:[self plate:YES]];
     _denseFor = style+1;
     [self rim];
     [self setNeedsLayout];
@@ -299,46 +366,36 @@ static const CGFloat wordsPast = 7;
 - (void)remake {
     if (!_real) return;
     UIView *old = _real;
-    UIColor *stain = _stain;
-    BOOL thick = _denseFor > 0, words = _words;
-    _real = nil; _stain = nil; _denseFor = 0;
+    BOOL words = _words;
+    _real = nil; _denseFor = 0;
     [self useGlass];
     if (!_real) { _real = (UIVisualEffectView *)old; return; }
-    if (stain) [self stain:stain];
-    if (words) [self words];
-    else if (thick) [self denseAt:_strength];
+    if (words) [self wordsAt:_level];
     [self setNeedsLayout];
     [old removeFromSuperview];
 }
 - (void)didMoveToSuperview {
     [super didMoveToSuperview];
     PVXBounce(self.superview);
-    if (self.superview.window) flipped(self,self.superview,@"put back");
+    if (self.superview.window) maybeFlipped(self,self.superview,@"put back");
+}
+- (void)willMoveToSuperview:(UIView *)next {
+    if (!next && self.window) maybeFlipped(self,self.superview,@"put back");
+    [super willMoveToSuperview:next];
 }
 - (void)setHidden:(BOOL)hidden {
-    if (hidden != self.hidden && self.window) flipped(self,self.superview,@"on and off");
+    if (hidden != self.hidden && self.window) maybeFlipped(self,self.superview,@"on and off");
     [super setHidden:hidden];
 }
 - (void)denseAt:(CGFloat)strength {
-    if (_words) { [self words]; return; }
+    if (_words) { [self wordsAt:_level]; return; }
     _strength = strength;
-    if (PVXLiquidLS()) strength = MIN(strength,.44);
-    UIUserInterfaceStyle style = self.traitCollection.userInterfaceStyle;
-    if (!_real || _denseFor == style+1) return;
-    id effect = _real.effect;
-    if (![effect respondsToSelector:NSSelectorFromString(@"setTintColor:")]) return;
-    effect = [effect copy];
-    [effect setValue:[UIColor colorWithWhite:style == UIUserInterfaceStyleDark ? .1 : .97 alpha:strength] forKey:@"tintColor"];
-    _real.effect = effect;
-    _denseFor = style+1;
+    [self ground];
 }
 - (void)stain:(UIColor *)color {
     if (_stain == color || [_stain isEqual:color]) return;
-    id effect = [_real.effect copy];
-    if (![effect respondsToSelector:NSSelectorFromString(@"setTintColor:")]) return;
-    [effect setValue:color ?: (PVXLiquidLS() ? lsTint() : nil) forKey:@"tintColor"];
-    _real.effect = effect;
     _stain = color;
+    [self ground];
 }
 - (void)useGlass {
     Class c = NSClassFromString(@"UIGlassEffect");
@@ -346,7 +403,6 @@ static const CGFloat wordsPast = 7;
     if (_real || !c || ![c respondsToSelector:@selector(effectWithStyle:)]) return;
     id effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(c, @selector(effectWithStyle:), PVXLiquidLS() && !_words ? 1 : 0);   // regular: text stays readable
     if (![effect isKindOfClass:UIVisualEffect.class]) return;
-    if (PVXLiquidLS() && !_words && [effect respondsToSelector:NSSelectorFromString(@"setTintColor:")]) [effect setValue:lsTint() forKey:@"tintColor"];
     _real = [[UIVisualEffectView alloc] initWithEffect:effect];
     _real.userInteractionEnabled = NO;
     _real.clipsToBounds = YES;
@@ -384,10 +440,12 @@ static const CGFloat wordsPast = 7;
     // iOS 26+: the system glass alone. Older iOS: no glass at all.
     self.backgroundColor = UIColor.clearColor; self.layer.borderWidth = 0; _glint.hidden = YES;
     if (_words && _real) {
-        self.backgroundColor = [UIColor colorWithWhite:dark ? .11 : .97 alpha:PVXLiquidLS() ? .42 : .26];
-        self.layer.borderWidth = .5;
-        self.layer.borderColor = [UIColor colorWithWhite:dark ? 1 : 0 alpha:dark ? .16 : .1].CGColor;
+        self.backgroundColor = [UIColor colorWithWhite:dark ? .11 : .97 alpha:[self plate:NO]];
+        BOOL ls = PVXLiquidLS();       // the thin bright edge of Liquid LS, as on its other glass
+        self.layer.borderWidth = ls ? .8 : .5;
+        self.layer.borderColor = [UIColor colorWithWhite:dark || ls ? 1 : 0 alpha:ls ? (dark ? .36 : .58) : dark ? .16 : .1].CGColor;
     }
+    [self ground];
     _glint.colors = @[(id)[UIColor colorWithWhite:1.0 alpha:dark ? 0.13 : 0.30].CGColor,
                       (id)[UIColor colorWithWhite:1.0 alpha:dark ? 0.04 : 0.08].CGColor,
                       (id)[UIColor colorWithWhite:1.0 alpha:0.01].CGColor,
@@ -398,6 +456,11 @@ static const CGFloat wordsPast = 7;
     if (!CGRectEqualToRect(_glint.frame, self.bounds)) {
         [CATransaction begin]; [CATransaction setDisableActions:YES];
         _glint.frame = self.bounds;
+        [CATransaction commit];
+    }
+    if (!CGRectEqualToRect(_ground.frame, self.bounds)) {
+        [CATransaction begin]; [CATransaction setDisableActions:YES];
+        _ground.frame = self.bounds;
         [CATransaction commit];
     }
     if (_real && _words) {
@@ -412,7 +475,7 @@ static const CGFloat wordsPast = 7;
 }
 - (void)traitCollectionDidChange:(UITraitCollection *)prev {
     [super traitCollectionDidChange:prev];
-    if (prev.userInterfaceStyle != self.traitCollection.userInterfaceStyle) { [self rim]; if (_words) [self words]; }
+    if (prev.userInterfaceStyle != self.traitCollection.userInterfaceStyle) { [self rim]; if (_words) [self wordsAt:_level]; }
 }
 @end
 
@@ -683,7 +746,7 @@ static AVPlayerItem *pictureOnly(NSURL *url) {
     fresh.videoGravity = AVLayerVideoGravityResizeAspectFill;
     fresh.frame = self.bounds;
     [self.layer insertSublayer:fresh above:_layer];
-    retireLayer(_layer,fresh,20);
+    retireLayer(_layer,fresh,60);
     _layer = fresh;
     [CATransaction commit];
     [self resume];
@@ -723,13 +786,13 @@ static AVPlayerItem *pictureOnly(NSURL *url) {
 - (void)appPaused { [_player pause]; }
 - (void)appActive { [self resume]; }
 - (void)setHidden:(BOOL)hidden {
-    if (hidden != self.hidden && self.window) flipped(self,self.superview,@"on and off");
+    if (hidden != self.hidden && self.window) maybeFlipped(self,self.superview,@"on and off");
     [super setHidden:hidden];
 }
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     if (self.window) {
-        flipped(self,self.superview,@"put back");
+        maybeFlipped(self,self.superview,@"put back");
         // Playing, and nothing drawn: the still picture shows, or black.
         __weak PVLoopWallView *weak = self;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(1.2*NSEC_PER_SEC)),dispatch_get_main_queue(),^{ [weak tellBlank]; });
@@ -828,12 +891,12 @@ static void bindChatPlayer(UIViewController *chat, UIImageView *view) {
 }
 - (void)setShaded:(BOOL)shaded { _shaded = shaded; [self shade]; }
 - (void)setHidden:(BOOL)hidden {
-    if (hidden != self.hidden && self.window) flipped(self,self.superview,@"on and off");
+    if (hidden != self.hidden && self.window) maybeFlipped(self,self.superview,@"on and off");
     [super setHidden:hidden];
 }
 - (void)didMoveToSuperview {
     [super didMoveToSuperview];
-    if (self.superview.window) flipped(self,self.superview,@"put back");
+    if (self.superview.window) maybeFlipped(self,self.superview,@"put back");
 }
 // Behind a search the clear picture made the words hard to read: blur it there.
 - (void)setHushed:(BOOL)hushed {
@@ -962,7 +1025,7 @@ static void bindChatPlayer(UIViewController *chat, UIImageView *view) {
     fresh.videoGravity = AVLayerVideoGravityResizeAspectFill;
     fresh.frame = _picture.bounds;
     [_picture.layer insertSublayer:fresh above:_videoLayer];
-    retireLayer(_videoLayer,fresh,20);
+    retireLayer(_videoLayer,fresh,60);
     _videoLayer = fresh;
     [CATransaction commit];
 }
@@ -1643,6 +1706,13 @@ static void repaintPass(UIScrollView *sv);
 static void pullShot(UIScrollView *sv);
 static BOOL shotsWanted(void);
 static void glassSearchField(UIViewController *vc);
+static __weak UIViewController *searchUp;   // the search page that is up
+static void repaintSoon(UIView *root);
+static void oneFill(UIView *v, UIView *card, CGFloat alpha, int depth);
+static void dropSearchSigns(UIWindow *w);
+static BOOL hasGlyph(UIView *v, int depth);
+static void noUnder(UIView *v);
+static BOOL searchScreen(UIViewController *vc);
 static void glassRow(UIView *cell, UIViewController *vc);
 static void tintOwn(UITableView *table);
 static char ownKey;
@@ -2081,6 +2151,15 @@ static void glassIndex(UIView *index) {
     index.opaque = NO;
     backing(index,index.bounds,index.layer.cornerRadius,YES);
 }
+// Zalo throws out everything in it, our glass too, each time its letters change.
+void PVXGlassIndex(UIView *index) { unanimated(^{ glassIndex(index); }); }
+// Out of its way first, and never out of the window: glass that leaves the window comes up anew.
+void PVXHoldIndex(UIView *index) {
+    PVPane *pane = objc_getAssociatedObject(index,&backingKey);
+    UIView *host = index.superview;
+    if (!index.window || !host || pane.superview != index) return;
+    unanimated(^{ [host insertSubview:pane belowSubview:index]; });
+}
 // Strips beside a scrolling list move with it, so follow them on each layout.
 static void tuckNear(UIScrollView *sv) {
     if (![sv isKindOfClass:UITableView.class]) return;
@@ -2138,6 +2217,7 @@ static void feedEdges(UIScrollView *sv) {
     if (sv.layer.mask != edge) sv.layer.mask = edge;
 }
 void PVXWallList(UIScrollView *sv) {
+    if (sv.isDragging) latestMoving = sv;
     unanimated(^{
         feedEdges(sv);
         if (sv.superview && parkedStrip(sv.superview)) tuckStrip(sv.superview);
@@ -2570,14 +2650,17 @@ static UIView *knownSearchBar(UIViewController *vc, PVSurfaceState *state) {
 }
 // The bar is shared by the whole stack of screens. A tab's search glass left on it
 // lay over the page opened on top (Cài đặt, and its own search field).
+static BOOL buried(UIViewController *page) {   // another screen has the bar now
+    UINavigationController *nav = page.navigationController;
+    if (!nav || nav.topViewController == page) return NO;
+    // a page inside the top screen counts as on top
+    for (UIViewController *up = page.parentViewController; up; up = up.parentViewController) if (up == nav.topViewController) return NO;
+    return YES;
+}
 static void leaveSearch(void) {
     for (UIViewController *page in tabs.allObjects) {
         PVSurfaceState *state = objc_getAssociatedObject(page,&rootKey);
-        UINavigationController *nav = page.navigationController;
-        if (!state.search.superview || !nav || nav.topViewController == page) continue;
-        BOOL within = NO;   // a page inside the top screen counts as on top
-        for (UIViewController *up = page.parentViewController; up; up = up.parentViewController) if (up == nav.topViewController) within = YES;
-        if (!within) dropHeader(state);
+        if (state.search.superview && buried(page)) dropHeader(state);
     }
 }
 // Swiping back from a chat: the navigation already names the list as its top screen
@@ -2591,13 +2674,14 @@ static void leaveSearch(void) {
 @end
 @implementation PVHeaderFilm {
     CADisplayLink *_link;
-    CFTimeInterval _began, _last, _gap;
+    CFTimeInterval _began, _last, _gap, _own;
     NSMutableArray<NSString *> *_steps;
     NSString *_state;
 }
 - (void)start {
     _steps = [NSMutableArray array];
     _began = _last = CACurrentMediaTime();
+    _own = ownTotal;
     _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick)];
     [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
 }
@@ -2617,7 +2701,7 @@ static void leaveSearch(void) {
     static int told, calm;
     if (told >= 24 || (_steps.count < 4 && _gap < .06 && calm++ >= 3)) return;
     told++;
-    PVLog(@"flick: header %@ n=%lu gap=%.0f %@",_opening ? @"open" : @"back",(unsigned long)_steps.count,_gap*1000,[_steps componentsJoinedByString:@" "]);
+    PVLog(@"flick: header %@ n=%lu gap=%.0f own=%.0f %@",_opening ? @"open" : @"back",(unsigned long)_steps.count,_gap*1000,(ownTotal-_own)*1000,[_steps componentsJoinedByString:@" "]);
 }
 @end
 void PVXFilmHeader(UINavigationController *nav, BOOL opening) {
@@ -2702,8 +2786,14 @@ UIViewController *PVXChatLeaving(UINavigationController *nav) {
 }
 static void applySearch(UIViewController *vc, PVSurfaceState *state) {
     if (PVXChatHeld(vc.navigationController)) return;
+    // The list is looked at again up to a second after it came back. With the next chat opened by
+    // then, it laid its search glass on the chat's header and took the chat's own away: the
+    // capsule behind the name was gone for up to a third of a second.
+    if (buried(vc)) return;
     CGFloat w = vc.view.bounds.size.width;
-    if (PVXSearchIsEditing(vc)) { dropHeader(state); return; }
+    // The capsule goes while words are typed. The field had given its own glass up for it and was
+    // left with none, and so were the signs beside it.
+    if (PVXSearchIsEditing(vc)) { dropHeader(state); glassSearchField(vc); return; }
     UIView *host = knownSearchBar(vc,state);
     BOOL known = host != nil;
     if (!host) {
@@ -2713,7 +2803,7 @@ static void applySearch(UIViewController *vc, PVSurfaceState *state) {
             host = searchHost(vc.navigationController.navigationBar,w,0);
         if (host) { state.searchBar = host; state.searchWords = foundWords; state.wordsSeen = CACurrentMediaTime(); }
     }
-    if (!host || host.bounds.size.width < 265) { dropHeader(state); state.searchBar = nil; return; }
+    if (!host || host.bounds.size.width < 265) { dropHeader(state); dropSearchSigns(vc.view.window); state.searchBar = nil; return; }
     if (known && CACurrentMediaTime()-state.wordsSeen > .01) {
         // Words gone just now: look again once the wait is over.
         __weak UIViewController *weak = vc;
@@ -2793,6 +2883,7 @@ static void applySearch(UIViewController *vc, PVSurfaceState *state) {
         else [signs removeAllObjects];   // no room for separate circles: the one capsule
     }
     PVGlassDropDiscs(header);
+    dropSearchSigns(host.window);
     capsule.hidden = NO;
     place(capsule,host,field,field.size.height/2);
     liftBarPane(capsule,host);
@@ -2950,8 +3041,9 @@ static BOOL searchScreen(UIViewController *vc) {
 // whenever it builds or reloads rows, so clear those backings after each layout.
 static char repaintKey, repaintPendingKey;
 static NSHashTable<UIView *> *repaintRoots;
+static int repaintDeep = 14;      // the results of a search lie deeper, in Zalo's own server-drawn pages
 static void repaintTree(PVSurfaceState *s, UIView *host, CGFloat width, int depth) {
-    if (depth > 14) return;
+    if (depth > repaintDeep) return;
     for (UIView *v in host.subviews) {
         if (v.hidden || [v isKindOfClass:PVWallSlice.class] || [v isKindOfClass:PVPane.class] ||
             [v isKindOfClass:UIControl.class] ||
@@ -2985,7 +3077,9 @@ static void repaint(UIView *root) {
     }
     s.nextShell = CACurrentMediaTime() + .1;
     [s clearPanel:root];
+    repaintDeep = root == searchUp.viewIfLoaded ? 26 : 14;
     repaintTree(s,root,root.bounds.size.width,0);
+    repaintDeep = 14;
 }
 static void repaintSoon(UIView *root) {
     if (objc_getAssociatedObject(root,&repaintPendingKey)) return;
@@ -3021,6 +3115,16 @@ void PVXSettingsSearch(UIViewController *vc, BOOL searching) {
         }
 }
 static void coverSearch(UIViewController *vc) {
+    searchUp = vc;
+    // The page with the results is put in place while words are typed, without another layout of
+    // the search page around it: it stood there in Zalo's solid grey.
+    static dispatch_once_t once;
+    dispatch_once(&once,^{
+        [NSNotificationCenter.defaultCenter addObserverForName:UITextFieldTextDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *note) {
+            UIView *root = searchUp.viewIfLoaded;
+            if (root.window && appWallOn()) repaintSoon(root);
+        }];
+    });
     if (![prefs() boolForKey:@"pvx.appwall"]) return;
     if (!appImage) appImage = wallImage(PVXAppWallURL());
     if (!appImage) return;
@@ -3137,6 +3241,12 @@ static BOOL chatScreen(UIViewController *vc) {
     Class base = NSClassFromString(@"BaseChatTVC");
     return [chats containsObject:vc] || (base && [vc isKindOfClass:base]);
 }
+// The bar this header is part of stands on a tab's own page, not on one opened from it.
+static BOOL onTabPage(UIView *view) {
+    for (UIResponder *r = view.nextResponder; r; r = r.nextResponder)
+        if ([r isKindOfClass:UINavigationController.class]) return tabPage(((UINavigationController *)r).topViewController);
+    return NO;
+}
 // Which picture the header gets: 0 none, 1 the app's, 2 the chat's own. A chat
 // lets messages scroll under its header, so it is covered whatever Zalo asks for.
 static int headerKind(UIView *view, BOOL solid) {
@@ -3204,10 +3314,64 @@ void PVXHeaderLayout(UIView *view) {
     }
     PVGlassReorderHeader(view);   // after the slice, so the chat capsule stays on top of it
 }
+// The search page that is up. Zalo does not hang it on the tab's page, so it is remembered
+// from when it was dressed instead of looked for among the pages.
+static CFTimeInterval searchSoon;
+// On its way in, not yet on the page: Zalo has cleared the header by now, and 3.35.99 still took the
+// picture away in that gap when the search was opened a second time.
+void PVXSearchComing(void) { searchSoon = CACurrentMediaTime(); }
+static BOOL searchOver(UIView *header) {
+    if (CACurrentMediaTime()-searchSoon < 1) return header.window != nil;
+    UIView *root = searchUp.viewIfLoaded;
+    return root.window && root.window == header.window && !root.hidden && root.alpha > .05;
+}
+static BOOL listTab(UIView *header) {
+    if (!appWallOn()) return NO;
+    UIViewController *top = nil;
+    for (UIResponder *r = header.nextResponder; r && !top; r = r.nextResponder)
+        if ([r isKindOfClass:UINavigationController.class]) top = ((UINavigationController *)r).topViewController;
+    if ([top isKindOfClass:UITabBarController.class]) top = ((UITabBarController *)top).selectedViewController;
+    if ([top isKindOfClass:UINavigationController.class]) top = ((UINavigationController *)top).topViewController;
+    NSString *name = NSStringFromClass(top.class);
+    return [name isEqualToString:@"InboxViewController"] || [name hasPrefix:@"NewContactTab"];
+}
+static char headerWaitKey;
+static void headerWait(UIView *view, double wait) {
+    objc_setAssociatedObject(view,&headerWaitKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    __weak UIView *weak = view;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(wait*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        UIView *header = weak;
+        if (!header) return;
+        objc_setAssociatedObject(header,&headerWaitKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        UIColor *now = objc_getAssociatedObject(header,&headerColorKey);
+        if (headerKind(header, zaloBlue(now,header.traitCollection) || (now && neutralFor(now,header.traitCollection)))) return;
+        // Opening and closing a search Zalo clears the header and paints it again, twice over: the
+        // picture went, came and went within a second. It stays for as long as the search is open.
+        // Once more after it has closed: the header is painted a moment later.
+        static char searchedKey;
+        BOOL open = header.window && appWallOn() && searchOver(header), was = [objc_getAssociatedObject(header,&searchedKey) boolValue];
+        objc_setAssociatedObject(header,&searchedKey,open ? @YES : nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (open || (was && header.window && appWallOn())) { headerWait(header,.7); return; }
+        // Tin nhắn and Danh bạ have nothing of their own under the header. Zalo clears it there for a
+        // second after the start, and the first chat opened brought the picture back: on, off, on.
+        if (header.window && listTab(header)) return;
+        unanimated(^{ headerCover(header,0); coverIn(header).shaded = NO; PVGlassReorderHeader(header); });
+    });
+}
 UIColor *PVXHeaderColor(UIView *view, UIColor *color) {
     objc_setAssociatedObject(view,&headerColorKey,color,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     BOOL blue = zaloBlue(color,view.traitCollection);
     int kind = headerKind(view, blue || (color && neutralFor(color,view.traitCollection)));
+    // From one screen to the next Zalo clears its header and paints it again a moment later. The
+    // picture went and came with that, up to four times in a tenth of a second. It leaves only
+    // when the header is still without a colour after that. A change of tab keeps the phone busy
+    // for a quarter of a second, longer than the short wait: the picture still blinked there. A
+    // page opened from a tab may show a photo under its header, so the wait stays short for it.
+    PVWallSlice *there = coverIn(view);
+    if (!kind && there && !there.hidden && view.window) {
+        if (!objc_getAssociatedObject(view,&headerWaitKey)) headerWait(view,onTabPage(view) ? .7 : .15);
+        return color;
+    }
     unanimated(^{
         headerCover(view,kind);
         coverIn(view).shaded = blue;
@@ -3676,8 +3840,41 @@ static UIView *named(UIView *v, NSString *name, int depth) {
     }
     return nil;
 }
+// A round piece of glass behind each sign of the header while a search is typed.
+static NSHashTable<PVPane *> *searchSigns;
+static void dropSearchSigns(UIWindow *w) {
+    for (PVPane *disc in searchSigns.allObjects) if (disc.superview && (!disc.window || disc.window == w)) [disc removeFromSuperview];
+}
+static void searchDiscs(UIView *v, UIView *bar, int depth) {
+    static char discKey;
+    for (UIView *c in v.subviews.copy) {
+        if (c.hidden || c.alpha < .05 || [c isKindOfClass:PVPane.class] || [c isKindOfClass:UITextField.class] || [c isKindOfClass:UIVisualEffectView.class] ||
+            [NSStringFromClass(c.class) containsString:@"TextField"]) continue;
+        CGSize s = c.bounds.size;
+        if ([c isKindOfClass:UIControl.class] && s.width >= 30 && s.width <= 64 && s.height >= 30 && s.height <= 56 && hasGlyph(c,0)) {
+            // Under the button and not in it: some draw their sign on their own layer.
+            CGRect glyph = [c convertRect:PVGlassGlyphRect((UIControl *)c) toView:v];
+            CGFloat side = 36;
+            CGRect at = CGRectMake(round((CGRectGetMidX(glyph)-side/2)*2)/2,round((CGRectGetMidY(glyph)-side/2)*2)/2,side,side);
+            PVPane *disc = objc_getAssociatedObject(c,&discKey);
+            if (!disc) {
+                disc = [PVPane new];
+                objc_setAssociatedObject(c,&discKey,disc,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                if (!searchSigns) searchSigns = NSHashTable.weakObjectsHashTable;
+                [searchSigns addObject:disc];
+            }
+            if (disc.superview != v) [v insertSubview:disc belowSubview:c];
+            if (!CGRectEqualToRect(disc.frame,at)) disc.frame = at;
+            disc.layer.cornerRadius = side/2;
+            disc.hidden = NO;
+            continue;
+        }
+        if (depth < 5) searchDiscs(c,bar,depth+1);
+    }
+}
 // Zalo's search field paints a flat dark picture behind the words.
 static void glassSearchField(UIViewController *vc) {
+    BOOL typing = PVXSearchIsEditing(vc);
     // The bar's content sits inside the navigation bar, not directly in the navigation view.
     NSMutableArray<UIView *> *bars = [NSMutableArray arrayWithArray:vc.navigationController.viewIfLoaded.subviews];
     [bars addObjectsFromArray:vc.navigationController.navigationBar.subviews];
@@ -3692,7 +3889,39 @@ static void glassSearchField(UIViewController *vc) {
             if (PVGlassCapsuleBehind(field)) dropBacking(field);
             else backing(field,sub.frame,sub.bounds.size.height/2,YES);
         }
+        if (typing && !PVGlassCapsuleBehind(field)) searchDiscs(bar,bar,0);
     }
+}
+// "Tải xuống", "Phát" on the pictures and films of a chat, "Huỷ" in the ring of a transfer: a
+// round dark plate each, painted anew by Zalo whenever the button changes its state.
+void PVXGlassRound(UIView *button) {
+    static char plateKey;
+    CGSize size = button.bounds.size;
+    PVPane *pane = objc_getAssociatedObject(button,&backingKey);
+    UIColor *was = objc_getAssociatedObject(button,&plateKey);
+    UIColor *fill = button.layer.backgroundColor ? [UIColor colorWithCGColor:button.layer.backgroundColor] : nil;   // Zalo paints the layer
+    if (!was && !fill) return;
+    BOOL fits = button.window && size.width >= 28 && size.width <= 56 && fabs(size.width-size.height) < 1 && button.layer.cornerRadius >= size.width*.45;
+    if (!fits || !liquidOn() || PVXPlainLook(button,NO)) {
+        if (was && button.window) {
+            if (pane) dropBacking(button);
+            button.backgroundColor = was;
+            objc_setAssociatedObject(button,&plateKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        return;
+    }
+    CGFloat r=0,g=0,b=0,a=0;
+    BOOL dark = [fill getRed:&r green:&g blue:&b alpha:&a] && a >= .3 && a < .95 && MAX(r,MAX(g,b)) < .2;
+    if (dark) objc_setAssociatedObject(button,&plateKey,was = fill,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (!was || (!dark && a > .02)) return;
+    unanimated(^{
+        if (dark) { button.backgroundColor = UIColor.clearColor; button.layer.backgroundColor = nil; }
+        PVPane *mine = backing(button,button.bounds,size.width/2,YES);
+        if (mine.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) mine.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        static UIColor *smoke; static dispatch_once_t once;
+        dispatch_once(&once,^{ smoke = [UIColor colorWithWhite:0 alpha:.3]; });   // a white sign over any picture
+        [mine stain:smoke];
+    });
 }
 // Zalo's filter chips ("Tất cả / Bạn bè / OA" and the like). The one that is
 // chosen keeps a thinned fill, so it still reads as chosen through the glass.
@@ -4082,16 +4311,18 @@ void PVXGlassBadge(UIView *badge) {
     UIColor *color = badgeFill(badge);
     if (!color) color = greyBadge(badge);   // painted grey again under the glass: off again
     if (color) {
-        id effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(c, @selector(effectWithStyle:), 0);
-        if (![effect isKindOfClass:UIVisualEffect.class] || ![effect respondsToSelector:NSSelectorFromString(@"setTintColor:")]) return;
-        [effect setValue:color forKey:@"tintColor"];
         badge.layer.borderWidth = 0;   // Zalo's dark ring around it
         if (!glass) {
+            id effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(c, @selector(effectWithStyle:), 0);
+            if (![effect isKindOfClass:UIVisualEffect.class]) return;
             glass = [[UIVisualEffectView alloc] initWithEffect:effect];
             glass.userInteractionEnabled = NO;
             glass.clipsToBounds = YES;
             objc_setAssociatedObject(badge,&glassKey,glass,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        } else glass.effect = effect;
+        }
+        // Its colour lies on the glass. Zalo paints a badge again at every change of its number,
+        // and new glass each time was a blink.
+        if (![glass.contentView.backgroundColor isEqual:color]) glass.contentView.backgroundColor = color;
     }
     if (!glass) return;
     if (glass.superview != badge) [badge insertSubview:glass atIndex:0];
@@ -4207,6 +4438,31 @@ void PVXGlassStickerTab(UIView *tab) {
         backing(mark,mark.bounds,MIN(12,side/2),YES);
     });
 }
+// The page behind a held row or message was dimmed so far that glass over it had nothing to show.
+// Half as dark is enough to set the menu off. YES where the page is dimmed at all.
+static BOOL softDim(UIView *menu) {
+    static char dimKey;
+    UIWindow *w = menu.window;
+    if (!w || !liquidOn()) return NO;
+    CGSize screen = w.bounds.size;
+    NSMutableArray<UIView *> *near = [menu.subviews mutableCopy];
+    for (UIView *up = menu; up && up != w; up = up.superview) { [near addObject:up]; [near addObjectsFromArray:up.superview.subviews]; }
+    BOOL dim = NO;
+    for (UIView *v in near) {
+        CGFloat r=0,g=0,b=0,a=0;
+        if (v.hidden || v.bounds.size.width < screen.width*.95 || v.bounds.size.height < screen.height*.95 || [v isKindOfClass:UIImageView.class] ||
+            [v isKindOfClass:UIVisualEffectView.class] || [NSStringFromClass(v.class) hasPrefix:@"PV"]) continue;
+        if (![[v.backgroundColor resolvedColorWithTraitCollection:v.traitCollection] getRed:&r green:&g blue:&b alpha:&a] || a < .2 || MAX(r,MAX(g,b)) > .12) continue;
+        if (a > .97) {                                    // black itself, seen through as a view
+            if (v.subviews.count || v.alpha < .5 || v.alpha > .95) continue;
+            v.backgroundColor = [UIColor colorWithWhite:0 alpha:.46/v.alpha];
+        } else if (a > .5) v.backgroundColor = [UIColor colorWithWhite:0 alpha:.46];
+        else if (!objc_getAssociatedObject(v,&dimKey)) { if (a >= .3) dim = YES; continue; }
+        objc_setAssociatedObject(v,&dimKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        dim = YES;
+    }
+    return dim;
+}
 // The "+" menu and other bubble menus: glass in place of the solid card.
 void PVXGlassMenu(UIView *menu) {
     PVPane *pane = objc_getAssociatedObject(menu,&backingKey);
@@ -4224,7 +4480,7 @@ void PVXGlassMenu(UIView *menu) {
         v.backgroundColor = UIColor.clearColor;
         v.opaque = NO;
     }
-    [backing(menu,menu.bounds,radius,YES) words];
+    [backing(menu,menu.bounds,radius,YES) wordsAt:softDim(menu) ? 0 : 1];
 }
 // Zalo's list in such a menu begins and ends with an empty strip a few points high, painted in the
 // menu's own colour. Too low to count as a part of the card, both stayed solid on the glass: a
@@ -4287,8 +4543,62 @@ UIImage *PVXHeldRow(UIImage *shot, UIView *row) {
         [shot drawInRect:CGRectMake(0,0,shot.size.width,shot.size.height)];
     }];
 }
+// That picture is a little smaller than the row, and the row stayed under it: with glass in place of
+// a solid list its edge and the end of its time stood out all round. The row is out of sight for as
+// long as its picture is up, and back as soon as the picture begins to fade.
+@interface PVHeldRow : NSObject
+@property(nonatomic,weak) UIView *row;
+@property(nonatomic,weak) id owner;
+@property(nonatomic) CGPoint at;
+@property(nonatomic) CFTimeInterval began;
+@property(nonatomic,strong) CALayer *mask;
+@property(nonatomic,strong) CADisplayLink *link;
+@end
+static PVHeldRow *heldRow;
+static UIView *heldPicture(id owner) {
+    Ivar ivar = owner ? class_getInstanceVariable(object_getClass(owner),"$__lazy_storage_$_snapshotView") : NULL;
+    if (!ivar) return nil;
+    id value = (__bridge id)*(void **)((char *)(__bridge void *)owner+ivar_getOffset(ivar));
+    return [value isKindOfClass:UIImageView.class] ? value : nil;
+}
+@implementation PVHeldRow
+- (void)show:(BOOL)on {
+    UIView *row = self.row;
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    if (on) { if (self.mask && row.layer.mask == self.mask) row.layer.mask = nil; }
+    else if (row && !row.layer.mask) { if (!self.mask) self.mask = [CALayer layer]; row.layer.mask = self.mask; }
+    [CATransaction commit];
+}
+- (void)end {
+    [self show:YES];
+    [self.link invalidate]; self.link = nil;
+    if (heldRow == self) heldRow = nil;
+}
+- (void)tick {
+    UIView *row = self.row, *picture = heldPicture(self.owner);
+    BOOL up = picture.window && !picture.hidden && picture.alpha > .05;
+    BOOL same = row.window && hypot(row.frame.origin.x-self.at.x,row.frame.origin.y-self.at.y) < 1;   // not given to another chat meanwhile
+    if (up && same) { if (!self.mask) [self show:NO]; return; }
+    if (self.mask || !row || CACurrentMediaTime()-self.began > 1) [self end];
+}
+@end
+void PVXHoldRow(id owner, UIView *row) {
+    if (![row isKindOfClass:UIView.class] || !row.window || !liquidOn() || !appWallOn()) return;
+    [heldRow end];
+    PVHeldRow *held = [PVHeldRow new];
+    held.row = row; held.owner = owner; held.at = row.frame.origin; held.began = CACurrentMediaTime();
+    heldRow = held;
+    held.link = [CADisplayLink displayLinkWithTarget:held selector:@selector(tick)];
+    [held.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    [held tick];
+    static int said;
+    if (said++ < 6) PVLog(@"ui: cover extra=heldrow away=%d", held.mask != nil);
+}
+// Zalo takes the picture again when the theme changes: the row has to be there for that.
+void PVXHeldRowSeen(BOOL seen) { if (heldRow.mask) [heldRow show:seen]; }
 // Long-press menus, confirm dialogs and the notices after them: each solid card
 // gets glass, the dimmed screen around it stays as it is.
+static NSInteger cardsLevel = 1;
 static BOOL cardsOverWords;   // a dialog or a menu, not a card that is part of the page
 static void glassCards(UIView *v, CGFloat cardWidth, int depth) {
     if (depth > 9 || v.hidden || [v isKindOfClass:PVPane.class] || [v isKindOfClass:UILabel.class] ||
@@ -4306,7 +4616,7 @@ static void glassCards(UIView *v, CGFloat cardWidth, int depth) {
         v.opaque = NO;
         if (!cardWidth || (carded && !part)) {
             PVPane *card = backing(v,v.bounds,radius,YES);
-            if (cardsOverWords) [card words];
+            if (cardsOverWords) [card wordsAt:cardsLevel];
             cardWidth = size.width;
         }
     }
@@ -4315,6 +4625,7 @@ static void glassCards(UIView *v, CGFloat cardWidth, int depth) {
 void PVXGlassDialog(UIView *dialog) {
     if (!dialog.window || !liquidOn()) return;
     cardsOverWords = YES;
+    cardsLevel = [NSStringFromClass(dialog.class) isEqualToString:@"ContextMenuView"] && softDim(dialog) ? 0 : 1;
     glassCards(dialog,0,0);
     cardsOverWords = NO;
 }
@@ -4323,6 +4634,19 @@ static BOOL holdsWeb(UIView *v, int depth) {
     if ([NSStringFromClass(v.class) hasPrefix:@"WK"]) return YES;
     if (depth > 0) for (UIView *sub in v.subviews) if (holdsWeb(sub,depth-1)) return YES;
     return NO;
+}
+// A thin fill of a card and the same thin fill again on each of its rows: the rows came out
+// lighter than the card around them, in stripes. The card's is enough.
+static void oneFill(UIView *v, UIView *card, CGFloat alpha, int depth) {
+    if (depth > 26 || v.hidden || [v isKindOfClass:PVPane.class] || [v isKindOfClass:UIVisualEffectView.class] || [v isKindOfClass:UILabel.class] || [v isKindOfClass:UIImageView.class]) return;
+    CGColorRef raw = v.layer.backgroundColor;
+    CGFloat r=0,g=0,b=0,a=0;
+    BOOL thin = raw && [[UIColor colorWithCGColor:raw] getRed:&r green:&g blue:&b alpha:&a] && a > .03 && a <= .5 && MAX(r,MAX(g,b))-MIN(r,MIN(g,b)) < .08;
+    if (thin && v.bounds.size.height >= 24 && v.bounds.size.width >= 120) {
+        if (card && ![v isKindOfClass:UIControl.class] && v.bounds.size.width >= card.bounds.size.width*.9 && fabs(a-alpha) < .12) { v.backgroundColor = UIColor.clearColor; v.layer.backgroundColor = nil; }
+        else { card = v; alpha = a; }
+    }
+    for (UIView *sub in v.subviews) oneFill(sub,card,alpha,depth+1);
 }
 void PVXGlassSheet(UIView *surface) {
     static char laterKey;
@@ -4337,7 +4661,7 @@ void PVXGlassSheet(UIView *surface) {
     }
     unanimated(^{
         NSMutableArray<UIView *> *solid = [NSMutableArray array];
-        solidParts(surface,size.width,solid,10);
+        solidParts(surface,size.width,solid,20);
         for (UIView *v in solid) {
             if ([v isKindOfClass:UIControl.class]) { pillFill(v); continue; }   // a grey button stays a button
             v.backgroundColor = UIColor.clearColor; v.layer.backgroundColor = nil; v.opaque = NO;
@@ -4348,17 +4672,49 @@ void PVXGlassSheet(UIView *surface) {
         if (CGRectGetMaxY([surface convertRect:frame toView:w]) >= w.bounds.size.height-1) frame.size.height += radius;
         [backing(surface,frame,radius,YES) words];
     });
+    unanimated(^{ oneFill(surface,nil,0,0); });
     if (!sheets) sheets = NSHashTable.weakObjectsHashTable;
     [sheets addObject:surface];
     if (objc_getAssociatedObject(surface,&laterKey)) return;
     objc_setAssociatedObject(surface,&laterKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     __weak UIView *weak = surface;   // its page is filled in while it rises
-    for (NSNumber *wait in @[ @0.05, @0.25, @0.6 ])
+    for (NSNumber *wait in @[ @0.05, @0.25, @0.6, @1.2, @2.4 ])
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(wait.doubleValue*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
             UIView *sheet = weak;
-            if (wait.doubleValue > .5 && sheet) objc_setAssociatedObject(sheet,&laterKey,@NO,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            if (wait.doubleValue > 2 && sheet) objc_setAssociatedObject(sheet,&laterKey,@NO,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             if (sheet) PVXGlassSheet(sheet);
         });
+}
+
+#pragma mark - Pages drawn by Zalo's server
+
+// A part of such a page was drawn anew, with its solid grounds. Only the pages that carry our
+// glass or wallpaper are looked at: a sheet, the search.
+void PVXZinsPart(UIView *part) {
+    static NSHashTable<UIView *> *fresh;
+    static BOOL waiting;
+    if (!liquidOn() && !appWallOn()) return;
+    if (!fresh) fresh = NSHashTable.weakObjectsHashTable;
+    [fresh addObject:part];
+    if (waiting) return;
+    waiting = YES;
+    dispatch_async(dispatch_get_main_queue(),^{
+        waiting = NO;
+        NSArray<UIView *> *parts = fresh.allObjects;
+        [fresh removeAllObjects];
+        UIView *search = searchUp.viewIfLoaded;
+        BOOL searching = NO;
+        NSMutableArray<UIView *> *found = [NSMutableArray array];
+        for (UIView *v in parts) {
+            if (!v.window) continue;
+            for (UIView *up = v; up; up = up.superview) {
+                if (up == search) { searching = YES; break; }
+                if ([sheets containsObject:up]) { if (![found containsObject:up]) [found addObject:up]; break; }
+            }
+        }
+        if (searching && appWallOn()) unanimated(^{ repaint(search); });
+        for (UIView *host in found) PVXGlassSheet(host);
+    });
 }
 
 // The round buttons beside a message (heart, share, who reacted) and the download
@@ -4775,6 +5131,52 @@ void PVXGlassMenuBar(UIView *bar) {
         PVInkTree(bar);
     });
 }
+// The menu of a shop or an official account, in the place of the composer. The strip, the button
+// that goes back to the keyboard and each choice have a solid ground of their own.
+static void bareGrounds(UIView *v, int depth) {
+    if ([v isKindOfClass:PVPane.class] || [v isKindOfClass:PVWallSlice.class] || [v isKindOfClass:UILabel.class] || [v isKindOfClass:UIImageView.class]) return;
+    if (greyFill(v)) { if (v.bounds.size.width <= 2 || v.bounds.size.height <= 2) v.alpha = .35; else dropFill(v); }
+    if (depth > 0) for (UIView *sub in v.subviews) bareGrounds(sub,depth-1);
+}
+void PVXGlassShopMenu(UIView *bar) {
+    CGSize size = bar.bounds.size;
+    if (!bar.window || !liquidOn() || !(chatWallOn() || appWallOn()) || PVXPlainLook(bar,YES) || size.height < 30 || size.height > 80 || size.width < bar.window.bounds.size.width*.8) return;
+    unanimated(^{
+        bareGrounds(bar,4);
+        UIView *board = bar.superview;
+        if (board.bounds.size.height <= 140 && greyFill(board)) dropFill(board);
+        // Under the menu Zalo lays a plain view in its footer colour, down to the edge of the screen.
+        // It does not move with the menu: from the middle of it on, the page was a solid strip.
+        for (UIView *foot in board.subviews) {
+            CGRect f = foot.frame;
+            if (foot == bar || foot.class != UIView.class || foot.hidden || foot.subviews.count || f.size.width < size.width*.95 ||
+                f.size.height < 20 || f.size.height > 160 || fabs(CGRectGetMinY(f)-CGRectGetMinY(bar.frame)) > 60 || !greyFill(foot)) continue;
+            dropFill(foot);
+            static int said;
+            if (said++ < 6) PVLog(@"ui: cover extra=shopstrip height=%.0f off=%.0f",f.size.height,fabs(CGRectGetMinY(f)-CGRectGetMinY(bar.frame)));
+        }
+        [backing(bar,CGRectInset(bar.bounds,6,3),(size.height-6)/2,YES) wordsAt:2];
+        PVInkTree(bar);
+        // The choices that open over one of them.
+        for (UIView *list in board.subviews) {
+            if (list == bar || [list isKindOfClass:PVPane.class] || list.layer.cornerRadius <= 0 || list.bounds.size.width < 60 || list.bounds.size.height < 30 ||
+                (!greyFill(list) && !objc_getAssociatedObject(list,&backingKey))) continue;
+            BOOL choices = NO;
+            for (UIView *sub in list.subviews) if ([sub isKindOfClass:UIScrollView.class] || [sub isKindOfClass:UIButton.class]) choices = YES;
+            if (!choices) continue;
+            bareGrounds(list,4);
+            PVPane *pane = backing(list,list.bounds,MAX(12,list.layer.cornerRadius),YES);
+            pane.autoresizingMask = UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+            [pane wordsAt:1];
+        }
+    });
+}
+void PVXShopMenuSoon(UIView *bar) {
+    PVXGlassShopMenu(bar);
+    __weak UIView *weak = bar;
+    for (NSNumber *wait in @[ @0.0, @0.3 ])
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(wait.doubleValue*NSEC_PER_SEC)),dispatch_get_main_queue(),^{ if (weak) PVXGlassShopMenu(weak); });
+}
 // The black ring between a profile picture and the page.
 void PVXProfileFace(UIView *face) {
     if (!face.window || !liquidOn() || !appWallOn()) return;
@@ -4893,7 +5295,7 @@ void PVXGlassFunction(UIView *cell) {
     if (!on) {
         if (!cell.window) return;
         if (source) view.image = source;
-        if (source) paneUnder(view,view.bounds.size.height/2).hidden = YES;
+        if (source) noUnder(view);
         return;
     }
     static NSMapTable<UIImage *,UIImage *> *known;   // neither side is kept alive by it
@@ -4937,13 +5339,14 @@ void PVXGlassFunction(UIView *cell) {
         CGSize s = view.bounds.size;
         if (hue && s.width >= 24 && fabs(s.width-s.height) < 3)
             [paneUnder(view,MIN(s.width,s.height)/2) stain:hue];
-        else paneUnder(view,s.height/2).hidden = YES;
+        else noUnder(view);
     });
-    // Pictures from the network come after the board is laid out.
+    // Pictures from the network come after the board is laid out. Looked for often at first: a
+    // disc that is there already and only then turns to glass is a blink.
     if (hue || objc_getAssociatedObject(cell,&waitKey)) return;
     objc_setAssociatedObject(cell,&waitKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     __weak UIView *weak = cell;
-    for (NSNumber *wait in @[ @.3, @1.2 ])
+    for (NSNumber *wait in @[ @.03, @.08, @.16, @.3, @.6, @1.2 ])
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(wait.doubleValue*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
             UIView *again = weak;
             if (again.window) PVXGlassFunction(again);
@@ -5028,7 +5431,8 @@ void PVXGlassQuote(UIView *quote) {
         quote.opaque = NO;
         quote.layer.mask = nil;   // system glass does not draw inside a mask or a faded view
         if (quote.alpha > .8) quote.alpha = 1;   // fading out: leave it
-        [backing(quote,CGRectInset(quote.bounds,6,2),MIN(16,(size.height-4)/2),YES) dense];
+        // Clear glass let the words of the chat stand among its own: two lines that could not be read.
+        [backing(quote,CGRectInset(quote.bounds,6,2),MIN(16,(size.height-4)/2),YES) wordsAt:2];
         PVInkTree(quote);
     });
     if (!sheets) sheets = NSHashTable.weakObjectsHashTable;
@@ -5141,8 +5545,9 @@ static BOOL glassAddFriend(UIView *cell, UIViewController *vc) {
 // Round buttons on a page ("Tìm tin nhắn", "Tắt thông báo"): the disc turns into glass.
 static CGRect disc(UIView *v, BOOL hide);
 // Glass under a view and not in it: a picture is drawn below its own subviews.
+static char underKey;
+static void noUnder(UIView *v) { ((PVPane *)objc_getAssociatedObject(v,&underKey)).hidden = YES; }
 static PVPane *paneUnder(UIView *v, CGFloat radius) {
-    static char underKey;
     PVPane *pane = objc_getAssociatedObject(v,&underKey);
     if (!pane) { pane = [PVPane new]; objc_setAssociatedObject(v,&underKey,pane,OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
     [pane useGlass];
@@ -5381,13 +5786,28 @@ static void watchStalls(void) {
                 if (activity == kCFRunLoopAfterWaiting) { woke = now; ownCost = 0; return; }
                 CFTimeInterval busy = woke ? now-woke : 0;
                 woke = 0;
-                if (busy < .2 || busy > 10 || logged >= 40 ||
+                // A list that is moving shows far shorter stops: dropped frames, told once a minute.
+                static int late16, late33, late100; static CFTimeInterval since; static double ownMoving;
+                UIScrollView *list = latestMoving;
+                BOOL moving = list.window && (list.isDragging || list.isDecelerating);
+                if (moving && busy < 10) {
+                    if (since <= 0) since = now;
+                    if (busy > .016) { late16++; ownMoving += ownCost; }
+                    if (busy > .033) late33++;
+                    if (busy > .1) late100++;
+                }
+                if (since > 0 && now-since > 60) {
+                    static int minutes;
+                    if (late33 && minutes++ < 60) PVLog(@"perf: scroll over16=%d over33=%d over100=%d own=%.0f",late16,late33,late100,ownMoving*1000);
+                    since = 0; late16 = late33 = late100 = 0; ownMoving = 0;
+                }
+                if (busy < (moving ? .1 : .2) || busy > 10 || logged >= 60 ||
                     UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
                 logged++;
                 UIViewController *top = UIApplication.sharedApplication.keyWindow.rootViewController;
                 if ([top isKindOfClass:UITabBarController.class]) top = ((UITabBarController *)top).selectedViewController;
                 if ([top isKindOfClass:UINavigationController.class]) top = ((UINavigationController *)top).topViewController;
-                PVLog(@"perf: main busy %.0f ms own=%.0f at %@", busy*1000, ownCost*1000, NSStringFromClass(top.class));
+                PVLog(@"perf: main busy %.0f ms own=%.0f at %@%@", busy*1000, ownCost*1000, NSStringFromClass(top.class), moving ? @" moving" : @"");
             });
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, kCFRunLoopCommonModes);
         CFRelease(observer);
@@ -6324,6 +6744,8 @@ static BOOL glassView(UIView *v) {
     return [v isKindOfClass:PVPane.class] || [name isEqualToString:@"PVGlassLook"] || ([v isKindOfClass:UIVisualEffectView.class] && ((UIVisualEffectView *)v).effect) || [name containsString:@"LiquidLens"];
 }
 static NSString *glassUnder(UIView *v, int depth) {
+    // The mod's own buttons have iOS's glass style: iOS draws it without a view of its own.
+    if ([v isKindOfClass:UIButton.class] && [NSStringFromClass(v.class) hasPrefix:@"PV"] && ((UIButton *)v).configuration) return @"của iOS";
     for (UIView *sub in v.subviews) if (glassView(sub)) return @"trong nút";
     if (depth > 0) for (UIView *sub in v.subviews) if (!sub.hidden && glassUnder(sub,depth-1)) return @"trong nút";
     return nil;
@@ -6351,6 +6773,12 @@ static NSString *callOf(UIControl *c) {
     }
     return nil;
 }
+// Zalo's own colour stays under the piece of wallpaper on a header: that is no bare plate.
+static BOOL wallOver(UIView *v, int depth) {
+    for (UIView *sub in v.subviews)
+        if (!sub.hidden && ([sub isKindOfClass:PVWallSlice.class] || (depth > 0 && wallOver(sub,depth-1)))) return YES;
+    return NO;
+}
 static void listButtons(UIView *v, UIWindow *w, int depth, int *left, int *count, int *bare, NSMutableString *out) {
     if (depth > 60 || --*left < 0 || *count >= 170 || v.hidden || v.alpha < .02 || [v isKindOfClass:UIVisualEffectView.class] || [v isKindOfClass:PVPane.class] || [v isKindOfClass:UITabBar.class]) return;
     BOOL control = [v isKindOfClass:UIControl.class], tap = NO;
@@ -6361,6 +6789,7 @@ static void listButtons(UIView *v, UIWindow *w, int depth, int *left, int *count
         BOOL solid = NO;
         NSString *fill = fillOf(v,v.bounds.size,3,&solid);
         NSString *glass = glassUnder(v,3) ?: glassBehind(v), *picture = pictureOf(v,3), *call = control ? callOf((UIControl *)v) : nil;
+        if (solid && !glass && [v isKindOfClass:UINavigationBar.class] && wallOver(v,3)) glass = @"hình nền";
         if (solid && !glass) ++*bare;
         ++*count;
         [out appendFormat:@"  %@ %@ %.0f,%.0f %.0fx%.0f nền=%@%@%@%@ kính=%@%@ trong %@\n",control ? @"nút" : @"chạm",NSStringFromClass(v.class),r.origin.x,r.origin.y,r.size.width,r.size.height,

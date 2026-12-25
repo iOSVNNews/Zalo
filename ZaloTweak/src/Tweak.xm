@@ -45,6 +45,9 @@
 #import "PVUtility.h"
 #import "PVMedia.h"
 #import "PVOriginal.h"
+#import "PVRemote.h"
+#import "PVComments.h"
+#import "PVHelp.h"
 #import "PVLog.h"
 #import "PVCallVideo.h"
 #import <Metal/Metal.h>
@@ -709,7 +712,21 @@ static BOOL gPVCallConfirmed;
 %end
 
 %hook _TtC13ZAContextMenu31ZAContextMenuInteractionManager
-- (UIImage *)snapshotImageFromView:(UIView *)view { return PVXHeldRow(%orig, view); }
+- (UIImage *)snapshotImageFromView:(UIView *)view {
+    PVXHeldRowSeen(YES);
+    UIImage *shot = PVXHeldRow(%orig, view);
+    PVXHeldRowSeen(NO);
+    return shot;
+}
+- (BOOL)showWithTarget:(id)target actions:(id)actions fromCell:(id)cell hostScrollView:(id)list snapshotOrigin:(CGPoint)origin currentCellProvider:(id)provider {
+    BOOL up = %orig;
+    if (up) PVXHoldRow(self, cell);
+    return up;
+}
+%end
+
+%hook CustomizeSectionIndexView
+- (void)setIndexes:(id)indexes isForce:(BOOL)force { PVXHoldIndex((UIView *)self); %orig; PVXGlassIndex((UIView *)self); }
 %end
 
 %hook ZDSSpacingView
@@ -847,6 +864,12 @@ static BOOL gMenuOpening;
 %end
 %hook ZAFeedReactionManager
 - (void)reactionPanel:(id)panel didTapReactionID:(long long)number { PVSuperPost(self, number); %orig; }
+%end
+%hook ZINSIOSParagraphView
+- (void)reloadView { %orig; PVXZinsPart((UIView *)self); }
+%end
+%hook ZINSIOSTextElementView
+- (void)reloadView { %orig; PVXZinsPart((UIView *)self); }
 %end
 %hook UXStoryMediaPage
 - (void)storyReactionBar:(id)bar didSelectReactionId:(id)number sourceView:(id)view { PVSuperStory((UIView *)bar, number); %orig; }
@@ -1119,6 +1142,18 @@ static BOOL gMenuOpening;
 - (void)layoutSubviews { %orig; PVXGlassAsk((UIView *)self, NO); }
 - (void)updateBackGroundCellWithEntity:(id)entity { %orig; PVXGlassAsk((UIView *)self, YES); }
 %end
+%hook MenuBar
+- (void)layoutSubviews { %orig; PVXGlassShopMenu((UIView *)self); }
+// It is laid out before it is on the screen, and its choices are put in later still.
+- (void)didMoveToWindow { %orig; if (((UIView *)self).window) PVXShopMenuSoon((UIView *)self); }
+- (void)layoutMenuItemsWithMenuEntityArray:(id)entities { %orig; PVXShopMenuSoon((UIView *)self); }
+- (void)updateSwitchBtn:(BOOL)shown { %orig; PVXShopMenuSoon((UIView *)self); }
+- (void)addSubMenuToMenu:(id)menu { %orig; PVXShopMenuSoon((UIView *)self); }
+%end
+%hook _TtC14ZAGlobalSearch28ZAGlobalSearchViewController
+- (void)viewDidLoad { PVXSearchComing(); %orig; }
+- (void)viewWillAppear:(BOOL)animated { PVXSearchComing(); %orig; }
+%end
 %hook ContactMenuBar
 - (void)layoutSubviews { %orig; PVXGlassMenuBar((UIView *)self); }
 %end
@@ -1155,6 +1190,9 @@ static BOOL gMenuOpening;
 %end
 
 %hook SettingUI40TableViewController
+// Its header is cleared and painted again as its search opens and closes, like the one of the chats.
+- (void)showSearchView:(id)sender { PVXSearchComing(); %orig; }
+- (void)hideSearchView:(id)sender { PVXSearchComing(); %orig; }
 - (void)smartSearchControllerViewWillAppear:(id)search {
     %orig;
     PVXSettingsSearch((UIViewController *)self, YES);
@@ -1174,6 +1212,7 @@ static BOOL gMenuOpening;
     dispatch_async(dispatch_get_main_queue(), ^{ PVGlassPrune(); });
 }
 - (void)viewWillAppear:(BOOL)animated {
+    PVXSearchComing();
     %orig;
     PVXSettingsSearch((UIViewController *)self, NO);
     [PVBookUI addSettingsCardTo:(UIViewController *)self];
@@ -1892,6 +1931,10 @@ static void PVCloseWeb(UIViewController *vc, int tries) {
 %hook ChatFooterActionView
 - (void)layoutViews { %orig; PVXGlassFooter((UIView *)self); }
 %end
+%hook ZDSButton
+- (void)layoutSubviews { %orig; PVXGlassRound((UIView *)self); }
+- (void)_zdsUpdateBackgroundColor { %orig; PVXGlassRound((UIView *)self); }
+%end
 %hook InputFunctionCell
 - (void)layoutSubviews { %orig; PVXGlassFunction((UIView *)self); }
 %end
@@ -1938,7 +1981,7 @@ static void PVCloseWeb(UIViewController *vc, int tries) {
 - (void)zinstantActionListView:(id)view didUpdateViewWithRoot:(id)root { %orig; PVXStatusPage((UIViewController *)self); }
 %end
 %hook ZINSIOSView
-- (void)reloadView { %orig; PVXStatusPart(); }
+- (void)reloadView { %orig; PVXStatusPart(); PVXZinsPart((UIView *)self); }
 %end
 %hook TimeTableItemCell
 - (void)layoutSubviews { %orig; PVXGlassDay((UIView *)self); }
@@ -2383,6 +2426,29 @@ static BOOL PVIsChatScreen(UIViewController *vc) {
     return base && [vc isKindOfClass:base];
 }
 
+// Comments of Nhật ký that somebody took back (PVComments).
+%hook SocialDataParser
++ (id)parseCommentDictionary:(NSDictionary *)sent atIndex:(long long)index numTotal:(long long)total {
+    id entity = %orig;
+    PVCommentsParsed(entity, sent);
+    return entity;
+}
+%end
+%hook FeedCommentManager
++ (void)getAndParseFeedCommentListByFeedId:(NSString *)post lastComment:(NSString *)last parentFeedMemoryId:(id)memory sourceType:(long long)source success:(PVCommentsDone)done failure:(id)failure {
+    %orig(post, last, memory, source, PVCommentsPage(post, last, done), failure);
+}
+%end
+%hook PhotoCommentManager
++ (void)getAndParsePhotoCommentListByPhotoId:(NSString *)photo sourceId:(id)from lastComment:(NSString *)last parentFeedMemoryId:(id)memory sourceType:(long long)source success:(PVCommentsDone)done failure:(id)failure {
+    %orig(photo, from, last, memory, source, PVCommentsPage(photo ? [@"p" stringByAppendingString:photo] : nil, last, done), failure);
+}
+%end
+%hook SingleRequestManager
++ (void)removeCommentOnFeed:(id)post comment:(id)comment feedMemoryId:(id)memory success:(id)done failure:(id)failure { PVCommentsForget(comment); %orig; }
++ (void)removeCommentByPhotoId:(id)photo commentId:(id)comment feedMemoryId:(id)memory sourceId:(id)from success:(id)done failure:(id)failure { PVCommentsForget(comment); %orig; }
+%end
+
 %hook _ZDSNavigationBarBackgroundView
 - (void)setBackgroundColor:(UIColor *)color { %orig(PVXHeaderColor((UIView *)self, color)); }
 - (void)layoutSubviews {
@@ -2495,6 +2561,7 @@ static int PVIgnoringTouches(void) { return UIApplication.sharedApplication.isIg
 #pragma clang diagnostic pop
 
 %ctor {
+    PVRemoteStart();   // what is switched off from afar is off before anything reads its settings
     PVGlassStartSystem();
     PVXApplyPendingRestore();   // a restored backup goes in place before Zalo opens its data
     PVXStart();
@@ -2503,6 +2570,8 @@ static int PVIgnoringTouches(void) { return UIApplication.sharedApplication.isIg
     PVXNoticesStart();
     PVWallVideoTidy();
     PVSeasonStart();
+    PVHelpStart();
+    PVAppIconStart();
     PVStyleStart();
     PVUStart();
     PVCrashStart();

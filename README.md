@@ -12,8 +12,40 @@
 
 Trên màn hình chính ứng dụng tên **Zalỏ**.
 
-## Mới nhất: 3.35.91
+## Mới nhất: 3.37.2
 
+- **Nói rõ vì sao không đổi được biểu tượng app:** khi Zalỏ được ký bằng cert của bundle khác, iOS từ chối thì trang Biểu tượng ứng dụng nói lý do và chỉ cách chọn biểu tượng lúc ký.
+- **Hỏi đáp** ngay trong Zalỏ Business: câu trả lời có sẵn trong app, tìm không dấu, có nút mở thẳng mục cần tìm.
+- **Gửi báo lỗi cho iOSVN:** ghi vài chữ, xem trước toàn bộ nội dung rồi bấm gửi. Nhật ký không có tên người, nội dung tin hay số tài khoản.
+- **Giữ bình luận bị xoá** ở Nhật ký: bình luận bạn đã xem mà sau đó bị xoá sẽ hiện lại đúng chỗ, có dấu "đã bị xoá". Tắt được trong Riêng tư › Nhật ký.
+- **Đặt lại mặc định:** đưa mọi cài đặt của Zalỏ về như lúc mới cài, hoàn tác được. Tin nhắn, sổ khách, mẫu trả lời, chat đã khoá và bản ghi âm giữ nguyên.
+- **Đổi biểu tượng ứng dụng ổn định hơn:** bấm nhanh nhiều cái thì cái cuối cùng được chọn, iOS bận thì tự thử lại lâu hơn, biểu tượng đã chọn bị mất thì tự đặt lại.
+- **Nội dung tự cập nhật:** câu trả lời mới, tin về bản mới và việc tạm tắt một tính năng đang lỗi không cần cài lại IPA. Chỉ tải chữ có chữ ký của iOSVN, không gửi gì của bạn đi, tắt được trong Hỏi đáp.
+- **Dưới thanh menu Shopee hết dải đen đặc.** Zalo lót một tấm nền riêng dưới thanh, chạy xuống tận đáy màn hình. Giờ chỗ đó thấy hình nền như các đoạn chat khác.
+- **Nhấn giữ đoạn chat không còn khung đôi.** Hàng gốc ẩn đi khi hàng nổi hiện lên, nên mép phải và chữ giờ không còn thò ra phía sau.
+- **Đầu trang đứng yên** khi mở đoạn chat đầu tiên sau khi vào app, khi mở cài đặt và khi mở, đóng ô tìm trong cài đặt.
+- **Tin nhắn của Official Account hết viền đen.** Thẻ có một đường viền tối riêng nằm lọt trong khung kính. Mod bỏ đường đó và cho kính ôm đúng thẻ, không kéo tràn hai mép màn hình.
+- **Thanh menu của Official Account thành kính.** 3.35.99 mới bỏ nền của thanh, ba nút bên trong vẫn có nền đặc riêng. Bảng lựa chọn mở ra từ thanh này cũng là kính.
+- **Mở tìm kiếm lần thứ hai:** hình nền ở đầu trang không còn tắt rồi hiện lại.
+- **Khung trả lời tin nhắn đọc rõ chữ.** Trước đây chữ trong đoạn chat xuyên qua khung, đè lên câu đang trả lời. Giờ khung là kính mờ.
+- **Bảng nhấn giữ tin nhắn và nhấn giữ đoạn chat thành kính thật.** Hai bảng từng gần như xám đặc vì lớp nền quá dày và trang phía sau bị làm tối quá mức. Các menu và bảng khác cũng trong hơn, có viền sáng của Liquid LS.
+- **Thanh menu của Official Account** (Shopee...) hết dải xám đặc.
+- **Gọn lại:** bỏ phần thay cảm xúc và kính ở trang tin đã thêm nhầm vào 3.35.97. Phần đó là của Facebook VN. Nền ở trang tìm kiếm và các chỗ khác giữ nguyên.
+- **Trang kết quả khi gõ tìm kiếm có hình nền**, không còn mảng xám đặc.
+- **Bảng lựa chọn trượt từ dưới lên:** hết sọc, từng dòng không còn sáng hơn khung quanh nó.
+- **Chạy trên Zalo mới nhất, 26.12.02.r1** (App Store ra sáng 25/12). Mọi chỗ mod bám vào Zalo đều đã dò lại, không chỗ nào mất.
+- **Hết văng app vài giây sau khi mở.** Lỗi của riêng 3.35.95: phần đếm nháy trong nhật ký ghi vào một tấm hình nền vừa bị bỏ đi.
+- **Mở tìm kiếm: hình nền ở đầu trang đứng yên.** 3.35.95 chưa nhận ra trang tìm kiếm nên hình nền vẫn chớp.
+- **Mở và đóng tìm kiếm: hình nền ở đầu trang không còn chớp.** Zalo xoá màu đầu trang rồi tô lại hai lần trong một giây, hình nền tắt bật theo.
+- **Bảng "•••" trong đoạn chat:** nút hiện kính gần như cùng lúc với hình, không còn đổi kiểu sau một phần ba giây.
+- **Thanh chữ cái ở Danh bạ** giữ nguyên tấm kính khi danh sách nạp lại.
+- **Thêm kính ở chỗ còn thiếu:** nút tròn tối trên ảnh và video trong đoạn chat, ô tìm kiếm cùng nút quay lại và mã QR khi đang gõ tìm.
+- **Nhật ký xuất ra đầy đủ hơn:** ghi khựng khi cuộn, lỗi đổi biểu tượng, sổ khách, dịch, tải video và lưu ghi âm (chỉ mã lỗi). Phần nháy chỉ tính những lần mắt nhìn thấy được, không còn báo nhầm.
+- **Kính bớt nháy ở mọi trang:** màu của kính (đỏ ở nút "Xóa", phần dày hơn ở thanh nổi, lớp khói của Liquid LS) giờ là một lớp riêng đứng yên bên dưới, giống cách đã chữa tên đoạn chat ở 3.35.90. Trước đây đổi màu là iOS dựng lại kính, dễ thấy chớp.
+- **Số tin chưa đọc không dựng lại kính** mỗi lần con số thay đổi.
+- **Hình nền video** giữ khung cũ lâu hơn khi máy bận, tránh hở một khoảng trống trước khi khung mới kịp hiện.
+- **Đổi tab nhanh: hình nền ở đầu trang không còn chớp.** Đổi tab làm máy bận khoảng một phần tư giây, lâu hơn quãng chờ của bản trước nên hình nền vẫn tắt rồi bật.
+- **Bớt nháy ở đầu trang, theo nhật ký máy thật:** vừa ra khỏi một đoạn chat mà mở ngay đoạn khác, viên kính sau tên không còn biến mất một thoáng. Hình nền ở đầu trang không còn tắt rồi bật khi đổi tab và khi vào ra đoạn chat. Thanh chữ cái ở Danh bạ giữ kính khi danh sách nạp lại.
 - **Bảng khi giữ vào một tên: hết hai thanh ở đầu và cuối bảng.** Danh sách trong bảng của Zalo có hai ô đệm mỏng tô màu đặc, giờ chúng trong suốt như phần còn lại.
 - **Tên đoạn chat ở đầu trang hết nháy khi vừa mở.** Trong video quay màn hình, viên kính sau tên nhảy qua lại giữa sáng và tối gần chục lần trong nửa giây đầu. Lớp tô tối của kính iOS chập chờn lúc trang đang trượt vào; giờ phần tối là một lớp riêng, luôn đứng yên.
 - **Giữ vào một tên trong Danh bạ hoặc danh sách đoạn chat: hết ám chữ.** Bảng hiện ra dùng kính mờ có nền riêng nên không còn đọc xuyên thấy tên bên dưới. Dòng đang giữ có nền che kín, tên, ảnh và nút gọi không còn hiện hai lần.

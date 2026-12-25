@@ -101,16 +101,36 @@ static NSString *PVPublicDiagnostics(NSString *raw) {
         else if ([body hasPrefix:@"ui: glass bubbles="]) event = body;
         else if ([body hasPrefix:@"ui: letterbar h="] || [body hasPrefix:@"ui: bubble fill="] || [body hasPrefix:@"ui: bubble image left state="]) event = body;
         // Video, hitch and tab lines: numbers, class names and Zalo's own tab names.
+        // Faults that were written down and then dropped here. Codes and names of code only: what
+        // iOS says of an error in words may hold a file's name, so the words stay behind.
+        else if ([body hasPrefix:@"export failed: "]) event = @"recording: export failed";
+        else if ([body hasPrefix:@"insert failed: "]) event = @"recording: insert failed";
+        else if ([body hasPrefix:@"writer still busy"]) event = @"recording: writer still busy";
+        else if ([body hasPrefix:@"book: reminder failed"]) event = @"book: reminder failed";
+        else if ([body hasPrefix:@"book: insert failed"]) event = @"book: insert failed";
+        else if ([body hasPrefix:@"translate: field refused"]) event = @"translate: field refused";
+        else if (body.length < 160 && [body rangeOfString:
+                 @"^(app icon: [A-Za-z0-9_-]{1,40} (set|failed [A-Za-z0-9._]{1,60} -?[0-9]{1,9})"
+                 @"|book: (cannot load, refusing to overwrite|notifications not allowed|save failed -?[0-9]{1,9})"
+                 @"|catalog: (cannot load, refusing to overwrite|save failed)"
+                 @"|season: [a-z0-9]{1,12} (comes down|quiet, the phone saves motion or power|failed, no (picture|window))"
+                 @"|accounts: (page opened direct=[01]|no navigation at [A-Za-z0-9_.]{1,90}|failed [A-Za-z]{1,60})"
+                 @"|translate: google status -?[0-9]{1,9} error -?[0-9]{1,9}"
+                 @"|video: download failed -?[0-9]{1,9}|ui: liquid ls=[01]"
+                 @"|perf: scroll over16=[0-9]{1,6} over33=[0-9]{1,6} over100=[0-9]{1,6} own=[0-9]{1,7})$"
+                 options:NSRegularExpressionSearch].location != NSNotFound) event = body;
         else if (body.length < 200 && [body rangeOfString:
                  @"^(video: file [0-9]{1,5}x[0-9]{1,5} [a-z0-9=. ]{1,80}"
                  @"|video: lighter ok=[01] [0-9]{1,5}x[0-9]{1,5} kb=[0-9]{1,9} to [0-9]{1,9} code=-?[0-9]{1,9}"
                  @"|video: paused, restarted reason=[A-Za-z0-9_.-]{1,60}"
-                 @"|perf: main busy [0-9]{1,6} ms at [A-Za-z0-9_.]{1,90}"
+                 @"|perf: main busy [0-9]{1,6} ms( own=[0-9]{1,6})? at [A-Za-z0-9_.]{1,90}( moving)?"
                  @"|tabs: (name at [0-9] was|label was|bar) [^\\[\\]]{1,100}"
                  @"|ui: colours once views=[0-9]{1,5} on=[01]|ui: briefcase x=-?[0-9]{1,5} y=-?[0-9]{1,5} bar=[0-9]{1,5} of=[0-9]{1,5}|ui: notices found=[0-9]{1,3}|ui: (gave way in|loop stopped at) [A-Za-z0-9_.]{1,90}"
                  @"|ui: solid [A-Za-z0-9_.]{1,90} [0-9]{1,4}x[0-9]{1,4} at [A-Za-z0-9_.]{1,90}"
                  @"|backup: videos=[0-9]{1,7} mb=[0-9]{1,7}"
                  @"|left groups: [A-Za-z0-9 ,.-]{1,90}"
+                 @"|comments: (kept [0-9]{1,4}|failed [A-Za-z]{1,60})"
+                 @"|app icon: (set|lost|failed [A-Za-z0-9._]{1,60} -?[0-9]{1,8}) [A-Za-z0-9_-]{1,40}"
                  @"|super: [a-z0-9]{1,8} set=[0-9]{1,2} picture=[01] (great|little)"
                  @"|ui: tabs moved from -?[0-9]{1,4} to [0-9]{1,4})$"
                  options:NSRegularExpressionSearch].location != NSNotFound) event = body;
@@ -133,7 +153,7 @@ static NSString *PVPublicDiagnostics(NSString *raw) {
         else if ([body hasPrefix:@"flick: "] && body.length < 420 && [body rangeOfString:
                  @"^flick: ((glass|wallpaper) (on and off|put back|two sizes) [0-9]{1,5}x[0-9]{1,5} in [A-Za-z0-9_.]{1,90} < [A-Za-z0-9_.()]{1,90} at [A-Za-z0-9_.-]{1,90} within [0-9.]{1,5} s"
                  @"|wallpaper film plays but is not drawn [0-9]{1,5}x[0-9]{1,5} picture=[01]"
-                 @"|header (open|back) n=[0-9]{1,2} gap=[0-9]{1,5}( [0-9]{1,5}ms=[A-Za-z0-9]{1,30}){0,12})$"
+                 @"|header (open|back) n=[0-9]{1,2} gap=[0-9]{1,5}( own=[0-9]{1,5})?( [0-9]{1,5}ms=[A-Za-z0-9]{1,30}){0,12})$"
                  options:NSRegularExpressionSearch].location != NSNotFound) event = body;
         // Wallpaper placement: class names and counts only.
         else if ([body hasPrefix:@"ui: cover "] && body.length < 160 &&

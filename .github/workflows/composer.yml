@@ -1,7 +1,7 @@
 name: Chat composer
 on:
   push:
-    branches: [gop/3.35.49, feature/original-photos, fix/composer-334, fix/wall-video-335, fix/glass-wallpaper-335, main]
+    branches: [gop/3.35.49, feature/original-photos, fix/composer-334, fix/wall-video-335, fix/glass-wallpaper-335, feature/noi-dung-tu-repo, main]
 permissions:
   contents: read
 jobs:
@@ -21,6 +21,9 @@ jobs:
             build/iphoneos/lib
             build/iphoneos/include
           key: pv-local-ios-7.1.6-1
+      - name: Check signed content
+        continue-on-error: true
+        run: bash AlbumTests/remote.sh
       - run: bash AlbumTests/media.sh iphoneos
       - name: Check PhotoKit integration
         run: |
@@ -132,7 +135,7 @@ jobs:
           set -euo pipefail
           sum="$(cut -d' ' -f1 "Zalo-$version.ipa.sha256")"
           cat > notes.md <<EOF
-          **Zalỏ** (Zalỏ Business) là bản Zalo tùy chỉnh dành cho iPhone của iOSVN, dựa trên Zalo 261202.1. Đây là bản không chính thức. Bạn cần ký lại IPA bằng chứng chỉ phù hợp trước khi cài đặt.
+          **Zalỏ** (Zalỏ Business) là bản Zalo tùy chỉnh dành cho iPhone của iOSVN, dựa trên Zalo 261202.2. Đây là bản không chính thức. Bạn cần ký lại IPA bằng chứng chỉ phù hợp trước khi cài đặt.
 
           ### Thay đổi trong $version
 

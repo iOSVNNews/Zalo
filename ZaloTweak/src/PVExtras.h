@@ -128,6 +128,10 @@ FOUNDATION_EXPORT UIColor *PVXDimColor(double level);
 FOUNDATION_EXPORT void PVXGlassPanel(UIView *panel);
 FOUNDATION_EXPORT void PVXGlassStickerTab(UIView *tab);
 FOUNDATION_EXPORT void PVXGlassMenu(UIView *menu);
+FOUNDATION_EXPORT void PVXHoldIndex(UIView *index);
+FOUNDATION_EXPORT void PVXZinsPart(UIView *part);            // a part of a page drawn by Zalo's server
+FOUNDATION_EXPORT void PVXGlassRound(UIView *button);         // the round dark buttons on pictures
+FOUNDATION_EXPORT void PVXGlassIndex(UIView *index);          // the letters beside Danh bạ
 FOUNDATION_EXPORT void PVXMenuGap(UIView *gap);              // the empty strips at both ends of its list
 FOUNDATION_EXPORT UIImage *PVXHeldRow(UIImage *shot, UIView *row);     // the row under a long-press menu, on a ground of its own
 FOUNDATION_EXPORT void PVXFilmHeader(UINavigationController *nav, BOOL opening);
@@ -138,6 +142,11 @@ FOUNDATION_EXPORT void PVXGlassSheet(UIView *surface);
 /// "Ảnh, file, link".
 FOUNDATION_EXPORT void PVXGlassBoard(UIView *board);
 FOUNDATION_EXPORT void PVXGlassQuote(UIView *quote);
+FOUNDATION_EXPORT void PVXGlassShopMenu(UIView *bar);
+FOUNDATION_EXPORT void PVXShopMenuSoon(UIView *bar);
+FOUNDATION_EXPORT void PVXSearchComing(void);
+FOUNDATION_EXPORT void PVXHoldRow(id owner, UIView *row);              // the row itself, while its picture is up
+FOUNDATION_EXPORT void PVXHeldRowSeen(BOOL seen);
 FOUNDATION_EXPORT void PVXGlassMore(UIView *item);
 FOUNDATION_EXPORT void PVXBarLines(UIView *bar);
 /// Heart, share and reactions beside a message; the download disc of a file.
