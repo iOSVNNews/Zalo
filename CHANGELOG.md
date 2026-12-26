@@ -4,6 +4,7 @@
 
 - **Đào mai rơi:** cánh đào lẫn ít cánh mai bay theo gió khi mở app, thỉnh thoảng có cả bông. Tự hiện dịp Tết dương (31/12 đến 3/1) và Tết âm (23 tháng Chạp đến mùng 10, tính theo lịch âm Việt Nam). Muốn có quanh năm thì chọn "Đào mai rơi" ở Hiệu ứng theo mùa.
 - **Cánh đào và Cánh mai có công tắc riêng:** bật cả hai thì trộn, bật một cái thì chỉ rơi loại đó.
+- **IPA, `.deb` và dylib nằm chung một bản phát hành.** Gói `.deb` dành cho máy đã jailbreak.
 - **Đặt lại mặc định** có nút "Đóng Zalỏ". Nhiều cài đặt chỉ đổi khi mở lại app, không mở lại thì hình nền và màu cũ còn trên màn hình.
 - **Báo lỗi ghi được chỗ bị văng:** lần mở app sau, nhật ký có vị trí lỗi trong mã, bộ nhớ còn lại, bước cuối của cuộc gọi và tên các mod khác được ghép vào app. Không có tên người hay nội dung.
 

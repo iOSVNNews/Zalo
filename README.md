@@ -12,6 +12,11 @@
 
 Trên màn hình chính ứng dụng tên **Zalỏ**.
 
+Trong cùng bản phát hành còn có:
+
+- **`.deb`** cho máy đã jailbreak, dùng với Zalo cài từ App Store: `rootless`, `rootfull`, `roothide`. Gói này không kèm biểu tượng riêng và chưa thử trên máy thật.
+- **`ZaloPV.dylib`** và **`ZaloPVCompat.dylib`** để tự tiêm vào IPA Zalo của bạn.
+
 ## Mới nhất: 3.37.3
 
 Chạy trên Zalo 26.12.02.r1. Đây là bản của mã nguồn, IPA ở mục Releases có thể cũ hơn.
@@ -90,7 +95,7 @@ Nguồn gốc: lớp tương thích lấy từ [zxPluginsInject](https://github.
 
 ## Build
 
-Cần [Theos](https://theos.dev). Trong `ZaloTweak/` chạy `make FINALPACKAGE=1` để có `ZaloPV.dylib`, trong `ZaloCompat/` để có `ZaloPVCompat.dylib`; đóng gói bằng `Packaging/build-ipa.sh`. GitHub Actions build hai thư viện này và chạy thử trên trình giả lập. Chi tiết kỹ thuật (các lớp/hàm Zalo được hook) ở [`ZaloTweak/README.md`](ZaloTweak/README.md). Tên tệp `ZaloPV.dylib`, `ZaloPVCompat.dylib` và tên kho mã giữ nguyên để không làm hỏng đường nạp thư viện.
+Cần [Theos](https://theos.dev). Trong `ZaloTweak/` chạy `make FINALPACKAGE=1` để có `ZaloPV.dylib`, trong `ZaloCompat/` để có `ZaloPVCompat.dylib`; đóng gói IPA bằng `Packaging/build-ipa.sh`, gói `.deb` bằng `Packaging/build-deb.sh`. GitHub Actions build hai thư viện này và chạy thử trên trình giả lập. Chi tiết kỹ thuật (các lớp/hàm Zalo được hook) ở [`ZaloTweak/README.md`](ZaloTweak/README.md). Tên tệp `ZaloPV.dylib`, `ZaloPVCompat.dylib` và tên kho mã giữ nguyên để không làm hỏng đường nạp thư viện.
 
 ## Giấy phép và bản quyền
 
