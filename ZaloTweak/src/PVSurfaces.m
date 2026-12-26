@@ -4343,6 +4343,30 @@ static UILabel *badgeLabel(UIView *v, int depth) {
     }
     return nil;
 }
+// A badge without a number is a dot. iOS makes it as large as one with a number in it.
+static void smallDot(UIView *badge, BOOL want) {
+    static char dotKey;
+    CAShapeLayer *mask = objc_getAssociatedObject(badge,&dotKey);
+    CGSize size = badge.bounds.size;
+    if (want) {
+        NSString *text = badgeLabel(badge,0).text;
+        want = size.height >= 14 && size.height <= 28 && size.width >= 14 && size.width < size.height+3 && !text.length && !hasGlyph(badge,1);
+    }
+    if (!want) {
+        if (mask && badge.layer.mask == mask) badge.layer.mask = nil;
+        return;
+    }
+    if (badge.layer.mask && badge.layer.mask != mask) return;
+    if (!mask) {
+        mask = [CAShapeLayer layer];
+        objc_setAssociatedObject(badge,&dotKey,mask,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    mask.frame = badge.bounds;
+    mask.path = [UIBezierPath bezierPathWithOvalInRect:CGRectMake((size.width-11)/2,(size.height-11)/2,11,11)].CGPath;
+    if (badge.layer.mask != mask) badge.layer.mask = mask;
+    [CATransaction commit];
+}
 void PVXGlassBadge(UIView *badge) {
     static char glassKey;
     UIVisualEffectView *glass = objc_getAssociatedObject(badge,&glassKey);
@@ -4351,8 +4375,10 @@ void PVXGlassBadge(UIView *badge) {
     // it, red or the grey of a muted chat. Zalo's own solid badge stays there.
     if (badge.traitCollection.userInterfaceStyle != UIUserInterfaceStyleDark) {
         if (glass && !glass.hidden) { glass.hidden = YES; badgeBack(badge); }
+        smallDot(badge,liquidOn());
         return;
     }
+    smallDot(badge,NO);
     if (!liquidOn() || size.height < 14 || size.height > 28 || size.width < 14) { glass.hidden = YES; return; }
     Class c = NSClassFromString(@"UIGlassEffect");
     if (![c respondsToSelector:@selector(effectWithStyle:)]) return;

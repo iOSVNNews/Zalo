@@ -17,7 +17,11 @@ Trong cùng bản phát hành còn có:
 - **`.deb`** cho máy đã jailbreak, dùng với Zalo cài từ App Store: `rootless`, `rootfull`, `roothide`. Gói này không kèm biểu tượng riêng và chưa thử trên máy thật.
 - **`ZaloPV.dylib`** và **`ZaloPVCompat.dylib`** để tự tiêm vào IPA Zalo của bạn.
 
-## Mới nhất: 3.37.6
+## Mới nhất: 3.37.6 R2
+
+[Tải IPA 3.37.6 R2](https://github.com/iOSVNNews/Zalo/releases/download/v3.37.6-r2/Zalo-3.37.6.ipa) · [Các gói cài và SHA-256](https://github.com/iOSVNNews/Zalo/releases/tag/v3.37.6-r2)
+
+Bản R2 thu nhỏ chấm thông báo không có số khi bật Liquid Glass ở giao diện sáng. Trong ứng dụng vẫn hiển thị 3.37.6.
 
 Chạy trên Zalo 261202.2 (build 261202812). Đây là bản của mã nguồn, IPA ở mục Releases có thể cũ hơn.
 

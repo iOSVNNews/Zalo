@@ -1,5 +1,9 @@
 # Các bản Zalỏ
 
+## Bản 3.37.6 R2
+
+- Khi bật Liquid Glass ở giao diện sáng, chấm thông báo trống được thu về đường kính 11 pt. Các thông báo có số hoặc biểu tượng vẫn giữ kích thước cũ.
+
 ## Bản 3.37.6
 
 - **Ghi nợ và nhắc nợ:** mỗi khách có mục Còn nợ, ghi số tiền, nội dung, ngày hẹn trả, trả từng phần. iPhone nhắc bạn đúng giờ hẹn rồi nhắc lại mỗi ngày, 3 ngày hoặc mỗi tuần tới khi khách trả đủ. Mục "Khách còn nợ" gom tất cả, khoản quá hạn nằm trên cùng. Chép được tin nhắc khách, mod không tự gửi.
