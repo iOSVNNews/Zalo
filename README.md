@@ -120,7 +120,6 @@ Tóm tắt nghĩa vụ khi dùng lại mã:
 - Cách chống thu hồi tham khảo hướng tiếp cận của ZaloTool (BVN); không sao chép mã.
 - `ZaloCompat/` (App Group, NSUserDefaults nhóm, keychain) lấy từ zxPluginsInject (asdfzxcvbn) qua Facebook VN (GPL-3.0), iOSVN chỉnh cho Zalo.
 - Đổi video TS sang MP4 dùng FFmpeg 7.1.6 (LGPL 2.1, chỉ demuxer mpegts / muxer mp4, không mạng), mã nguồn: https://github.com/FFmpeg/FFmpeg/tree/bfc1195a2bc9b3d88cd4d1fddfb23193a6ef08ee
-- Tự trả lời kèm ảnh, video, tệp (`PVReply`) và Google Drive kèm video, tệp, tin thoại (`PVDrive`) học theo ý tưởng và các hàm Zalo do kl696969 tìm ra trong [bản fork Zalo-PV](https://github.com/kl696969/Zalo-PV) (GPL-3.0); iOSVN viết lại.
 - Chuyển hướng hàm C (`PVRebind.c`) do iOSVN tự viết, không dùng thư viện ngoài.
 
 **Thương hiệu:** Zalo là thương hiệu của Công ty Cổ phần VNG. Dự án này độc lập, không liên kết, không được VNG tài trợ hay xác nhận.

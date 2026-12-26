@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Which answer belongs to a message. Foundation only, so it can be tried on any computer.
-//
-// Copyright (C) 2026 iOSVN. The three ways of matching, a switch for each answer and files sent
-// along with one follow PVAutoReplyPlus by kl696969 (github.com/kl696969/Zalo-PV, GPL-3.0).
+// Copyright (C) 2026 iOSVN.
 #import <Foundation/Foundation.h>
 
 typedef NS_ENUM(NSInteger, PVReplyHow) { PVReplyContains = 0, PVReplyWhole = 1, PVReplyStarts = 2 };

@@ -2,10 +2,9 @@
 // PVDrive — see PVDrive.h. Written for Zalỏ Business by iOSVN.
 //
 // Zalo's own backup on Google Drive takes the photos and leaves films, files and voice messages
-// behind. To send those along through the sign-in Zalo already has is the idea of kl696969's
-// PVDriveMediaSync (github.com/kl696969/Zalo-PV, GPL-3.0), and so is the way into Zalo's Drive
-// service. This one is off until switched on, keeps to Wi-Fi, never writes over a file on the
-// phone and takes only what belongs to the account signed in.
+// behind. This sends those along, through the sign-in Zalo already has. It is off until switched
+// on, keeps to Wi-Fi, never writes over a file on the phone and takes only what belongs to the
+// account signed in.
 //
 // Our files lie in the same hidden app folder, marked "pvzalo" and without the mark "user" by which
 // Zalo finds its own: it neither counts nor clears them.

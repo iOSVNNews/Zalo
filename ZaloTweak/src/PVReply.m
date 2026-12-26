@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // PVReply — see PVReply.h. Written for Zalỏ Business by iOSVN.
-//
-// Pictures, films and files in an automatic answer: the idea, and which of Zalo's own functions
-// send a film and a file, come from PVAutoReplyPlus by kl696969 (github.com/kl696969/Zalo-PV, GPL-3.0).
 #import "PVReply.h"
 #import "PVAutoReply.h"
 #import "PVBizPlus.h"
