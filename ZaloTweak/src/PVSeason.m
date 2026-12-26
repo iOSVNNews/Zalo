@@ -13,6 +13,8 @@
 static NSString *const kSeason = @"pvx.season";             // "auto", "noel", "tet", "dao", "off"
 static NSString *const kSkip   = @"pvx.season.skip";        // the season somebody chose other faces in
 static NSString *const kFall   = @"pvx.season.nofall";      // only the faces, nothing comes down
+static NSString *const kNoDao  = @"pvx.season.nodao";       // which petals; neither set: mixed
+static NSString *const kNoMai  = @"pvx.season.nomai";
 static NSUserDefaults *prefs(void) { return NSUserDefaults.standardUserDefaults; }
 
 static NSString *byDate(NSDate *date, NSInteger *year) {
@@ -79,13 +81,14 @@ static BOOL comeDown(NSString *wanted) {
     NSString *set = wanted ?: season();
     if (!set || sky) return YES;
     if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return NO;
+    BOOL petals = ![set isEqual:@"13"], dao = ![prefs() boolForKey:kNoDao], mai = ![prefs() boolForKey:kNoMai];
+    if (petals && !dao && !mai) return YES;
     UIWindow *window = mainWindow();
     if (!wanted) {
         if ([prefs() boolForKey:kFall]) return YES;
         if (UIAccessibilityIsReduceMotionEnabled() || NSProcessInfo.processInfo.lowPowerModeEnabled) { PVLog(@"season: %@ quiet, the phone saves motion or power",set); return YES; }
         if (!window || window.rootViewController.presentedViewController) return NO;      // a call, a photo, a question
     }
-    BOOL petals = ![set isEqual:@"13"];
     UIImage *flake = PVArt(petals ? @"petal_1" : @"13_prop");
     if (!window || !flake) { PVLog(@"season: %@ failed, %@",set,window ? @"no picture" : @"no window"); return NO; }
     PVLog(@"season: %@ comes down",set);
@@ -94,7 +97,7 @@ static BOOL comeDown(NSString *wanted) {
     [window addSubview:view];
     sky = view;
     if (petals) {
-        double lasts = PVPetalsFall(view);
+        double lasts = PVPetalsFall(view,dao,mai);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)((lasts + .2) * NSEC_PER_SEC)),dispatch_get_main_queue(),^{ [view removeFromSuperview]; });
         return YES;
     }
@@ -169,8 +172,18 @@ NSString *PVSeasonName(void) {
         [prefs() setBool:!on forKey:kFall];
         if (!on) clearSky();
     }];
+    PVMenuItem *(^kind)(NSString *, NSString *, PVTone, NSString *) = ^(NSString *title, NSString *symbol, PVTone tone, NSString *key) {
+        return [PVMenuItem toggle:title symbol:symbol tone:tone detail:nil isOn:^BOOL{ return ![prefs() boolForKey:key]; } flip:^(BOOL on) {
+            [prefs() setBool:!on forKey:key];
+            clearSky();
+            // A look at what is left, unless nothing or only snow is wanted.
+            if ([mode() isEqual:@"off"] || [mode() isEqual:@"noel"] || [prefs() boolForKey:kFall]) return;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.5 * NSEC_PER_SEC)),dispatch_get_main_queue(),^{ comeDown(@"dao"); });
+        }];
+    };
     return @[
         [PVMenuSection title:nil style:PVMenuRows items:rows footer:@"Tự động: tuyết rơi dịp Noel (15 đến 30/12), đào mai rơi dịp Tết dương (31/12 đến 3/1) và Tết âm (23 tháng Chạp đến mùng 10, theo lịch âm Việt Nam). Noel và Tết âm đổi cả bộ cảm xúc, hết mùa trở về bộ của bạn.\n\nĐào mai rơi: có hoa quanh năm, không đổi bộ cảm xúc."],
+        [PVMenuSection title:@"Loại hoa" style:PVMenuRows items:@[ kind(@"Cánh đào",@"camera.macro",PVTonePink,kNoDao), kind(@"Cánh mai",@"camera.macro",PVToneOrange,kNoMai) ] footer:@"Bật cả hai thì hoa trộn lẫn, bật một cái thì chỉ rơi loại đó. Tắt cả hai thì không có hoa, tuyết Noel vẫn rơi."],
         [PVMenuSection title:nil style:PVMenuRows items:@[ fall ] footer:@"Không rơi khi máy bật Giảm chuyển động hoặc Tiết kiệm pin."],
     ];
 }

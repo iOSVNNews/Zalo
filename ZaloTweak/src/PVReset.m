@@ -22,7 +22,7 @@ static NSArray<NSString *> *keys(void) {
         @"pvx.accent", @"pvx.autoink", @"pvx.appwall", @"pvx.wall", @"pvx.callwall", @"pvx.chatfollows",
         @"pvx.appwalldim", @"pvx.appwalldim.level", @"pvx.walldim", @"pvx.walldim.level",
         @"pvx.glass", @"pvx.glass.inbox", @"pvx.glass.header", @"pvx.glass.bubble", @"pvx.glass.composer", @"pvx.glass.ls", @"pvx.glass.icontabs",
-        @"pvx.faces", @"pvx.super.off", @"pvx.season", @"pvx.season.skip", @"pvx.season.nofall",
+        @"pvx.faces", @"pvx.super.off", @"pvx.season", @"pvx.season.skip", @"pvx.season.nofall", @"pvx.season.nodao", @"pvx.season.nomai",
         @"pvx.tr.menu", @"pvx.tr.field", @"pvx.tr.engine", @"pvx.tr.mine", @"pvx.tr.theirs",
         @"pvfont.family", @"pvfont.scale", @"pv.style.active.v1", @"pv.style.volume.v1", @"pv.style.opacity.v1", @"pvr.nofetch",
     ]; });

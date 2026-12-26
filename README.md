@@ -16,7 +16,7 @@ Trên màn hình chính ứng dụng tên **Zalỏ**.
 
 Chạy trên Zalo 26.12.02.r1. Đây là bản của mã nguồn, IPA ở mục Releases có thể cũ hơn.
 
-- **Đào mai rơi** khi mở app, dịp Tết dương và Tết âm theo lịch âm Việt Nam. Chọn "Đào mai rơi" ở Hiệu ứng theo mùa thì có quanh năm.
+- **Đào mai rơi** khi mở app, dịp Tết dương và Tết âm theo lịch âm Việt Nam. Chọn "Đào mai rơi" ở Hiệu ứng theo mùa thì có quanh năm. Bật riêng cánh đào, cánh mai hoặc trộn cả hai.
 - **Báo lỗi ghi được chỗ bị văng,** nhất là lúc đang gọi, kể cả khi app tắt đột ngột.
 - **Hỏi đáp** ngay trong Zalỏ Business: câu trả lời có sẵn trong app, tìm không dấu, có nút mở thẳng mục cần tìm.
 - **Gửi báo lỗi cho iOSVN:** ghi vài chữ, xem trước toàn bộ rồi bấm gửi. Nhật ký không có tên người, nội dung tin hay số tài khoản.

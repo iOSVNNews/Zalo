@@ -26,7 +26,7 @@ FOUNDATION_EXPORT void PVSuperTouched(UIEvent *event, UIWindow *window);   // wh
 
 /// Hiệu ứng theo mùa: "12" Tết, "13" Noel, nil for the rest of the year. Which faces, that is: petals can fall without them.
 FOUNDATION_EXPORT NSString *PVSeason(void);
-FOUNDATION_EXPORT double PVPetalsFall(UIView *view);      // seconds until the last one is down, 0: no pictures
+FOUNDATION_EXPORT double PVPetalsFall(UIView *view, BOOL dao, BOOL mai);      // seconds until the last one is down, 0: no pictures
 FOUNDATION_EXPORT void PVSeasonStart(void);
 FOUNDATION_EXPORT void PVSeasonOverruled(void);          // somebody chose other faces while it lasts
 FOUNDATION_EXPORT NSString *PVSeasonName(void);
