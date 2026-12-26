@@ -777,6 +777,11 @@ static NSString *PVCampaign(NSString *tag, NSString *text) { return [NSString st
 + (UIViewController *)statsController { return [PVStatsController new]; }
 + (UIViewController *)hoursController { return [PVHoursController new]; }
 + (NSUInteger)productCount { return PVCatalog.shared.items.count; }
++ (NSArray<NSString *> *)productLines {
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSDictionary *p in PVCatalog.shared.items) [out addObject:[PVCatalog.shared textFor:p]];
+    return out;
+}
 + (NSString *)broadcastSummary {
     PVBroadcaster *b = PVBroadcaster.shared;
     if (b.running) return [NSString stringWithFormat:@"Đang gửi %lu/%lu", (unsigned long)b.doneInBatch, (unsigned long)b.batchSize];

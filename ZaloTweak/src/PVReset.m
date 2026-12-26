@@ -13,11 +13,11 @@ static NSArray<NSString *> *keys(void) {
     static NSArray *all; static dispatch_once_t once;
     dispatch_once(&once, ^{ all = @[
         @"pvrc.enabled", @"pvrc.comments", @"pvads.block", @"pvmedia.save", @"pvmedia.original", @"pvstory.anon", @"pvlink.safari", @"pv.photo.full", @"pv.photo.albumfiles",
-        @"pvar.enabled", @"pvar.always", @"pvar.onlyrules", @"pvar.cooldown", @"pvbiz.hours.on", @"pvbiz.hours.start", @"pvbiz.hours.end", @"pvbiz.hours.days",
+        @"pvar.enabled", @"pvar.always", @"pvar.onlyrules", @"pvar.cooldown", @"pvai.auto", @"pvai.book", @"pvai.notell", @"pvai.nolearn", @"pvai.nomenu", @"pvbiz.hours.on", @"pvbiz.hours.start", @"pvbiz.hours.end", @"pvbiz.hours.days",
         @"pvbiz.floatbutton", @"pvbiz.quickbutton", @"pvbiz.floatpos",
         @"pvcr.enabled", @"pvcr.outgoing", @"pvcr.video", @"pvcr.button", @"pvcall.own", @"pvnotify.awake",
         @"pvu.nodelivered", @"pvu.hidelist", @"pvu.awake", @"pvu.seconds", @"pvu.tapcopy", @"pvu.msgsound",
-        @"pvx.ghost", @"pvx.blur", @"pvx.faceshots", @"pvx.callconfirm", @"pvx.nomediabox", @"pvx.nosearchhistory", @"pvx.calmlens",
+        @"pvx.ghost", @"pvx.blur", @"pvx.faceshots", @"pvx.callconfirm", @"pvx.nomediabox", @"pvx.oaads.off", @"pvx.oablock", @"pvx.oakeep", @"pvx.nosearchhistory", @"pvx.calmlens",
         @"pvx.hidetab.1", @"pvx.hidetab.2", @"pvx.hidetab.3",
         @"pvx.accent", @"pvx.autoink", @"pvx.appwall", @"pvx.wall", @"pvx.callwall", @"pvx.chatfollows",
         @"pvx.appwalldim", @"pvx.appwalldim.level", @"pvx.walldim", @"pvx.walldim.level",

@@ -210,6 +210,16 @@ static NSDictionary *ZCOptions(void) {
 	return [NSDictionary dictionaryWithContentsOfURL:[group URLByAppendingPathComponent:@"zalopv-opts.plist"]] ?: @{};
 }
 
+// An Official Account the owner has put away, or an advertisement of one the app knows.
+// The name is all there is to tell it by: it has to be the very same.
+static BOOL ZCOfficialAd(NSDictionary *opts, UNNotificationContent *c) {
+	NSString *title = [c.title stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+	if (!title.length) return NO;
+	NSArray *blocked = opts[@"oaBlocked"], *names = opts[@"oaNames"];
+	if ([blocked isKindOfClass:NSArray.class] && [blocked containsObject:title]) return YES;
+	return [opts[@"oaAds"] boolValue] && [names isKindOfClass:NSArray.class] && [names containsObject:title] && PVIsAdText(c.body);
+}
+
 static NSDictionary *ZCUpdateStatus(void (^mutate)(NSMutableDictionary *d)) {
 	NSURL *file = ZCStatusFile();
 	if (!file) return nil;
@@ -702,7 +712,7 @@ static std::atomic<bool> gGotPush(false);
 		// delivered silently and removed right after.
 		// The same goes for a notice without words about a message the app has shown.
 		BOOL hiddenChat = [opts[@"quietHidden"] boolValue] && ZCHiddenChat(service);
-		BOOL quiet = merged || onPurpose || hiddenChat || ([opts[@"quietPromo"] boolValue] && PVIsPromoTitle(give.title));
+		BOOL quiet = merged || onPurpose || hiddenChat || ([opts[@"quietPromo"] boolValue] && PVIsPromoTitle(give.title)) || ZCOfficialAd(opts, give);
 		BOOL drop = quiet && ZCCanFilter();
 		NSURL *group = getAppGroupPathIfExists();
 		if ((generic || words) && gid > 0 && !quiet) {   // so the app can still pair the two later

@@ -1,12 +1,12 @@
 {
   "app": "zalo",
-  "so": 6,
+  "so": 7,
   "ban_moi": {
-    "ban": "3.37.4",
+    "ban": "3.37.5",
     "moi": [
-      "Tự trả lời gửi kèm ảnh, video, tệp",
-      "Google Drive kèm video, tệp, tin thoại",
-      "Đào mai rơi, bật riêng cánh đào hoặc cánh mai"
+      "Trợ lý AI soạn trả lời và ghi nhớ mẫu",
+      "Ẩn tin quảng cáo từ OA",
+      "Kính cho nút xám, nút xanh trong chat OA"
     ],
     "link": "https://github.com/iOSVNNews/Zalo/releases"
   },
@@ -242,13 +242,18 @@
       "id": "quang-cao",
       "nhom": "Tin nhắn",
       "hoi": "Chặn quảng cáo trong Zalo",
-      "dap": "Bật ô \"Chặn quảng cáo\" ở menu chính (mặc định đã bật). Nó bỏ tin \"Được tài trợ\" trong danh sách chat, quảng cáo ở Nhật ký, Story và kênh Video, cùng các banner khuyến mãi.\n\nVẫn thấy quảng cáo thì chụp màn hình và gửi báo lỗi cho iOSVN.",
+      "dap": "Bật ô \"Chặn quảng cáo\" ở menu chính (mặc định đã bật). Nó bỏ tin \"Được tài trợ\" trong danh sách chat, quảng cáo ở Nhật ký, Story và kênh Video, cùng các banner khuyến mãi.\n\nOA gửi quảng cáo bằng tin nhắn thường thì OA đó tạm rời danh sách, có tin đơn hàng hay OTP lại hiện ra. Bấm nút bên dưới để chặn hẳn hoặc luôn hiện từng OA. Muốn hết từ gốc thì mở trang OA trong Zalo và chọn Bỏ quan tâm.\n\nVẫn thấy quảng cáo thì chụp màn hình và gửi báo lỗi cho iOSVN.",
       "tu_khoa": [
         "ads",
         "được tài trợ",
         "banner",
-        "qc"
-      ]
+        "qc",
+        "oa",
+        "kiki",
+        "khuyến mãi",
+        "ưu đãi"
+      ],
+      "trang": "quang-cao-oa"
     },
     {
       "id": "giay-chep",
@@ -469,7 +474,7 @@
       "id": "tu-tra-loi",
       "nhom": "Bán hàng",
       "hoi": "Tự trả lời khi vắng",
-      "dap": "Bật ô \"Tự trả lời\" ở menu chính, rồi vào \"Cài đặt tự trả lời\" để sửa tin vắng mặt, từ khoá, giờ làm việc và khoảng chờ. Chỉ trả lời chat 1-1, mỗi người một lần trong khoảng chờ.\n\nMỗi câu trả lời gửi kèm được 5 ảnh, video hoặc tệp, chọn được cách khớp từ khoá và tắt riêng. Bật \"Chỉ trả lời khi khớp từ khoá\" thì tin không khớp sẽ im lặng.\n\nTính năng này tốn pin hơn vì phải giữ Zalo chạy nền, và có thể trái điều khoản của Zalo.",
+      "dap": "Bật ô \"Tự trả lời\" ở menu chính, rồi vào \"Cài đặt tự trả lời\" để sửa tin vắng mặt, từ khoá, giờ làm việc và khoảng chờ. Chỉ trả lời chat 1-1, mỗi người một lần trong khoảng chờ.\n\nMỗi câu trả lời gửi kèm được 5 ảnh, video hoặc tệp, chọn được cách khớp từ khoá và tắt riêng. Bật \"Chỉ trả lời khi khớp từ khoá\" thì tin không khớp sẽ im lặng.\n\nMuốn AI trả lời những tin không khớp từ khoá thì vào \"AI tự trả lời\" ở cùng trang.\n\nTính năng này tốn pin hơn vì phải giữ Zalo chạy nền, và có thể trái điều khoản của Zalo.",
       "tu_khoa": [
         "auto reply",
         "bot trả lời",
@@ -479,6 +484,25 @@
         "gửi tệp"
       ],
       "trang": "tu-tra-loi"
+    },
+    {
+      "id": "tro-ly-ai",
+      "nhom": "Bán hàng",
+      "hoi": "Dùng Trợ lý AI để trả lời tin nhắn",
+      "dap": "1. Bấm nút bên dưới, chọn nhà cung cấp AI rồi dán API key. Chọn OpenRouter thì đăng nhập là xong.\n2. Ghi bảng giá, địa chỉ, phí giao vào \"Thông tin shop\".\n3. Trong chat, giữ tin của khách rồi chọn \"AI trả lời\". Câu trả lời nằm trong ô nhập, xem lại rồi gửi.\n\nAI nhớ những câu bạn đã duyệt gửi. Mở \"Ghi nhớ của AI\" để dạy thêm, sửa hoặc xoá.\n\nMuốn AI tự trả lời khi vắng thì bật cả \"Tự trả lời\" ở menu chính và \"AI tự trả lời khách\". Chi phí tính vào tài khoản AI của bạn, gói ChatGPT hay Claude trả hằng tháng không dùng được ở đây.",
+      "tu_khoa": [
+        "ai",
+        "chatgpt",
+        "gemini",
+        "claude",
+        "openrouter",
+        "api key",
+        "tự động trả lời",
+        "ghi nhớ",
+        "chatbot"
+      ],
+      "trang": "tro-ly-ai",
+      "nut": "Mở Trợ lý AI"
     },
     {
       "id": "gui-nhan",

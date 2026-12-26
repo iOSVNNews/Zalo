@@ -40,6 +40,7 @@
 #import "PVExtras.h"
 #import "PVInk.h"
 #import "PVHidden.h"
+#import "PVAI.h"
 #import "PVTranslate.h"
 #import "PVGlass.h"
 #import "PVVoice.h"
@@ -763,8 +764,14 @@ static BOOL gPVCallConfirmed;
 - (void)hideWithCompletion:(void (^)(void))done animation:(BOOL)animated;
 @end
 static BOOL gMenuOpening;
+%hook ChatSendHelper
++ (id)createTextChatEntitiesWithText:(id)text andMentionInfo:(id)mention threadId:(id)thread isSendToGroup:(BOOL)group {
+    PVAISent(text, thread, group);
+    return %orig;
+}
+%end
 %hook ContextMenuHelper
-+ (id)parseToContextViewModels:(id)actions chat:(id)chat { id items = %orig; return gMenuOpening ? PVVoiceMenu(PVTranslateMenu(items, chat), chat) : items; }
++ (id)parseToContextViewModels:(id)actions chat:(id)chat { id items = %orig; return gMenuOpening ? PVAIMenu(PVVoiceMenu(PVTranslateMenu(items, chat), chat), chat) : items; }
 %end
 %hook BaseChatTVC
 - (void)resetUIAfterSendMessage { %orig; PVTranslateSync(); }
@@ -786,12 +793,16 @@ static BOOL gMenuOpening;
 // Zalo works out single insertions from its own list of actions, which does not know ours.
 // Given the same action twice it gives up on that and reloads the lot, which is always right.
 - (void)_reloadMenuItemsWithViewModels:(id)items oldTypes:(id)old newTypes:(id)types animated:(BOOL)animated {
-    if (PVTranslateInMenu(items) || PVTranslateInMenu([self contextMenuArray]) || PVVoiceInMenu(items) || PVVoiceInMenu([self contextMenuArray])) old = types = @[ @0, @0 ];
+    if (PVTranslateInMenu(items) || PVTranslateInMenu([self contextMenuArray]) || PVVoiceInMenu(items) || PVVoiceInMenu([self contextMenuArray]) || PVAIInMenu(items) || PVAIInMenu([self contextMenuArray])) old = types = @[ @0, @0 ];
     %orig(items, old, types, animated);
 }
 - (void)contextMenuCollectionViewCell:(id)cell didTapItemType:(NSInteger)type {
-    if (type != PVTranslateMenuType && type != PVVoiceMenuType) { %orig; return; }
+    if (type != PVTranslateMenuType && type != PVVoiceMenuType && type != PVAIMenuType) { %orig; return; }
     id chat = [self chatEntity];
+    if (type == PVAIMenuType) {
+        [self hideWithCompletion:^{ dispatch_async(dispatch_get_main_queue(), ^{ PVAIWrite(chat); }); } animation:YES];
+        return;
+    }
     if (type == PVVoiceMenuType) {
         [self hideWithCompletion:^{ dispatch_async(dispatch_get_main_queue(), ^{ PVVoiceExport(chat); }); } animation:YES];
         return;

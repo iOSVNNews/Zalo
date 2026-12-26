@@ -164,6 +164,8 @@ static NSDictionary<NSString *, NSArray *> *switches(void) {
         @"pvrc.enabled": @[ @NO, @"Chống thu hồi" ],
         @"pvrc.comments": @[ @NO, @"Giữ bình luận bị xoá" ],
         @"pvads.block": @[ @NO, @"Chặn quảng cáo" ],
+        @"pvx.oaads.off": @[ @YES, @"Ẩn tin quảng cáo từ OA" ],
+        @"pvai.auto": @[ @NO, @"AI tự trả lời khách" ],
         @"pvar.enabled": @[ @NO, @"Tự trả lời" ],
         @"pvdrv.on": @[ @NO, @"Google Drive kèm video, tệp, tin thoại" ],
         @"pvcr.enabled": @[ @NO, @"Ghi âm cuộc gọi" ],

@@ -34,5 +34,7 @@ FOUNDATION_EXPORT BOOL PVBizSendImage(NSData *jpeg, CGSize size, NSString *threa
 + (UIViewController *)statsController;
 + (UIViewController *)hoursController;
 + (NSUInteger)productCount;
+/// One line for each product: name, price, description.
++ (NSArray<NSString *> *)productLines;
 + (NSString *)broadcastSummary;
 @end

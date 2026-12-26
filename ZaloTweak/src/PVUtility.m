@@ -10,6 +10,7 @@
 #import "PVLog.h"
 #import "PVCallUI.h"
 #import "../../ZaloCompat/PVPromo.h"
+#import "PVOAds.h"
 #import <UserNotifications/UserNotifications.h>
 #import <AVFoundation/AVFoundation.h>
 #import <Photos/Photos.h>
@@ -52,8 +53,9 @@ void PVUWriteOptions(void) {
     if (!root) return;
     // Text of pushed messages is kept only for Chống thu hồi; promotions follow
     // "Chặn quảng cáo"; the counts for the error log hold no names or text.
-    NSDictionary *o = @{ @"keepText": @(PVAntiRecall.shared.enabled), @"mediaMode": @([prefs() integerForKey:PVKeepKeyMode]), @"quietPromo": @(PVMedia.shared.blockAds), @"quietHidden": @(PVXQuietHidden()), @"stickerHost": [PVKeep stickerHost],
-                         @"diag": @YES, @"msgSound": @(on(kSound)), @"locked": PVLockNames() };
+    NSMutableDictionary *o = [@{ @"keepText": @(PVAntiRecall.shared.enabled), @"mediaMode": @([prefs() integerForKey:PVKeepKeyMode]), @"quietPromo": @(PVMedia.shared.blockAds), @"quietHidden": @(PVXQuietHidden()), @"stickerHost": [PVKeep stickerHost],
+                         @"diag": @YES, @"msgSound": @(on(kSound)), @"locked": PVLockNames() } mutableCopy];
+    [o addEntriesFromDictionary:PVOAOptions()];
     [o writeToURL:[root URLByAppendingPathComponent:@"zalopv-opts.plist"] error:nil];
     NSFileManager *fm = NSFileManager.defaultManager;
     NSURL *sounds = [root URLByAppendingPathComponent:@"Library/Sounds" isDirectory:YES];

@@ -17,10 +17,13 @@ Trong cùng bản phát hành còn có:
 - **`.deb`** cho máy đã jailbreak, dùng với Zalo cài từ App Store: `rootless`, `rootfull`, `roothide`. Gói này không kèm biểu tượng riêng và chưa thử trên máy thật.
 - **`ZaloPV.dylib`** và **`ZaloPVCompat.dylib`** để tự tiêm vào IPA Zalo của bạn.
 
-## Mới nhất: 3.37.4
+## Mới nhất: 3.37.5
 
 Chạy trên Zalo 26.12.02.r1. Đây là bản của mã nguồn, IPA ở mục Releases có thể cũ hơn.
 
+- **Trợ lý AI:** soạn trả lời vào ô nhập, ghi nhớ mẫu bạn đã duyệt, tự trả lời khi vắng nếu bạn bật. Dùng API key của bạn (Gemini, OpenAI, Claude, OpenRouter, máy chủ riêng) hoặc đăng nhập OpenRouter.
+- **Ẩn tin quảng cáo từ OA,** tin đơn hàng, OTP, lịch hẹn vẫn hiện.
+- **Kính cho nút gợi ý và nút màu trong chat với OA.**
 - **Tự trả lời gửi kèm ảnh, video, tệp,** chọn cách khớp từ khoá và tắt riêng từng câu.
 - **Google Drive kèm video, tệp, tin thoại,** tắt sẵn, chỉ chạy bằng Wi-Fi.
 - **Đào mai rơi** khi mở app, dịp Tết dương và Tết âm theo lịch âm Việt Nam. Chọn "Đào mai rơi" ở Hiệu ứng theo mùa thì có quanh năm. Bật riêng cánh đào, cánh mai hoặc trộn cả hai.

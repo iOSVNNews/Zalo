@@ -1734,6 +1734,8 @@ static void refuseGrey(UIView *v);
 static PVPane *paneUnder(UIView *v, CGFloat radius);
 static BOOL greyFill(UIView *v);
 static void dropFill(UIView *v);
+static BOOL themeFill(UIView *v);
+static void pageAgain(UIView *part);
 void PVXGlassPostAction(UIView *button);
 extern void PVGlassChatBar(UIViewController *vc);
 // Zalo parks or slides some tab strips (Nhật Ký / Zalo Video, Của tôi / Khám phá,
@@ -4705,6 +4707,10 @@ void PVXZinsPart(UIView *part) {
         UIView *search = searchUp.viewIfLoaded;
         BOOL searching = NO;
         NSMutableArray<UIView *> *found = [NSMutableArray array];
+        // A new part is painted before it is on the page: those are looked at a little later.
+        NSHashTable<UIView *> *early = NSHashTable.weakObjectsHashTable;
+        for (UIView *v in parts) if (v.window) pageAgain(v); else [early addObject:v];
+        if (early.count) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.3*NSEC_PER_SEC)),dispatch_get_main_queue(),^{ for (UIView *v in early.allObjects) pageAgain(v); });
         for (UIView *v in parts) {
             if (!v.window) continue;
             for (UIView *up = v; up; up = up.superview) {
@@ -6877,11 +6883,66 @@ NSString *PVXUIDump(void) {
     }
 }
 
+#pragma mark - Buttons Zalo's page engine paints
+
+// "Nhận ưu đãi" on the card of an Official Account and the grey pills above the keyboard ("Đăng ký
+// gói"): the server says how they look and the page engine paints a plain colour on the layer of a
+// view. Grey turns into clear glass, a colour of its own into glass of that colour.
+static BOOL answersTaps(UIView *v) {
+    SEL tap = NSSelectorFromString(@"shouldReceiveClick");
+    for (UIView *up = v; up && up.bounds.size.height <= v.bounds.size.height+8 && up.bounds.size.width <= v.bounds.size.width+8; up = up.superview)
+        if ([up respondsToSelector:tap] && ((BOOL (*)(id, SEL))objc_msgSend)(up,tap)) return YES;
+    return NO;
+}
+static void pagePart(UIView *v, BOOL menu) {
+    static char toneKey;
+    CGSize size = v.bounds.size;
+    if (v.hidden || ![NSStringFromClass(v.class) hasPrefix:@"ZINSIOS"] || size.height < 24 || size.height > 60 || size.width < 44 || size.width < size.height*1.3) return;
+    CGColorRef raw = v.layer.backgroundColor;
+    CGFloat r=0,g=0,b=0,a=0;
+    BOOL filled = raw && [[UIColor colorWithCGColor:raw] getRed:&r green:&g blue:&b alpha:&a] && a > .3;
+    BOOL ours = objc_getAssociatedObject(v,&backingKey) != nil;
+    if (!filled && !ours) return;
+    if (filled) {
+        BOOL hue = MAX(r,MAX(g,b))-MIN(r,MIN(g,b)) > .14;
+        // A white plate in the dark theme lies under a bar code, and grey that nobody can tap is a label.
+        if (!hue && !themeFill(v)) return;
+        if (!menu && !answersTaps(v)) return;
+        objc_setAssociatedObject(v,&toneKey,hue ? [UIColor colorWithRed:r green:g blue:b alpha:.5] : nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        dropFill(v);
+    }
+    UIColor *tone = objc_getAssociatedObject(v,&toneKey);
+    [backing(v,v.bounds,MAX(v.layer.cornerRadius,8),YES) stain:tone];
+    if (!tone) { PVInkTree(v); PVInkLater(v); }
+}
+static void pageWalk(UIView *v, BOOL menu, int depth, int *left) {
+    if (--*left < 0 || depth > 16 || v.hidden || [v isKindOfClass:PVPane.class] || [v isKindOfClass:UIVisualEffectView.class] || [v isKindOfClass:UILabel.class] || [v isKindOfClass:UIImageView.class]) return;
+    pagePart(v,menu);
+    for (UIView *sub in v.subviews) pageWalk(sub,menu,depth+1,left);
+}
+static BOOL menuOfOA(UIView *v) { NSString *n = NSStringFromClass(v.class); return [n hasPrefix:@"ZInstant"] && ([n containsString:@"QuickMenuView"] || [n containsString:@"OAMenu"]); }
+void PVXGlassCardParts(UIView *card) {
+    if (!chatGlass(card)) return;
+    int left = 220;
+    unanimated(^{ int n = left; pageWalk(card,NO,0,&n); });
+}
+// Painted anew by itself, after a tap or when its words arrive.
+static void pageAgain(UIView *part) {
+    if (!part.window) return;
+    int up = 0;
+    for (UIView *v = part; v && up < 40; v = v.superview, up++) {
+        BOOL menu = menuOfOA(v);
+        if (!menu && ![v isKindOfClass:UITableViewCell.class] && ![v isKindOfClass:UICollectionViewCell.class]) continue;
+        if (menu ? liquidOn() && !PVXPlainLook(part,YES) : chatGlass(part) && [NSStringFromClass(v.class) hasPrefix:@"AL"]) unanimated(^{ pagePart(part,menu); });
+        return;
+    }
+}
+
 #pragma mark - Notices, bars and tips that were still solid
 
 // Grey that belongs to the theme in use. A dark notice in the light theme has white words,
 // and those would vanish on light glass: it stays as Zalo made it.
-static BOOL themeFill(UIView *v) {
+static BOOL themeFill(UIView *v) {      // see pagePart as well
     if (!flatFill(v)) return NO;
     UIColor *color = v.backgroundColor ?: [UIColor colorWithCGColor:v.layer.backgroundColor];
     CGFloat r=0,g=0,b=0,a=0;
@@ -6899,6 +6960,7 @@ static void glassNotice(UIView *bar) {
     CGSize size = bar.bounds.size;
     PVPane *pane = objc_getAssociatedObject(bar,&backingKey);
     if (!bar.window || !liquidOn() || PVXPlainLook(bar,YES) || size.height < 24 || size.height > 220 || size.width < 60) { pane.hidden = YES; return; }
+    if (menuOfOA(bar)) { int left = 160; unanimated(^{ int n = left; pageWalk(bar,YES,0,&n); }); }
     unanimated(^{
         NSMutableArray<UIView *> *plates = [NSMutableArray array];
         barPlates(bar,size,3,plates);

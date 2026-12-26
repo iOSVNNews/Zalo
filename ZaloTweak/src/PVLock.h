@@ -22,5 +22,6 @@ FOUNDATION_EXPORT UNNotificationRequest *PVLockNotice(UNNotificationRequest *req
 /// Names of the locked chats for the notification extension, empty when words may be shown.
 FOUNDATION_EXPORT NSArray<NSString *> *PVLockNames(void);
 FOUNDATION_EXPORT NSUInteger PVLockCount(void);
+FOUNDATION_EXPORT BOOL PVLockHas(NSString *thread);          // locked, one person or a group; any thread
 /// The page with the locked chats and the PIN; asks first when there is something to see.
 FOUNDATION_EXPORT void PVLockOpenPage(UIViewController *from);

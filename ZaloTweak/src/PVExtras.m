@@ -12,6 +12,7 @@
 #import "PVStyle.h"
 #import "PVExtras.h"
 #import "PVDrive.h"
+#import "PVOAds.h"
 #import "PVHidden.h"
 #import "PVInk.h"
 #import "PVArt.h"
@@ -63,6 +64,7 @@ static NSString *nameFrom(id entity, SEL sel) {
 }
 BOOL PVXPromoThread(id entity) {
     if (!entity) return NO;
+    if (PVOAHidesRow(entity)) return YES;
     if (PVMedia.shared.blockAds && PVIsPromoTitle(nameFrom(entity, NSSelectorFromString(@"_displayname")))) return YES;
     if (![NSUserDefaults.standardUserDefaults boolForKey:kNoMediaBox]) return NO;
     // The same question Zalo asks before it puts an account into Media Box.
@@ -71,7 +73,7 @@ BOOL PVXPromoThread(id entity) {
     return [list respondsToSelector:ask] && ((BOOL (*)(id, SEL, id, BOOL))objc_msgSend)(list, ask, entity, YES);
 }
 BOOL PVXPromoChat(id chat) {
-    return PVIsPromoTitle(nameFrom(chat, NSSelectorFromString(@"displayname")));
+    return PVIsPromoTitle(nameFrom(chat, NSSelectorFromString(@"displayname"))) || PVOAHidesChat(chat);
 }
 static BOOL noHistory;
 __attribute__((constructor)) static void PVXReadHistory(void) { noHistory = [NSUserDefaults.standardUserDefaults boolForKey:kNoHistory]; }

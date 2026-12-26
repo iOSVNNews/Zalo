@@ -118,6 +118,8 @@ static NSString *PVPublicDiagnostics(NSString *raw) {
                  @"|translate: google status -?[0-9]{1,9} error -?[0-9]{1,9}"
                  @"|video: download failed -?[0-9]{1,9}|ui: liquid ls=[01]"
                  @"|reset: [0-9]{1,4} settings"
+                 @"|ai: (key read -?[0-9]{1,7}|key write -?[0-9]{1,7}|(ask|list) status=[0-9]{1,3} ms=[0-9]{1,7}|memory unreadable|memory not saved|talk failed [A-Za-z]{1,60}|known answer|remembered|held back|sign-in ok=[01])"
+                 @"|oa: (row put away|notice left out)"
                  @"|reply: (files sent=[0-9]{1,2} of=[0-9]{1,2}|send failed [A-Za-z]{1,60})"
                  @"|drive: (error -?[0-9]{1,9}|no hook|failed [A-Za-z]{1,60}|up found=[0-9]{1,7} there=[0-9]{1,7} todo=[0-9]{1,7} mb=[0-9]{1,8}|up done sent=[0-9]{1,7} bad=[0-9]{1,7}"
                  @"|down there=[0-9]{1,7} todo=[0-9]{1,7} mb=[0-9]{1,8}|down done got=[0-9]{1,7} bad=[0-9]{1,7}|wiped=[0-9]{1,7} of=[0-9]{1,7})"

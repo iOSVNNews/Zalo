@@ -42,6 +42,7 @@ static void setLocked(NSDictionary *all) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ PVUWriteOptions(); });
 }
 NSUInteger PVLockCount(void) { return locked().count; }
+BOOL PVLockHas(NSString *thread) { NSDictionary *all = locked(); return all.count && thread.length && (all[keyOf(thread, NO)] || all[keyOf(thread, YES)]); }
 static BOOL showsWords(void) { return [prefs() boolForKey:kShowWords]; }
 NSArray<NSString *> *PVLockNames(void) { return showsWords() ? @[] : locked().allValues; }
 

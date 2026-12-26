@@ -405,6 +405,7 @@ static BOOL PVDropEdge(UIView *v) {
     }
     return done;
 }
+extern void PVXGlassCardParts(UIView *card);
 static void PVClearFills(UIView *v, UIButton *b, NSHashTable *cleared, int depth) {
     for (UIView *sub in v.subviews) {
         if (sub.hidden || [sub isKindOfClass:PVGlassLook.class]) continue;
@@ -508,6 +509,7 @@ static void PVGlassCard(UIView *cell) {
             objc_setAssociatedObject(card, &cardFillsKey, cleared, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         PVClearFills(card, (UIButton *)card, cleared, 10);
+        PVXGlassCardParts(card);
         PVGlassLook *g = objc_getAssociatedObject(card, &cardKey);
         if (!g) {
             g = [[PVGlassLook alloc] initWithKind:PVGlassIncoming];
@@ -617,6 +619,7 @@ static void PVGlassBubbleOne(UIView *cell, UIButton *b) {
     // The cell, not just the bubble: a card's panel can be the bubble's sibling.
     if (!b.hidden && b.alpha > .05 && b.bounds.size.height >= 24)
         PVClearFills(cell, b, cleared, template ? 10 : 4);   // template cards nest deeply
+    if (template) PVXGlassCardParts(cell);
     if (template || objc_getAssociatedObject(b, &kCardMarginKey)) {
         UIEdgeInsets margin;
         BOOL inside = template && PVCardMargin(cell, b, cleared, &margin);

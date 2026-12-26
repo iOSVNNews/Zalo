@@ -1,5 +1,14 @@
 # Các bản Zalỏ
 
+## Bản 3.37.5
+
+- **Trợ lý AI soạn trả lời:** giữ tin nhắn rồi chọn "AI trả lời", hoặc mở menu trong chat và chọn "AI soạn trả lời". Câu trả lời nằm sẵn trong ô nhập, bạn xem rồi gửi. Gõ vài chữ ý chính trước thì AI viết lại thành câu trọn vẹn.
+- **Dùng tài khoản AI của bạn:** dán API key của Gemini, OpenAI, Claude, OpenRouter hoặc máy chủ riêng nói chuẩn OpenAI. OpenRouter đăng nhập được, không cần dán key. Key nằm trong Keychain của máy, tin nhắn đi thẳng tới nhà cung cấp bạn chọn, và chỉ sau khi bạn đồng ý.
+- **AI ghi nhớ mẫu trả lời:** nhớ câu bạn đã duyệt gửi, học từ một chat có sẵn, hoặc dạy bằng tay. Khách hỏi gần giống hệt thì gửi đúng nguyên mẫu. Câu có số điện thoại, số tài khoản, email không được tự ghi nhớ.
+- **AI tự trả lời khi vắng,** tắt sẵn: tin khớp từ khoá vẫn gửi mẫu, còn lại để AI. Giá, số tài khoản, phần trăm hay link không có trong thông tin bạn ghi thì không được gửi, câu hỏi được ghi lại để bạn dạy. Không trả lời nhóm, OA, chat ẩn, chat khoá.
+- **Ẩn tin quảng cáo từ OA:** OA có tin mới nhất là quảng cáo thì tạm rời danh sách và không báo, có tin đơn hàng, OTP, lịch hẹn thì hiện lại. Chặn hẳn hoặc luôn hiện từng OA ở Riêng tư và dữ liệu › Quảng cáo từ OA.
+- **Kính cho nút gợi ý và nút màu của OA:** các nút xám trên ô nhập và nút xanh trong thẻ.
+
 ## Bản 3.37.4
 
 - **Tự trả lời gửi kèm ảnh, video, tệp:** mỗi câu tối đa 5 mục, mỗi mục 100 MB. Chọn được cách khớp từ khoá (có chứa, đúng hẳn, bắt đầu bằng), tắt riêng từng câu, viết `{tên}` để thay bằng tên người nhắn. Có công tắc "Chỉ trả lời khi khớp từ khoá" để im lặng thay vì gửi tin vắng mặt.

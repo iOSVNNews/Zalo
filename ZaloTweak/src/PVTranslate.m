@@ -412,6 +412,9 @@ static void fillIn(UIViewController *chat, UITextView *view, NSString *text) {
     } @catch (NSException *e) { PVLog(@"translate: field refused %@", e.reason); }
 }
 
+NSString *PVTranslateWritten(UIViewController *chat) { UITextView *v = chat ? editor(chat) : nil; return v ? written(v) : nil; }
+void PVTranslateFill(UIViewController *chat, NSString *text) { UITextView *v = editor(chat); if (v) fillIn(chat, v, text); }
+
 @interface PVTranslateBar : UIView
 @property (nonatomic, weak) UIViewController *chat;
 - (void)sync;

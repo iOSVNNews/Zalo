@@ -10,6 +10,7 @@
 #import "PVOwnCall.h"
 #import "PVAutoReply.h"
 #import "PVReply.h"
+#import "PVAI.h"
 #import "PVBizPlus.h"
 #import "PVBook.h"
 #import "PVLog.h"
@@ -56,6 +57,7 @@ static id PVGet(id obj, NSString *key) {
     NSMutableOrderedSet<NSString *> *_handled;   // messages already looked at
     NSMutableOrderedSet<NSString *> *_notified;  // messages already shown as a banner
     NSMutableDictionary<NSString *, NSNumber *> *_recentText;   // thread|sender|text → when shown
+    NSMutableDictionary<NSString *, NSMutableArray<NSString *> *> *_asked;   // main thread: waiting for the assistant
 }
 
 + (instancetype)shared {
@@ -726,11 +728,17 @@ static BOOL PVZaloMuted(NSString *thread, BOOL group, id chat) {
         if (!self.enabled) return;
         if ([self shouldStayQuiet]) { [self note:[NSString stringWithFormat:@"%@ nhắn khi bạn đang mở Zalo nên không trả lời (đổi ở \"Trả lời cả khi đang mở Zalo\")", who]]; return; }
         if (![generation isEqual:([NSUserDefaults.standardUserDefaults stringForKey:@"pvar.cancelled"] ?: @"")]) return;
-        if ([self->_pending containsObject:thread]) return;
+        if ([self->_pending containsObject:thread]) { if (text.length) [self->_asked[thread] addObject:text]; return; }
         NSDictionary *last = [NSUserDefaults.standardUserDefaults dictionaryForKey:kLastReplied];
         double cooldown = [NSUserDefaults.standardUserDefaults doubleForKey:PVReplyKeyCooldown] * 60.0;
         double prev = [last[thread] doubleValue];
-        if (prev > 0 && [NSDate date].timeIntervalSince1970 - prev < cooldown) { [self note:@"  bỏ qua: đã trả lời người này gần đây"]; return; }
+        BOOL lately = prev > 0 && NSDate.date.timeIntervalSince1970 - prev < cooldown;
+        // A keyword has its written answer; everything else, and a second question, goes to the assistant.
+        if (PVAIAlone() && text.length && !PVBizInWorkingHours() && (lately || !PVReplyFind([NSUserDefaults.standardUserDefaults arrayForKey:PVReplyKeyRules], text))) {
+            [self assistant:chat thread:thread name:who text:text generation:generation lately:lately];
+            return;
+        }
+        if (lately) { [self note:@"  bỏ qua: đã trả lời người này gần đây"]; return; }
         if (PVBizInWorkingHours()) { [self note:@"  bỏ qua: đang trong giờ làm việc"]; return; }
         NSDictionary *reply = [self answerFor:text];
         if (!reply) { [self note:@"  bỏ qua: không khớp từ khoá nào"]; return; }
@@ -761,6 +769,38 @@ static BOOL PVZaloMuted(NSString *thread, BOOL group, id chat) {
                 [back removeObjectForKey:thread];
                 if (back) [defaults setObject:back forKey:kLastReplied];
             });
+        });
+    });
+}
+
+// People write in pieces: what comes within ten seconds is answered as one. When the assistant has no
+// answer, the away message goes out as it would have without it.
+- (void)assistant:(id)chat thread:(NSString *)thread name:(NSString *)name text:(NSString *)text generation:(NSString *)generation lately:(BOOL)lately {
+    if (!_asked) _asked = [NSMutableDictionary dictionary];
+    _asked[thread] = [NSMutableArray arrayWithObject:text];
+    [_pending addObject:thread];
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    BOOL (^wanted)(void) = ^BOOL { return self.enabled && [generation isEqual:([d stringForKey:@"pvar.cancelled"] ?: @"")] && ![self shouldStayQuiet] && !PVBizInWorkingHours(); };
+    void (^over)(void) = ^{ [self->_pending removeObject:thread]; [self->_asked removeObjectForKey:thread]; };
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((8 + arc4random_uniform(3000) / 1000.0) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (!wanted()) { over(); return; }
+        NSArray *asked = [self->_asked[thread] copy];
+        PVAIAnswer(chat, thread, name, asked, ^(NSString *words, NSString *why) {
+            NSArray *all = [self->_asked[thread] copy];
+            over();
+            if (!wanted()) return;
+            if (why) [self note:[@"  AI không gửi: " stringByAppendingString:why]];
+            NSDictionary *away = words ? nil : [self answerFor:text];
+            if (!words && (lately || !away || [why isEqual:@"bạn đã tự trả lời"])) return;
+            NSMutableDictionary *current = [[d dictionaryForKey:kLastReplied] mutableCopy] ?: [NSMutableDictionary dictionary];
+            current[thread] = @(NSDate.date.timeIntervalSince1970);
+            [d setObject:current forKey:kLastReplied];
+            PVReplySend(words ?: [PVBook.shared fill:away[@"text"] name:name], words ? @[] : away[@"files"], thread, NO, wanted, ^(NSInteger sent, NSInteger of) {
+                [self note:sent ? [NSString stringWithFormat:words ? @"AI đã trả lời %@" : @"đã trả lời %@", name] : @"  không gửi được"];
+            });
+            // More was asked while the assistant was thinking.
+            if (words && all.count > asked.count)
+                [self assistant:chat thread:thread name:name text:[[all subarrayWithRange:NSMakeRange(asked.count, all.count - asked.count)] componentsJoinedByString:@"\n"] generation:generation lately:YES];
         });
     });
 }

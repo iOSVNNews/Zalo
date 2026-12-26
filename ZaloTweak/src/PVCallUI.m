@@ -28,6 +28,8 @@
 #import "PVAutoReply.h"
 #import "PVReply.h"
 #import "PVDrive.h"
+#import "PVOAds.h"
+#import "PVAI.h"
 #import "PVBook.h"
 #import "PVBookUI.h"
 #import "PVAntiRecall.h"
@@ -39,7 +41,7 @@
 #import "PVUtility.h"
 #import "PVHelp.h"
 
-NSString *PVVersion(void) { return @"3.37.4"; }
+NSString *PVVersion(void) { return @"3.37.5"; }
 #import <AVKit/AVKit.h>
 #import <AVFoundation/AVFoundation.h>
 
@@ -416,7 +418,7 @@ static void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 4; }
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s {
-    if (s == 0) return 6;
+    if (s == 0) return 7;
     if (s == 1) return self.rules.count + 1;
     if (s == 2) return 2;
     return MAX(1, (NSInteger)PVAutoReply.shared.recentLog.count);
@@ -464,6 +466,11 @@ static void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
         c.textLabel.text = @"Chỉ trả lời khi khớp từ khoá";
         c.detailTextLabel.text = @"Tin không khớp thì im lặng, không gửi tin vắng mặt";
         c.imageView.image = PVTile(@"key.fill");
+    } else if (ip.section == 0 && ip.row == 6) {
+        c.textLabel.text = @"AI tự trả lời";
+        c.detailTextLabel.text = PVAIAlone() ? @"Đang bật: tin không khớp từ khoá thì AI trả lời" : @"Đang tắt. Chạm để nối AI và bật";
+        c.imageView.image = PVTile(@"sparkles");
+        c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     } else if (ip.section == 0 && ip.row == 3) {
         UISwitch *sw = [UISwitch new];
         sw.onTintColor = PVOrange();
@@ -542,7 +549,9 @@ static void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
 
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [t deselectRowAtIndexPath:ip animated:YES];
-    if (ip.section == 0 && ip.row == 4) {
+    if (ip.section == 0 && ip.row == 6) {
+        [self.navigationController pushViewController:PVAIController() animated:YES];
+    } else if (ip.section == 0 && ip.row == 4) {
         [self.navigationController pushViewController:[PVBizPlus hoursController] animated:YES];
     } else if (ip.section == 0 && ip.row == 1) {
         [self editWithTitle:@"Tin vắng mặt" fields:@[ [self.d stringForKey:PVReplyKeyAway] ?: @"" ] placeholders:@[ @"Nội dung" ] done:^(NSArray *v) {
@@ -734,6 +743,16 @@ static NSString *PVCount(NSUInteger n, NSString *unit) { return n ? [NSString st
                 [weak dismissViewControllerAnimated:YES completion:^{ if (open) [PVVoice offerFrom:open]; }];
             }] atIndex:0];
         }
+        NSString *verb = PVChat.isGroup ? nil : PVOAVerb(PVChat.threadId), *oa = PVChat.threadId, *oaName = PVChat.displayName;
+        if (verb) [now insertObject:[PVMenuItem row:verb symbol:@"nosign" tone:PVToneRed value:nil tap:^(UIView *from) {
+            [weak dismissViewControllerAnimated:YES completion:^{ PVOAFlip(oa, oaName); }];
+        }] atIndex:0];
+        if (PVAIState() && !PVChat.isGroup) [now insertObject:[PVMenuItem row:@"Học từ chat này" symbol:@"brain.head.profile" tone:PVTonePurple value:nil tap:^(UIView *from) {
+            [weak dismissViewControllerAnimated:YES completion:^{ PVAILearnFromChat(); }];
+        }] atIndex:0];
+        if (!verb || PVAIState()) [now insertObject:[PVMenuItem row:@"AI soạn trả lời" symbol:@"sparkles" tone:PVTonePurple value:nil tap:^(UIView *from) {
+            [weak dismissViewControllerAnimated:YES completion:^{ PVAIWrite(nil); }];
+        }] atIndex:0];
         PVMenuItem *lock = PVLockItem();
         if (lock) {
             void (^flip)(UIView *) = lock.tap;
@@ -763,6 +782,7 @@ static NSString *PVCount(NSUInteger n, NSString *unit) { return n ? [NSString st
     [all addObject:[PVMenuSection title:@"Tin nhắn và cuộc gọi" style:PVMenuRows items:@[
         go(@"Tin đã bị thu hồi", @"tray.full.fill", PVToneOrange, PVCount(PVAntiRecall.shared.records.count, @"tin"), ^{ return [PVAntiRecall archiveController]; }),
         go(@"Cài đặt tự trả lời", @"arrowshape.turn.up.left.fill", PVToneBlue, nil, ^UIViewController *{ return [PVAutoReplyController new]; }),
+        go(@"Trợ lý AI", @"sparkles", PVTonePurple, PVAIState(), ^{ return PVAIController(); }),
         go(@"Dịch tin nhắn", @"character.bubble.fill", PVToneTeal, nil, ^{ return PVTranslateController(); }),
         go(@"Bản ghi âm cuộc gọi", @"waveform", PVToneRed, nil, ^UIViewController *{ return [PVRecordsController new]; }),
         go(@"Tải ảnh, video, Story", @"arrow.down.circle.fill", PVToneGreen, PVCount(PVMedia.shared.recentVideos.count, @"video"), ^{ return [PVMedia videosController]; }),
@@ -779,6 +799,7 @@ static NSString *PVCount(NSUInteger n, NSString *unit) { return n ? [NSString st
     test.leaves = log.leaves = NO;
     [all addObject:[PVMenuSection title:@"Riêng tư và dữ liệu" style:PVMenuRows items:@[
         go(@"Riêng tư", @"lock.fill", PVTonePurple, nil, ^{ return PVXPrivacyController(); }),
+        go(@"Quảng cáo từ OA", @"nosign", PVToneRed, nil, ^{ return PVOAController(); }),
         go(@"Sao lưu và khôi phục", @"archivebox.fill", PVToneGreen, nil, ^{ return PVXBackupController(); }),
         go(@"Dọn bộ nhớ đệm", @"trash.fill", PVToneOrange, nil, ^{ return PVCleanController(); }),
         go(@"Đặt lại mặc định", @"arrow.counterclockwise", PVToneRed, nil, ^{ return PVResetController(); }),
@@ -831,12 +852,14 @@ UIViewController *PVPageNamed(NSString *name, NSString **title) {
     static NSDictionary<NSString *, NSArray *> *pages; static dispatch_once_t once;
     dispatch_once(&once, ^{ pages = @{
         @"sao-luu": @[ @"Sao lưu và khôi phục", ^{ return PVXBackupController(); } ],
+        @"quang-cao-oa": @[ @"Quảng cáo từ OA", ^UIViewController *{ return PVOAController(); } ],
         @"google-drive": @[ @"Google Drive", ^UIViewController *{ return PVDriveController(); } ],
         @"rieng-tu": @[ @"Riêng tư", ^{ return PVXPrivacyController(); } ],
         @"giao-dien": @[ @"Hình nền và kính", ^{ return PVXLookController(); } ],
         @"phong-chu": @[ @"Phông chữ và cỡ chữ", ^{ return PVFontPicker(); } ],
         @"am-thanh": @[ @"Nhạc chuông và cuộc gọi", ^{ return PVStyleController(); } ],
         @"tu-tra-loi": @[ @"Cài đặt tự trả lời", ^UIViewController *{ return [PVAutoReplyController new]; } ],
+        @"tro-ly-ai": @[ @"Trợ lý AI", ^{ return PVAIController(); } ],
         @"dich": @[ @"Dịch tin nhắn", ^{ return PVTranslateController(); } ],
         @"thu-hoi": @[ @"Tin đã bị thu hồi", ^{ return [PVAntiRecall archiveController]; } ],
         @"ghi-am": @[ @"Bản ghi âm cuộc gọi", ^UIViewController *{ return [PVRecordsController new]; } ],
