@@ -26,6 +26,8 @@
 #import "PVTools.h"
 #import "PVListen.h"
 #import "PVAutoReply.h"
+#import "PVReply.h"
+#import "PVDrive.h"
 #import "PVBook.h"
 #import "PVBookUI.h"
 #import "PVAntiRecall.h"
@@ -37,7 +39,7 @@
 #import "PVUtility.h"
 #import "PVHelp.h"
 
-NSString *PVVersion(void) { return @"3.37.3"; }
+NSString *PVVersion(void) { return @"3.37.4"; }
 #import <AVKit/AVKit.h>
 #import <AVFoundation/AVFoundation.h>
 
@@ -414,7 +416,7 @@ static void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 4; }
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s {
-    if (s == 0) return 5;
+    if (s == 0) return 6;
     if (s == 1) return self.rules.count + 1;
     if (s == 2) return 2;
     return MAX(1, (NSInteger)PVAutoReply.shared.recentLog.count);
@@ -424,7 +426,7 @@ static void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
 }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
     if (s == 0) return @"Trả lời tin 1-1 ngay khi Zalo xuống nền (bấm nút Home hoặc vuốt về màn hình chính), không cần chờ. Đừng vuốt tắt Zalo trong đa nhiệm, khởi động lại máy cũng phải mở Zalo lại. Trong lúc đó bạn bè có thể thấy bạn đang hoạt động. Mỗi người một lần trong khoảng chờ, không trả lời nhóm. Hao pin hơn; nhạc ở app khác vẫn phát bình thường.";
-    if (s == 1) return @"Tin của khách có chứa một cụm từ khoá thì gửi câu tương ứng; không khớp thì gửi tin vắng mặt. Cách nhau bằng dấu phẩy, không phân biệt dấu.";
+    if (s == 1) return @"Mỗi câu có từ khoá riêng, gửi kèm được ảnh, video, tệp và tắt riêng được. Một tin khớp nhiều câu thì chỉ gửi câu khớp sát nhất.";
     return nil;
 }
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
@@ -452,6 +454,16 @@ static void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
         c.detailTextLabel.text = PVBizHoursSummary();
         c.imageView.image = PVTile(@"clock.fill");
         c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    } else if (ip.section == 0 && ip.row == 5) {
+        UISwitch *sw = [UISwitch new];
+        sw.onTintColor = PVOrange();
+        sw.on = [self.d boolForKey:PVReplyKeyOnlyRules];
+        [sw addTarget:self action:@selector(toggleOnlyRules:) forControlEvents:UIControlEventValueChanged];
+        c.accessoryView = sw;
+        c.selectionStyle = UITableViewCellSelectionStyleNone;
+        c.textLabel.text = @"Chỉ trả lời khi khớp từ khoá";
+        c.detailTextLabel.text = @"Tin không khớp thì im lặng, không gửi tin vắng mặt";
+        c.imageView.image = PVTile(@"key.fill");
     } else if (ip.section == 0 && ip.row == 3) {
         UISwitch *sw = [UISwitch new];
         sw.onTintColor = PVOrange();
@@ -475,8 +487,17 @@ static void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
         } else {
             NSDictionary *r = self.rules[ip.row];
             c.textLabel.text = r[@"keywords"];
-            c.detailTextLabel.text = r[@"text"];
+            BOOL off = [r[@"off"] boolValue];
+            NSString *files = PVReplyContents(r), *how = @[ @"", @"đúng hẳn", @"bắt đầu bằng" ][MIN(2, MAX(0, [r[@"match"] integerValue]))];
+            NSMutableArray *more = [NSMutableArray array];
+            if (off) [more addObject:@"Đang tắt"];
+            if (how.length) [more addObject:[@"Khớp " stringByAppendingString:how]];
+            if (files.length) [more addObject:[@"Kèm " stringByAppendingString:files]];
+            NSString *say = PVReplyText(r), *extra = [more componentsJoinedByString:@" · "];
+            c.detailTextLabel.text = say.length && extra.length ? [NSString stringWithFormat:@"%@\n%@", say, extra] : say.length ? say : extra;
             c.imageView.image = PVTile(@"key.fill");
+            c.imageView.alpha = off ? .4 : 1; c.textLabel.textColor = off ? UIColor.secondaryLabelColor : UIColor.labelColor;
+            c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         }
     } else if (ip.section == 2 && ip.row == 1) {
         c.textLabel.text = @"Gửi thử tin vắng mặt vào chat đang mở";
@@ -496,6 +517,7 @@ static void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
     return c;
 }
 
+- (void)toggleOnlyRules:(UISwitch *)sw { [self.d setBool:sw.on forKey:PVReplyKeyOnlyRules]; }
 - (void)toggleAlways:(UISwitch *)sw { [self.d setBool:sw.on forKey:PVReplyKeyAlways]; if (sw.on) [PVAutoReply.shared forgetReplied]; }
 
 - (void)toggle:(UISwitch *)sw {
@@ -538,18 +560,19 @@ static void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
         s.popoverPresentationController.sourceView = [t cellForRowAtIndexPath:ip];
         [self presentViewController:s animated:YES completion:nil];
     } else if (ip.section == 1) {
-        NSMutableArray *rules = [self.rules mutableCopy];
-        BOOL adding = ip.row == (NSInteger)rules.count;
-        NSDictionary *r = adding ? @{} : rules[ip.row];
-        [self editWithTitle:adding ? @"Thêm câu trả lời" : @"Sửa câu trả lời"
-                     fields:@[ r[@"keywords"] ?: @"", r[@"text"] ?: @"" ]
-               placeholders:@[ @"Từ khoá, ví dụ: giá, bao nhiêu", @"Câu trả lời" ]
-                       done:^(NSArray *v) {
-            if (![v[0] length] || ![v[1] length]) return;
-            NSDictionary *n = @{ @"keywords" : v[0], @"text" : v[1] };
-            if (adding) [rules addObject:n]; else rules[ip.row] = n;
-            [self.d setObject:rules forKey:PVReplyKeyRules];
-        }];
+        BOOL adding = ip.row == (NSInteger)self.rules.count;
+        NSDictionary *old = adding ? nil : self.rules[ip.row];
+        __weak typeof(self) weak = self;
+        [self.navigationController pushViewController:PVReplyEditor(old, ^(NSDictionary *rule) {
+            typeof(self) me = weak; if (!me) return;
+            NSMutableArray *rules = [me.rules mutableCopy];
+            NSUInteger at = old ? [rules indexOfObject:old] : NSNotFound;      // the list may have changed meanwhile
+            if (rule && at == NSNotFound) [rules addObject:rule];
+            else if (rule) rules[at] = rule;
+            else if (at != NSNotFound) [rules removeObjectAtIndex:at];
+            [me.d setObject:rules forKey:PVReplyKeyRules];
+            PVReplyTidy(rules);
+        }) animated:YES];
     } else if (ip.section == 2 && ip.row == 1) {
         NSString *thread = PVChat.threadId;
         if (!thread.length) { [PVBookUI toast:@"Mở một cuộc trò chuyện trước"]; return; }
@@ -573,6 +596,7 @@ static void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
     NSMutableArray *rules = [self.rules mutableCopy];
     [rules removeObjectAtIndex:ip.row];
     [self.d setObject:rules forKey:PVReplyKeyRules];
+    PVReplyTidy(rules);
     [t reloadData];
 }
 @end
@@ -807,6 +831,7 @@ UIViewController *PVPageNamed(NSString *name, NSString **title) {
     static NSDictionary<NSString *, NSArray *> *pages; static dispatch_once_t once;
     dispatch_once(&once, ^{ pages = @{
         @"sao-luu": @[ @"Sao lưu và khôi phục", ^{ return PVXBackupController(); } ],
+        @"google-drive": @[ @"Google Drive", ^UIViewController *{ return PVDriveController(); } ],
         @"rieng-tu": @[ @"Riêng tư", ^{ return PVXPrivacyController(); } ],
         @"giao-dien": @[ @"Hình nền và kính", ^{ return PVXLookController(); } ],
         @"phong-chu": @[ @"Phông chữ và cỡ chữ", ^{ return PVFontPicker(); } ],

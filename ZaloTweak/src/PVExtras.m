@@ -11,6 +11,7 @@
 #import "PVComposer.h"
 #import "PVStyle.h"
 #import "PVExtras.h"
+#import "PVDrive.h"
 #import "PVHidden.h"
 #import "PVInk.h"
 #import "PVArt.h"
@@ -1056,8 +1057,9 @@ static PVSealAnswer PVXSeal(NSURL *file, NSString *password, BOOL lock, void (^p
         @"Chọn nơi lưu trong Tệp hoặc iCloud Drive";
     PVMenuItem *back = [PVMenuItem row:@"Khôi phục từ tệp" symbol:@"arrow.down.doc.fill" tone:PVToneBlue value:nil tap:^(UIView *from) { [weak choose:1]; }];
     back.detail = _busy && _status ? _status : @"Thay dữ liệu Zalo đang có trên máy";
+    PVMenuItem *drive = [PVMenuItem row:@"Google Drive kèm video, tệp" symbol:@"externaldrive.fill.badge.plus" tone:PVToneBlue value:PVDriveSummary() tap:^(__unused UIView *from) { [weak open:PVDriveController()]; }];
     return @[
-        [PVMenuSection title:@"Sao lưu" style:PVMenuRows items:@[ save, sealed, remind ] footer:@"Gói tin nhắn, ảnh, video và cài đặt Zalo thành một tệp. Tệp .zip thường thì ai có tệp cũng mở được, nên để nơi khác ngoài iPhone thì dùng mật khẩu. Quên mật khẩu thì không có cách nào mở lại."
+        [PVMenuSection title:@"Sao lưu" style:PVMenuRows items:@[ save, sealed, remind, drive ] footer:@"Gói tin nhắn, ảnh, video và cài đặt Zalo thành một tệp. Tệp .zip thường thì ai có tệp cũng mở được, nên để nơi khác ngoài iPhone thì dùng mật khẩu. Quên mật khẩu thì không có cách nào mở lại."
             @"\n\nVideo và ảnh phải từng mở xem trên máy này thì mới có để sao lưu. Tin nào chưa mở, bấm xem một lần rồi hãy sao lưu."
             @"\n\nMáy cần trống dung lượng bằng cỡ dữ liệu Zalo. Từ iOS 26, thoát Zalỏ trong lúc chờ thì sao lưu vẫn chạy tiếp."],
         [PVMenuSection title:@"Khôi phục" style:PVMenuRows items:@[ back ] footer:@"Đăng nhập đúng tài khoản cũ trước khi khôi phục. Dữ liệu hiện có sẽ bị thay bằng bản sao lưu ở lần mở Zalỏ tiếp theo."],

@@ -1,5 +1,12 @@
 # Các bản Zalỏ
 
+## Bản 3.37.4
+
+- **Tự trả lời gửi kèm ảnh, video, tệp:** mỗi câu tối đa 5 mục, mỗi mục 100 MB. Chọn được cách khớp từ khoá (có chứa, đúng hẳn, bắt đầu bằng), tắt riêng từng câu, viết `{tên}` để thay bằng tên người nhắn. Có công tắc "Chỉ trả lời khi khớp từ khoá" để im lặng thay vì gửi tin vắng mặt.
+- **Google Drive kèm video, tệp, tin thoại:** gửi thêm phần Zalo không sao lưu, dùng tài khoản Google đã đăng nhập trong Zalo. Tắt sẵn, chỉ chạy bằng Wi-Fi trừ khi bạn cho phép, không ghi đè tệp trong máy, chỉ lấy tệp của tài khoản Zalo đang dùng. Vào Sao lưu và khôi phục › Google Drive kèm video, tệp.
+
+Hai tính năng này học theo ý tưởng của **kl696969** ở [bản fork Zalo-PV](https://github.com/kl696969/Zalo-PV), cùng giấy phép GPLv3.
+
 ## Bản 3.37.3
 
 - **Đào mai rơi:** cánh đào lẫn ít cánh mai bay theo gió khi mở app, thỉnh thoảng có cả bông. Tự hiện dịp Tết dương (31/12 đến 3/1) và Tết âm (23 tháng Chạp đến mùng 10, tính theo lịch âm Việt Nam). Muốn có quanh năm thì chọn "Đào mai rơi" ở Hiệu ứng theo mùa.

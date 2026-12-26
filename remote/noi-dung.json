@@ -1,12 +1,12 @@
 {
   "app": "zalo",
-  "so": 5,
+  "so": 6,
   "ban_moi": {
-    "ban": "3.37.3",
+    "ban": "3.37.4",
     "moi": [
-      "Đào mai rơi dịp Tết dương và Tết âm",
-      "Ghi rõ chỗ bị văng để sửa lỗi cuộc gọi",
-      "Đặt lại mặc định có nút đóng app để áp dụng hết"
+      "Tự trả lời gửi kèm ảnh, video, tệp",
+      "Google Drive kèm video, tệp, tin thoại",
+      "Đào mai rơi, bật riêng cánh đào hoặc cánh mai"
     ],
     "link": "https://github.com/iOSVNNews/Zalo/releases"
   },
@@ -469,11 +469,14 @@
       "id": "tu-tra-loi",
       "nhom": "Bán hàng",
       "hoi": "Tự trả lời khi vắng",
-      "dap": "Bật ô \"Tự trả lời\" ở menu chính, rồi vào \"Cài đặt tự trả lời\" để sửa tin vắng mặt, từ khoá, giờ làm việc và khoảng chờ. Chỉ trả lời chat 1-1, mỗi người một lần trong khoảng chờ.\n\nTính năng này tốn pin hơn vì phải giữ Zalo chạy nền, và có thể trái điều khoản của Zalo.",
+      "dap": "Bật ô \"Tự trả lời\" ở menu chính, rồi vào \"Cài đặt tự trả lời\" để sửa tin vắng mặt, từ khoá, giờ làm việc và khoảng chờ. Chỉ trả lời chat 1-1, mỗi người một lần trong khoảng chờ.\n\nMỗi câu trả lời gửi kèm được 5 ảnh, video hoặc tệp, chọn được cách khớp từ khoá và tắt riêng. Bật \"Chỉ trả lời khi khớp từ khoá\" thì tin không khớp sẽ im lặng.\n\nTính năng này tốn pin hơn vì phải giữ Zalo chạy nền, và có thể trái điều khoản của Zalo.",
       "tu_khoa": [
         "auto reply",
         "bot trả lời",
-        "vắng mặt"
+        "vắng mặt",
+        "gửi ảnh tự động",
+        "gửi video",
+        "gửi tệp"
       ],
       "trang": "tu-tra-loi"
     },
@@ -500,6 +503,21 @@
         "xuất tin nhắn"
       ],
       "trang": "sao-luu"
+    },
+    {
+      "id": "google-drive",
+      "nhom": "Khác",
+      "hoi": "Sao lưu video, tệp, tin thoại lên Google Drive",
+      "dap": "Zalo chỉ sao lưu ảnh lên Drive. Muốn thêm video, tệp và tin thoại:\n\n1. Đăng nhập Google Drive trong phần sao lưu của Zalo. Zalỏ dùng lại tài khoản đó, không có đăng nhập riêng.\n2. Mở trang Google Drive của Zalỏ, bật \"Kèm video, tệp, tin thoại\".\n3. Bấm \"Gửi lên Drive ngay\" và để app mở cho tới khi xong. Sau đó mỗi ngày tự chạy.\n\nĐổi máy: khôi phục tin nhắn trước, rồi vào lại trang này bấm \"Tải về máy này\". Mục nào máy đã có thì giữ nguyên.\n\nMặc định chỉ chạy bằng Wi-Fi, mỗi mục tối đa 500 MB và tính vào dung lượng Google của bạn.",
+      "tu_khoa": [
+        "drive",
+        "gdrive",
+        "backup video",
+        "sao lưu video",
+        "mất video",
+        "google"
+      ],
+      "trang": "google-drive"
     },
     {
       "id": "nhieu-tai-khoan",

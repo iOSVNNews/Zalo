@@ -118,6 +118,9 @@ static NSString *PVPublicDiagnostics(NSString *raw) {
                  @"|translate: google status -?[0-9]{1,9} error -?[0-9]{1,9}"
                  @"|video: download failed -?[0-9]{1,9}|ui: liquid ls=[01]"
                  @"|reset: [0-9]{1,4} settings"
+                 @"|reply: (files sent=[0-9]{1,2} of=[0-9]{1,2}|send failed [A-Za-z]{1,60})"
+                 @"|drive: (error -?[0-9]{1,9}|no hook|failed [A-Za-z]{1,60}|up found=[0-9]{1,7} there=[0-9]{1,7} todo=[0-9]{1,7} mb=[0-9]{1,8}|up done sent=[0-9]{1,7} bad=[0-9]{1,7}"
+                 @"|down there=[0-9]{1,7} todo=[0-9]{1,7} mb=[0-9]{1,8}|down done got=[0-9]{1,7} bad=[0-9]{1,7}|wiped=[0-9]{1,7} of=[0-9]{1,7})"
                  @"|last run: signal=[0-9]{1,2} front=[01] calls=[0-9] free=[0-9]{1,5} low=[0-9]{1,5} warned=[0-9]{1,3} lasted=[0-9]{1,7} step=[A-Za-z0-9_.-]{0,48}"
                  @"|perf: scroll over16=[0-9]{1,6} over33=[0-9]{1,6} over100=[0-9]{1,6} own=[0-9]{1,7})$"
                  options:NSRegularExpressionSearch].location != NSNotFound) event = body;

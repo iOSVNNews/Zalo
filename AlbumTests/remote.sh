@@ -14,3 +14,4 @@ defaults delete com.iosvn.testing.remote >/dev/null 2>&1 || true
 DIR="$out" "$out/check"
 clang -fobjc-arc -include Foundation/Foundation.h -IZaloTweak/src ZaloTweak/src/PVComments.m AlbumTests/CommentsCheck.m -framework Foundation -o "$out/comments"
 HOME="$PWD/$out" CFFIXED_USER_HOME="$PWD/$out" "$out/comments"
+clang -fobjc-arc -include Foundation/Foundation.h -IZaloTweak/src AlbumTests/ReplyCheck.m -framework Foundation -o "$out/reply" && "$out/reply"

@@ -13,7 +13,7 @@ static NSArray<NSString *> *keys(void) {
     static NSArray *all; static dispatch_once_t once;
     dispatch_once(&once, ^{ all = @[
         @"pvrc.enabled", @"pvrc.comments", @"pvads.block", @"pvmedia.save", @"pvmedia.original", @"pvstory.anon", @"pvlink.safari", @"pv.photo.full", @"pv.photo.albumfiles",
-        @"pvar.enabled", @"pvar.always", @"pvar.cooldown", @"pvbiz.hours.on", @"pvbiz.hours.start", @"pvbiz.hours.end", @"pvbiz.hours.days",
+        @"pvar.enabled", @"pvar.always", @"pvar.onlyrules", @"pvar.cooldown", @"pvbiz.hours.on", @"pvbiz.hours.start", @"pvbiz.hours.end", @"pvbiz.hours.days",
         @"pvbiz.floatbutton", @"pvbiz.quickbutton", @"pvbiz.floatpos",
         @"pvcr.enabled", @"pvcr.outgoing", @"pvcr.video", @"pvcr.button", @"pvcall.own", @"pvnotify.awake",
         @"pvu.nodelivered", @"pvu.hidelist", @"pvu.awake", @"pvu.seconds", @"pvu.tapcopy", @"pvu.msgsound",
@@ -23,7 +23,7 @@ static NSArray<NSString *> *keys(void) {
         @"pvx.appwalldim", @"pvx.appwalldim.level", @"pvx.walldim", @"pvx.walldim.level",
         @"pvx.glass", @"pvx.glass.inbox", @"pvx.glass.header", @"pvx.glass.bubble", @"pvx.glass.composer", @"pvx.glass.ls", @"pvx.glass.icontabs",
         @"pvx.faces", @"pvx.super.off", @"pvx.season", @"pvx.season.skip", @"pvx.season.nofall", @"pvx.season.nodao", @"pvx.season.nomai",
-        @"pvx.tr.menu", @"pvx.tr.field", @"pvx.tr.engine", @"pvx.tr.mine", @"pvx.tr.theirs",
+        @"pvdrv.on", @"pvdrv.mobile", @"pvx.tr.menu", @"pvx.tr.field", @"pvx.tr.engine", @"pvx.tr.mine", @"pvx.tr.theirs",
         @"pvfont.family", @"pvfont.scale", @"pv.style.active.v1", @"pv.style.volume.v1", @"pv.style.opacity.v1", @"pvr.nofetch",
     ]; });
     return all;

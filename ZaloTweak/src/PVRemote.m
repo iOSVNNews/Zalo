@@ -165,6 +165,7 @@ static NSDictionary<NSString *, NSArray *> *switches(void) {
         @"pvrc.comments": @[ @NO, @"Giữ bình luận bị xoá" ],
         @"pvads.block": @[ @NO, @"Chặn quảng cáo" ],
         @"pvar.enabled": @[ @NO, @"Tự trả lời" ],
+        @"pvdrv.on": @[ @NO, @"Google Drive kèm video, tệp, tin thoại" ],
         @"pvcr.enabled": @[ @NO, @"Ghi âm cuộc gọi" ],
         @"pvcr.video": @[ @NO, @"Ghi hình cuộc gọi video" ],
         @"pvcall.own": @[ @NO, @"Gọi Zalo không lẫn Messenger" ],

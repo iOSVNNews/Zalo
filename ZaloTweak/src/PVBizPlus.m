@@ -243,7 +243,7 @@ NSString *PVBizHoursSummary(void) {
 /// Zalo's own business helper that sends a picture to a conversation. Its
 /// signature is checked first, so a Zalo update that changes it is skipped
 /// instead of called with the wrong arguments.
-static BOOL PVSendImage(NSData *jpeg, CGSize size, NSString *thread, BOOL group) {
+BOOL PVBizSendImage(NSData *jpeg, CGSize size, NSString *thread, BOOL group) {
     Class helper = NSClassFromString(@"BMChatHelper");
     SEL sel = NSSelectorFromString(@"sendImageData:imageSize:toThreadId:isGroup:trackingSource:");
     Method m = helper ? class_getClassMethod(helper, sel) : NULL;
@@ -469,7 +469,7 @@ static BOOL PVSendImage(NSData *jpeg, CGSize size, NSString *thread, BOOL group)
     [s addAction:[UIAlertAction actionWithTitle:@"Gửi nhanh" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
         UIImage *photo = img ? [UIImage imageWithContentsOfFile:img.path] : nil;
         NSData *jpeg = img ? [NSData dataWithContentsOfURL:img] : nil;
-        BOOL photoOK = !jpeg || PVSendImage(jpeg, photo.size, thread, group);
+        BOOL photoOK = !jpeg || PVBizSendImage(jpeg, photo.size, thread, group);
         // Text right after the picture, so the customer sees them together.
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(jpeg ? 0.8 * NSEC_PER_SEC : 0)), dispatch_get_main_queue(), ^{
             BOOL textOK = [PVAutoReply.shared sendText:text toThread:thread group:group];

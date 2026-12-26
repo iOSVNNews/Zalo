@@ -9,7 +9,9 @@
 
 #import "PVOwnCall.h"
 #import "PVAutoReply.h"
+#import "PVReply.h"
 #import "PVBizPlus.h"
+#import "PVBook.h"
 #import "PVLog.h"
 #import "PVExtras.h"
 #import <UIKit/UIKit.h>
@@ -29,6 +31,7 @@ NSString *const PVReplyKeyAway = @"pvar.away";
 NSString *const PVReplyKeyRules = @"pvar.rules";
 NSString *const PVReplyKeyCooldown = @"pvar.cooldown";
 NSString *const PVReplyKeyAlways = @"pvar.always";
+NSString *const PVReplyKeyOnlyRules = @"pvar.onlyrules";
 NSString *const PVNotifyKeyBackground = @"pvnotify.awake";
 static NSString *const kLastReplied = @"pvar.last";
 
@@ -36,21 +39,6 @@ static id PVGet(id obj, NSString *key) {
     SEL s = NSSelectorFromString(key);
     if (!obj || ![obj respondsToSelector:s]) return nil;
     @try { return [obj valueForKey:key]; } @catch (__unused NSException *e) { return nil; }
-}
-
-static NSString *PVFold(NSString *s) {
-    NSString *f = [[s ?: @"" stringByFoldingWithOptions:NSDiacriticInsensitiveSearch | NSCaseInsensitiveSearch | NSWidthInsensitiveSearch
-                                                 locale:[NSLocale localeWithLocaleIdentifier:@"vi_VN"]] lowercaseString];
-    f = [f stringByReplacingOccurrencesOfString:@"đ" withString:@"d"];
-    NSMutableString *out = [NSMutableString stringWithString:@" "];
-    BOOL space = YES;
-    for (NSUInteger i = 0; i < f.length; i++) {
-        unichar c = [f characterAtIndex:i];
-        if ([NSCharacterSet.alphanumericCharacterSet characterIsMember:c]) { [out appendFormat:@"%C", c]; space = NO; }
-        else if (!space) { [out appendString:@" "]; space = YES; }
-    }
-    if (!space) [out appendString:@" "];
-    return out;
 }
 
 @interface PVAutoReply () <CXCallObserverDelegate>
@@ -584,19 +572,19 @@ static BOOL PVIsGenericPushBody(NSString *body) { return PVIsGenericNotice(body)
 
 #pragma mark - Replying
 
+/// {text, files}: what a message gets, nil for silence.
+- (NSDictionary *)answerFor:(NSString *)text {
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    NSDictionary *rule = PVReplyFind([d arrayForKey:PVReplyKeyRules], text);
+    if (rule) return @{ @"text": PVReplyText(rule), @"files": PVReplyFiles(rule) };
+    NSString *away = [d boolForKey:PVReplyKeyOnlyRules] ? nil : [d stringForKey:PVReplyKeyAway];
+    return away.length ? @{ @"text": away, @"files": @[] } : nil;
+}
 - (NSString *)replyForText:(NSString *)text {
-    NSString *msg = PVFold([text substringToIndex:MIN(text.length, (NSUInteger)4096)]);
-    NSString *best = nil; NSUInteger bestLen = 0;
-    for (NSDictionary *rule in [NSUserDefaults.standardUserDefaults arrayForKey:PVReplyKeyRules]) {
-        NSString *reply = rule[@"text"];
-        if (![reply isKindOfClass:NSString.class] || !reply.length) continue;
-        for (NSString *k in [rule[@"keywords"] componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@",;\n"]]) {
-            NSString *key = PVFold(k);
-            if (key.length <= 2) continue;
-            if ([msg containsString:key] && key.length > bestLen) { best = reply; bestLen = key.length; }
-        }
-    }
-    return best ?: [NSUserDefaults.standardUserDefaults stringForKey:PVReplyKeyAway];
+    NSDictionary *a = [self answerFor:text];
+    NSString *files = PVReplyContents(a);
+    if (!a) return @"Không trả lời: tin này không khớp từ khoá nào.";
+    return files.length ? [[a[@"text"] length] ? [a[@"text"] stringByAppendingString:@"\n\n"] : @"" stringByAppendingFormat:@"Gửi kèm: %@", files] : a[@"text"];
 }
 
 // Push notifications are tied to VNG's signing, so a re-signed Zalo gets none.
@@ -744,8 +732,8 @@ static BOOL PVZaloMuted(NSString *thread, BOOL group, id chat) {
         double prev = [last[thread] doubleValue];
         if (prev > 0 && [NSDate date].timeIntervalSince1970 - prev < cooldown) { [self note:@"  bỏ qua: đã trả lời người này gần đây"]; return; }
         if (PVBizInWorkingHours()) { [self note:@"  bỏ qua: đang trong giờ làm việc"]; return; }
-        NSString *reply = [self replyForText:text];
-        if (!reply.length) return;
+        NSDictionary *reply = [self answerFor:text];
+        if (!reply) { [self note:@"  bỏ qua: không khớp từ khoá nào"]; return; }
         [self->_pending addObject:thread];
         // Answer after a short, human pause.
         double delay = 4.0 + arc4random_uniform(4000) / 1000.0;
@@ -753,26 +741,32 @@ static BOOL PVZaloMuted(NSString *thread, BOOL group, id chat) {
             [self->_pending removeObject:thread];
             NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
             if (!self.enabled || ![generation isEqual:([defaults stringForKey:@"pvar.cancelled"] ?: @"")]) return;
-            if (![reply isEqual:[self replyForText:text]]) return;
+            if (![reply isEqual:[self answerFor:text]]) return;
             double latest = [[defaults dictionaryForKey:kLastReplied][thread] doubleValue];
             if (latest > 0 && NSDate.date.timeIntervalSince1970 - latest < [defaults doubleForKey:PVReplyKeyCooldown] * 60.0) return;
             if ([self shouldStayQuiet]) { [self note:@"  không gửi: bạn đang mở Zalo"]; return; }
             if (PVBizInWorkingHours()) return;
-            if ([self send:reply to:thread]) {
-                NSMutableDictionary *current = [[defaults dictionaryForKey:kLastReplied] mutableCopy] ?: [NSMutableDictionary dictionary];
-                current[thread] = @(NSDate.date.timeIntervalSince1970);
-                [defaults setObject:current forKey:kLastReplied];
-                NSString *name = PVGet(chat, @"displayname");
-                [self note:[NSString stringWithFormat:@"đã trả lời %@", [name isKindOfClass:NSString.class] && name.length ? name : thread]];
-            }
+            // Counted as answered before the first part leaves: nobody is to get it twice.
+            NSMutableDictionary *current = [[defaults dictionaryForKey:kLastReplied] mutableCopy] ?: [NSMutableDictionary dictionary];
+            current[thread] = @(NSDate.date.timeIntervalSince1970);
+            [defaults setObject:current forKey:kLastReplied];
+            NSString *name = PVGet(chat, @"displayname");
+            if (![name isKindOfClass:NSString.class]) name = @"";
+            PVReplySend([PVBook.shared fill:reply[@"text"] name:name], reply[@"files"], thread, NO, ^BOOL {
+                return self.enabled && [generation isEqual:([defaults stringForKey:@"pvar.cancelled"] ?: @"")] && ![self shouldStayQuiet];
+            }, ^(NSInteger sent, NSInteger of) {
+                if (sent) { [self note:[NSString stringWithFormat:of > sent ? @"đã trả lời %@, còn %ld mục không gửi được" : @"đã trả lời %@", name.length ? name : thread, (long)(of - sent)]]; return; }
+                [self note:@"  không gửi được"];
+                NSMutableDictionary *back = [[defaults dictionaryForKey:kLastReplied] mutableCopy];
+                [back removeObjectForKey:thread];
+                if (back) [defaults setObject:back forKey:kLastReplied];
+            });
         });
     });
 }
 
 // Zalo's own path for a text typed in a chat: build the chat entities, then
 // store and queue them (E2EE threads included).
-- (BOOL)send:(NSString *)text to:(NSString *)thread { return [self sendText:text toThread:thread group:NO]; }
-
 - (BOOL)sendText:(NSString *)text toThread:(NSString *)thread group:(BOOL)group {
     if (!text.length || !thread.length) return NO;
     // 1. The path a message typed in a chat takes.

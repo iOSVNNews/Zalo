@@ -17,10 +17,12 @@ Trong cùng bản phát hành còn có:
 - **`.deb`** cho máy đã jailbreak, dùng với Zalo cài từ App Store: `rootless`, `rootfull`, `roothide`. Gói này không kèm biểu tượng riêng và chưa thử trên máy thật.
 - **`ZaloPV.dylib`** và **`ZaloPVCompat.dylib`** để tự tiêm vào IPA Zalo của bạn.
 
-## Mới nhất: 3.37.3
+## Mới nhất: 3.37.4
 
 Chạy trên Zalo 26.12.02.r1. Đây là bản của mã nguồn, IPA ở mục Releases có thể cũ hơn.
 
+- **Tự trả lời gửi kèm ảnh, video, tệp,** chọn cách khớp từ khoá và tắt riêng từng câu.
+- **Google Drive kèm video, tệp, tin thoại,** tắt sẵn, chỉ chạy bằng Wi-Fi.
 - **Đào mai rơi** khi mở app, dịp Tết dương và Tết âm theo lịch âm Việt Nam. Chọn "Đào mai rơi" ở Hiệu ứng theo mùa thì có quanh năm. Bật riêng cánh đào, cánh mai hoặc trộn cả hai.
 - **Báo lỗi ghi được chỗ bị văng,** nhất là lúc đang gọi, kể cả khi app tắt đột ngột.
 - **Hỏi đáp** ngay trong Zalỏ Business: câu trả lời có sẵn trong app, tìm không dấu, có nút mở thẳng mục cần tìm.
@@ -44,7 +46,7 @@ Hầu hết tính năng bật/tắt được trong menu **Zalỏ Business**.
 - **Sổ khách:** tên, số điện thoại, nhãn, ghi chú, đơn hàng, lịch hẹn có nhắc; lưu người đang chat vào sổ; xuất/nhập sao lưu.
 - **Mẫu trả lời nhanh** có `{tên}`, gửi nhanh hoặc chèn vào ô chat.
 - **Danh mục sản phẩm** (ảnh, giá, mô tả) gửi vào chat, **gửi tin theo nhãn** (tối đa 30 người mỗi lượt, cách nhau 6–12 giây), **giờ làm việc** cho tự trả lời, **thống kê bán hàng**.
-- **Tự trả lời khi vắng:** trả lời tin 1-1 khi Zalo chạy nền (hoặc mọi lúc, tuỳ chọn), theo từ khoá hoặc tin vắng mặt, mỗi người một lần trong khoảng chờ.
+- **Tự trả lời khi vắng:** trả lời tin 1-1 khi Zalo chạy nền (hoặc mọi lúc, tuỳ chọn), theo từ khoá (gửi kèm được ảnh, video, tệp) hoặc tin vắng mặt, mỗi người một lần trong khoảng chờ.
 
 ### Tin nhắn và nội dung
 - **Chống thu hồi:** giữ bản sao tin nhận; khi người gửi thu hồi, nội dung gốc hiện ngay trong bong bóng chat (màu cam) và được lưu vào danh sách riêng.
@@ -70,6 +72,8 @@ Hầu hết tính năng bật/tắt được trong menu **Zalỏ Business**.
 
 ### Sao lưu
 - **Sao lưu và khôi phục** tin nhắn, ảnh, video và cài đặt của Zalo thành một tệp, lưu vào Tệp, iCloud Drive hoặc nơi khác; **đặt mật khẩu** (AES-256) và **nhắc sao lưu** theo tuần hoặc tháng. Từ iOS 26 việc sao lưu vẫn chạy khi bạn thoát Zalỏ.
+
+- **Google Drive kèm video, tệp, tin thoại:** gửi thêm phần Zalo không sao lưu, bằng tài khoản Google đã đăng nhập trong Zalo. Tắt sẵn, chỉ Wi-Fi, không ghi đè tệp trong máy.
 
 ### Tiện ích
 - **Lịch âm** Việt Nam, **dọn bộ nhớ đệm**, **chụp màn hình ảnh đại diện và ảnh bìa** (tắt sẵn).
@@ -116,6 +120,7 @@ Tóm tắt nghĩa vụ khi dùng lại mã:
 - Cách chống thu hồi tham khảo hướng tiếp cận của ZaloTool (BVN); không sao chép mã.
 - `ZaloCompat/` (App Group, NSUserDefaults nhóm, keychain) lấy từ zxPluginsInject (asdfzxcvbn) qua Facebook VN (GPL-3.0), iOSVN chỉnh cho Zalo.
 - Đổi video TS sang MP4 dùng FFmpeg 7.1.6 (LGPL 2.1, chỉ demuxer mpegts / muxer mp4, không mạng), mã nguồn: https://github.com/FFmpeg/FFmpeg/tree/bfc1195a2bc9b3d88cd4d1fddfb23193a6ef08ee
+- Tự trả lời kèm ảnh, video, tệp (`PVReply`) và Google Drive kèm video, tệp, tin thoại (`PVDrive`) học theo ý tưởng và các hàm Zalo do kl696969 tìm ra trong [bản fork Zalo-PV](https://github.com/kl696969/Zalo-PV) (GPL-3.0); iOSVN viết lại.
 - Chuyển hướng hàm C (`PVRebind.c`) do iOSVN tự viết, không dùng thư viện ngoài.
 
 **Thương hiệu:** Zalo là thương hiệu của Công ty Cổ phần VNG. Dự án này độc lập, không liên kết, không được VNG tài trợ hay xác nhận.
