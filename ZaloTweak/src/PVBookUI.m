@@ -16,6 +16,7 @@
 #import "PVLock.h"
 #import "PVInk.h"
 #include <math.h>
+#import "PVDebtCore.h"
 #import "PVBook.h"
 #import "PVAutoReply.h"
 #import "PVCallUI.h"
@@ -243,6 +244,141 @@ double PVParseMoney(NSString *s) {
 }
 @end
 
+#pragma mark - Debt editor
+
+@interface PVDebtEditController : UITableViewController
+@property (nonatomic, strong) NSMutableDictionary *customer, *debt;     // debt nil: a new one
+@property (nonatomic) double amount;                                     // to begin a new one with
+@property (nonatomic, copy) NSString *note;
+@end
+@implementation PVDebtEditController { UITextField *_money, *_what; UISwitch *_dated; UIDatePicker *_picker; UISegmentedControl *_again; }
+static const int kEveryDays[] = { 0, 1, 3, 7 };
+- (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = self.debt ? @"Sửa khoản nợ" : @"Ghi nợ";
+    self.view.tintColor = PVBizOrange();
+    self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
+    UITextField *(^field)(NSString *, NSString *) = ^UITextField *(NSString *hint, NSString *text) {
+        UITextField *f = [UITextField new];
+        f.placeholder = hint; f.text = text; f.font = [UIFont systemFontOfSize:18]; f.clearButtonMode = UITextFieldViewModeWhileEditing;
+        return f;
+    };
+    double start = self.debt ? [self.debt[@"amount"] doubleValue] : self.amount;
+    _money = field(@"Số tiền, ví dụ 350k hoặc 1.2tr", start > 0 ? [NSString stringWithFormat:@"%.0f", start] : nil);
+    _what = field(@"Nợ gì, ví dụ: 2 áo size M", self.debt ? self.debt[@"note"] : self.note);
+    double due = PVDebtNumber(self.debt[@"due"]);
+    _dated = [UISwitch new];
+    _dated.on = !self.debt || due > 0;
+    [_dated addTarget:self action:@selector(flip) forControlEvents:UIControlEventValueChanged];
+    _picker = [UIDatePicker new];
+    _picker.datePickerMode = UIDatePickerModeDateAndTime;
+    _picker.preferredDatePickerStyle = UIDatePickerStyleCompact;
+    _picker.locale = [NSLocale localeWithLocaleIdentifier:@"vi_VN"];
+    NSCalendar *cal = NSCalendar.currentCalendar;
+    NSDate *week = [cal dateBySettingHour:9 minute:0 second:0 ofDate:[NSDate dateWithTimeIntervalSinceNow:7 * 86400] options:0];
+    _picker.date = due > 0 ? [NSDate dateWithTimeIntervalSince1970:due] : week ?: [NSDate dateWithTimeIntervalSinceNow:7 * 86400];
+    _again = [[UISegmentedControl alloc] initWithItems:@[ @"Một lần", @"Mỗi ngày", @"3 ngày", @"Mỗi tuần" ]];
+    _again.selectedSegmentIndex = self.debt ? 0 : 2;
+    for (int i = 0; i < 4; i++) if (self.debt && [self.debt[@"every"] intValue] == kEveryDays[i]) _again.selectedSegmentIndex = i;
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Lưu" style:UIBarButtonItemStyleDone target:self action:@selector(save)];
+}
+- (void)flip { [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:1] withRowAnimation:UITableViewRowAnimationAutomatic]; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 2; }
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == 0 ? 2 : _dated.on ? 3 : 1; }
+- (CGFloat)tableView:(UITableView *)t heightForRowAtIndexPath:(NSIndexPath *)ip { return 56; }
+- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { return s ? @"Nhắc bạn" : self.customer[@"name"]; }
+- (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
+    return s ? @"iPhone báo cho bạn vào giờ này, rồi nhắc lại tới khi bạn bấm Đã trả hết. Zalỏ không tự nhắn cho khách." : nil;
+}
+- (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    c.selectionStyle = UITableViewCellSelectionStyleNone;
+    if (ip.section == 1 && ip.row < 2) {
+        c.textLabel.font = [UIFont systemFontOfSize:18];
+        c.textLabel.text = ip.row ? @"Hẹn trả" : @"Có ngày hẹn trả";
+        c.accessoryView = ip.row ? nil : _dated;
+        if (ip.row) { [_picker sizeToFit]; c.accessoryView = _picker; }
+        return c;
+    }
+    UIView *v = ip.section ? _again : ip.row ? _what : _money;
+    v.translatesAutoresizingMaskIntoConstraints = NO;
+    [c.contentView addSubview:v];
+    [NSLayoutConstraint activateConstraints:@[
+        [v.leadingAnchor constraintEqualToAnchor:c.contentView.leadingAnchor constant:16],
+        [v.trailingAnchor constraintEqualToAnchor:c.contentView.trailingAnchor constant:-16],
+        [v.centerYAnchor constraintEqualToAnchor:c.contentView.centerYAnchor],
+    ]];
+    return c;
+}
+- (void)save {
+    double amount = _money.text.length ? PVParseMoney(_money.text) : NAN;
+    if (isnan(amount) || amount <= 0) { [PVBookUI toast:@"Số tiền không hợp lệ (ví dụ 350000, 350k, 1.2tr)"]; return; }
+    NSMutableArray *list = self.customer[@"debts"];
+    if (![list isKindOfClass:NSMutableArray.class]) { list = [NSMutableArray arrayWithArray:[list isKindOfClass:NSArray.class] ? list : @[]]; self.customer[@"debts"] = list; }
+    NSMutableDictionary *d = self.debt;
+    if (!d) {
+        d = [@{ @"id": NSUUID.UUID.UUIDString, @"paid": @0, @"date": @((long long)NSDate.date.timeIntervalSince1970) } mutableCopy];
+        [list insertObject:d atIndex:0];
+    }
+    d[@"amount"] = @(amount);
+    d[@"paid"] = @(MIN(amount, PVDebtNumber(d[@"paid"])));
+    NSString *what = [_what.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    d[@"note"] = what.length > 200 ? [what substringToIndex:[what rangeOfComposedCharacterSequenceAtIndex:200].location] : what ?: @"";
+    if (_dated.on) d[@"due"] = @((long long)_picker.date.timeIntervalSince1970); else [d removeObjectForKey:@"due"];
+    d[@"every"] = @(_dated.on ? kEveryDays[MAX(0, _again.selectedSegmentIndex)] : 0);
+    [PVBook.shared touch:self.customer];
+    [PVBook.shared remindOfDebts:YES];
+    [self.navigationController popViewControllerAnimated:YES];
+}
+@end
+static NSString *PVDebtLine(NSDictionary *d) {
+    double due = PVDebtNumber(d[@"due"]), paid = PVDebtNumber(d[@"paid"]);
+    NSMutableArray *bits = [NSMutableArray array];
+    if (PVDebtLeft(d) <= 0) [bits addObject:[@"Đã trả đủ " stringByAppendingString:PVMoney(PVDebtNumber(d[@"amount"]))]];
+    else {
+        if ([d[@"note"] length]) [bits addObject:d[@"note"]];
+        if (paid > 0) [bits addObject:[NSString stringWithFormat:@"đã trả %@", PVMoney(paid)]];
+        if (due > 0) [bits addObject:[PVDebtLate(d, NSDate.date.timeIntervalSince1970) ? @"quá hạn từ " : @"hẹn " stringByAppendingString:PVDate(due, NO)]];
+        else [bits addObject:[@"ghi ngày " stringByAppendingString:PVDate(PVDebtNumber(d[@"date"]), NO)]];
+    }
+    return [bits componentsJoinedByString:@" · "];
+}
+// What can be done with a debt, from the customer's page and from the list of all.
+static void PVDebtMenu(UIViewController *on, UIView *from, NSMutableDictionary *customer, NSMutableDictionary *d, void (^changed)(void)) {
+    void (^saved)(void) = ^{ [PVBook.shared touch:customer]; [PVBook.shared remindOfDebts:NO]; changed(); };
+    double left = PVDebtLeft(d);
+    UIAlertController *s = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"%@: %@", customer[@"name"], left > 0 ? [@"còn nợ " stringByAppendingString:PVMoney(left)] : @"đã trả đủ"]
+        message:[d[@"note"] length] ? d[@"note"] : nil preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak UIViewController *weak = on;
+    if (left > 0) {
+        [s addAction:[UIAlertAction actionWithTitle:@"Đã trả hết" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { PVDebtPay(d, left); saved(); [PVBookUI toast:@"Đã ghi trả đủ, không nhắc nữa"]; }]];
+        [s addAction:[UIAlertAction actionWithTitle:@"Trả một phần" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+            if (weak) PVAsk(weak, @"Khách vừa trả", @"Ví dụ 200000, 200k hoặc 1.2tr", nil, @"Số tiền", UIKeyboardTypeDefault, ^(NSString *v) {
+                double m = PVParseMoney(v);
+                if (isnan(m) || m <= 0) { [PVBookUI toast:@"Số tiền không hợp lệ (ví dụ 200000, 200k, 1.2tr)"]; return; }
+                double rest = PVDebtPay(d, m);
+                saved();
+                [PVBookUI toast:rest > 0 ? [@"Còn nợ " stringByAppendingString:PVMoney(rest)] : @"Đã trả đủ, không nhắc nữa"];
+            });
+        }]];
+        [s addAction:[UIAlertAction actionWithTitle:@"Chép tin nhắc khách" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+            UIPasteboard.generalPasteboard.string = PVDebtWords(customer[@"name"], PVMoney(PVDebtLeft(d)), d[@"note"]);
+            [PVBookUI toast:@"Đã chép. Mở chat với khách rồi dán, sửa lại nếu cần"];
+        }]];
+    }
+    [s addAction:[UIAlertAction actionWithTitle:@"Sửa" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+        PVDebtEditController *e = [PVDebtEditController new]; e.customer = customer; e.debt = d;
+        [weak.navigationController pushViewController:e animated:YES];
+    }]];
+    [s addAction:[UIAlertAction actionWithTitle:@"Xoá khoản này" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x) {
+        if (weak) PVConfirm(weak, @"Xoá khoản nợ này?", @"Xoá", ^{ [customer[@"debts"] removeObjectIdenticalTo:d]; saved(); });
+    }]];
+    [s addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+    s.popoverPresentationController.sourceView = from;
+    [on presentViewController:s animated:YES completion:nil];
+}
+
 #pragma mark - Tag picker
 
 @interface PVTagsController : UITableViewController
@@ -294,7 +430,8 @@ double PVParseMoney(NSString *s) {
 #pragma mark - Templates
 
 @interface PVTemplatesController : UITableViewController
-@property (nonatomic) BOOL picking;
+@property (nonatomic) BOOL picking, group;
+@property (nonatomic, copy) NSString *thread;   // whom a template goes to
 @property (nonatomic, copy) NSString *name;   // for {tên}
 @end
 @implementation PVTemplatesController
@@ -353,14 +490,14 @@ double PVParseMoney(NSString *s) {
     [t deselectRowAtIndexPath:ip animated:YES];
     if (!self.picking) { [self editAt:ip.row]; return; }
     NSString *text = [PVBook.shared fill:self.items[ip.row][@"text"] name:self.name];
-    NSString *thread = PVChat.threadId;
-    BOOL group = PVChat.isGroup;
+    NSString *thread = self.thread ?: PVChat.threadId;   // under a full screen page no chat is "open"
+    BOOL group = self.thread ? self.group : PVChat.isGroup;
     void (^copy)(NSString *) = ^(NSString *toast) {
         UIPasteboard.generalPasteboard.string = text;
         [PVBookUI toast:toast];
     };
     // Outside a chat there is nobody to send to: copy straight away.
-    if (!PVChat.current || !thread.length) { copy(@"Đã sao chép"); return; }
+    if (!thread.length) { copy(@"Đã sao chép"); return; }
     // In a chat: two choices only, quick send or copy.
     UIAlertController *s = [UIAlertController alertControllerWithTitle:self.items[ip.row][@"title"] message:text preferredStyle:UIAlertControllerStyleActionSheet];
     [s addAction:[UIAlertAction actionWithTitle:@"Gửi nhanh" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
@@ -402,22 +539,24 @@ double PVParseMoney(NSString *s) {
 }
 - (BOOL)isCurrentChat { NSString *t = PVChat.threadId; return t.length && [self.c[@"zid"] isEqual:t]; }
 
-enum { SInfo, STags, SNote, SOrders, SAppts, SActions, SCount };
+enum { SInfo, STags, SNote, SOrders, SDebts, SAppts, SActions, SCount };
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return SCount; }
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s {
     switch (s) {
         case SInfo: return 3;
         case SOrders: return [self list:@"orders"].count + 1;
+        case SDebts: return [self list:@"debts"].count + 1;
         case SAppts: return [self list:@"appts"].count + 1;
         case SActions: return [self isCurrentChat] ? 2 : 1;
         default: return 1;
     }
 }
 - (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s {
-    return @[ @"Thông tin", @"Nhãn", @"Ghi chú", @"Đơn hàng", @"Lịch hẹn", @"" ][s];
+    return @[ @"Thông tin", @"Nhãn", @"Ghi chú", @"Đơn hàng", @"Còn nợ", @"Lịch hẹn", @"" ][s];
 }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
+    if (s == SDebts) { double owed = PVDebtOf(self.c); return owed > 0 ? [@"Tổng còn nợ " stringByAppendingString:PVMoney(owed)] : nil; }
     if (s != SOrders) return nil;
     double sum = 0; NSUInteger n = 0;
     for (NSDictionary *o in [self list:@"orders"]) if (![o[@"status"] isEqual:@"Huỷ"]) { sum += [o[@"amount"] doubleValue]; n++; }
@@ -451,6 +590,16 @@ enum { SInfo, STags, SNote, SOrders, SAppts, SActions, SCount };
         c.textLabel.text = [NSString stringWithFormat:@"%@ — %@", d[@"title"], PVMoney([d[@"amount"] doubleValue])];
         c.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@", d[@"status"], PVDate([d[@"date"] doubleValue], NO)];
         PVSetIcon(c, [d[@"status"] isEqual:@"Hoàn tất"] ? @"checkmark.seal.fill" : [d[@"status"] isEqual:@"Huỷ"] ? @"xmark.circle" : @"bag.fill");
+    } else if (ip.section == SDebts) {
+        NSArray *a = [self list:@"debts"];
+        if (ip.row == (NSInteger)a.count) { PVAction(c, @"Ghi nợ", @"plus.circle.fill"); return c; }
+        NSDictionary *d = a[ip.row];
+        BOOL open = PVDebtLeft(d) > 0;
+        c.textLabel.text = open ? PVMoney(PVDebtLeft(d)) : [d[@"note"] length] ? d[@"note"] : @"Đã trả đủ";
+        c.detailTextLabel.text = PVDebtLine(d);
+        PVSetIcon(c, open ? @"banknote.fill" : @"checkmark.seal.fill");
+        if (PVDebtLate(d, NSDate.date.timeIntervalSince1970)) c.detailTextLabel.textColor = UIColor.systemRedColor;
+        if (!open) c.textLabel.textColor = UIColor.secondaryLabelColor;
     } else if (ip.section == SAppts) {
         NSArray *a = [self list:@"appts"];
         if (ip.row == (NSInteger)a.count) { PVAction(c, @"Thêm lịch hẹn", @"calendar.badge.plus"); return c; }
@@ -523,12 +672,27 @@ enum { SInfo, STags, SNote, SOrders, SAppts, SActions, SCount };
                 if (isnan(m)) { [PVBookUI toast:@"Số tiền không hợp lệ (ví dụ 350000, 350k, 1.2tr)"]; return; }
                 o[@"amount"] = @(m); saved(); });
         }]];
+        [s addAction:[UIAlertAction actionWithTitle:@"Ghi nợ đơn này" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+            PVDebtEditController *e = [PVDebtEditController new];
+            e.customer = w.customer; e.amount = [o[@"amount"] doubleValue]; e.note = o[@"title"];
+            [w.navigationController pushViewController:e animated:YES];
+        }]];
         [s addAction:[UIAlertAction actionWithTitle:@"Xoá đơn" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x) {
             PVConfirm(w, @"Xoá đơn hàng này?", @"Xoá", ^{ [orders removeObject:o]; saved(); });
         }]];
         [s addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
         s.popoverPresentationController.sourceView = cell;
         [self presentViewController:s animated:YES completion:nil];
+    } else if (ip.section == SDebts) {
+        NSMutableArray *debts = [self list:@"debts"];
+        if (ip.row == (NSInteger)debts.count) {
+            PVDebtEditController *e = [PVDebtEditController new]; e.customer = self.c;
+            [self.navigationController pushViewController:e animated:YES];
+            return;
+        }
+        NSMutableDictionary *d = debts[ip.row];
+        if (![d isKindOfClass:NSMutableDictionary.class]) { d = [d mutableCopy]; debts[ip.row] = d; }
+        PVDebtMenu(self, cell, self.c, d, ^{ [w.tableView reloadData]; });
     } else if (ip.section == SAppts) {
         NSMutableArray *appts = [self list:@"appts"];
         if (ip.row == (NSInteger)appts.count) {
@@ -545,7 +709,7 @@ enum { SInfo, STags, SNote, SOrders, SAppts, SActions, SCount };
             [self.navigationController pushViewController:tc animated:YES];
             return;
         }
-        PVConfirm(self, [NSString stringWithFormat:@"Xoá %@ cùng đơn hàng và lịch hẹn?", self.c[@"name"]], @"Xoá khách", ^{
+        PVConfirm(self, [NSString stringWithFormat:@"Xoá %@ cùng đơn hàng, khoản nợ và lịch hẹn?", self.c[@"name"]], @"Xoá khách", ^{
             [PVBook.shared removeCustomer:w.customer];
             if (w.navigationController.viewControllers.firstObject == w) [w dismissViewControllerAnimated:YES completion:nil];
             else [w.navigationController popViewControllerAnimated:YES];
@@ -636,6 +800,7 @@ enum { SInfo, STags, SNote, SOrders, SAppts, SActions, SCount };
     if ([k[@"tags"] count]) [bits addObject:[k[@"tags"] componentsJoinedByString:@", "]];
     NSArray *orders = k[@"orders"];
     if (orders.count) [bits addObject:[NSString stringWithFormat:@"%lu đơn", (unsigned long)orders.count]];
+    if (PVDebtOf(k) > 0) [bits addObject:[@"còn nợ " stringByAppendingString:PVMoney(PVDebtOf(k))]];
     c.detailTextLabel.text = [bits componentsJoinedByString:@" · "];
     PVSetIcon(c, [k[@"tags"] containsObject:@"VIP"] ? @"star.circle.fill" : @"person.crop.circle.fill");
     c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
@@ -670,7 +835,7 @@ enum { SInfo, STags, SNote, SOrders, SAppts, SActions, SCount };
     });
 }
 - (void)more:(UIBarButtonItem *)b {
-    UIAlertController *s = [UIAlertController alertControllerWithTitle:@"Sao lưu Sổ khách" message:@"Tệp JSON gồm khách, đơn hàng, lịch hẹn và mẫu trả lời." preferredStyle:UIAlertControllerStyleActionSheet];
+    UIAlertController *s = [UIAlertController alertControllerWithTitle:@"Sao lưu Sổ khách" message:@"Tệp JSON gồm khách, đơn hàng, khoản nợ, lịch hẹn và mẫu trả lời." preferredStyle:UIAlertControllerStyleActionSheet];
     [s addAction:[UIAlertAction actionWithTitle:@"Xuất bản sao lưu" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
         PVShareFile(self,PVBook.shared.exportFile);
     }]];
@@ -713,6 +878,41 @@ enum { SInfo, STags, SNote, SOrders, SAppts, SActions, SCount };
     [t deselectRowAtIndexPath:ip animated:YES];
     if (!_items.count) return;
     [self.navigationController pushViewController:[PVBookUI controllerForCustomer:_items[ip.row][@"customer"]] animated:YES];
+}
+@end
+
+#pragma mark - Who still owes
+
+@interface PVDebtsController : UITableViewController
+@end
+@implementation PVDebtsController { NSArray *_items; }
+- (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
+- (void)viewDidLoad { [super viewDidLoad]; self.title = @"Khách còn nợ"; self.view.tintColor = PVBizOrange(); }
+- (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; [self look]; }
+- (void)look { _items = PVDebtsOpen(PVBook.shared.customers); [self.tableView reloadData]; }
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return MAX(1, (NSInteger)_items.count); }
+- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { return PVBookUI.debtSummary; }
+- (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s { return @"Ghi nợ trong hồ sơ từng khách, hoặc chạm một đơn hàng rồi chọn Ghi nợ đơn này. Khoản quá hạn nằm trên cùng."; }
+- (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *c = PVCell();
+    if (!_items.count) { c.textLabel.text = @"Không ai còn nợ"; c.selectionStyle = UITableViewCellSelectionStyleNone; return c; }
+    NSDictionary *d = _items[ip.row][@"debt"];
+    c.textLabel.text = [NSString stringWithFormat:@"%@ — %@", _items[ip.row][@"customer"][@"name"], PVMoney(PVDebtLeft(d))];
+    c.detailTextLabel.text = PVDebtLine(d);
+    if (PVDebtLate(d, NSDate.date.timeIntervalSince1970)) c.detailTextLabel.textColor = UIColor.systemRedColor;
+    PVSetIcon(c, @"banknote.fill");
+    c.accessoryType = UITableViewCellAccessoryDetailButton;
+    return c;
+}
+- (void)tableView:(UITableView *)t accessoryButtonTappedForRowWithIndexPath:(NSIndexPath *)ip {
+    if (ip.row < (NSInteger)_items.count) [self.navigationController pushViewController:[PVBookUI controllerForCustomer:_items[ip.row][@"customer"]] animated:YES];
+}
+- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [t deselectRowAtIndexPath:ip animated:YES];
+    if (ip.row >= (NSInteger)_items.count) return;
+    NSMutableDictionary *customer = _items[ip.row][@"customer"], *d = _items[ip.row][@"debt"];
+    __weak typeof(self) weak = self;
+    PVDebtMenu(self, [t cellForRowAtIndexPath:ip], customer, d, ^{ [weak look]; });
 }
 @end
 
@@ -828,6 +1028,7 @@ static UIView *barIn(UIView *v, int depth, int *left) {
 }
 - (void)tapped {
     NSString *thread = PVChat.threadId;
+    BOOL group = PVChat.isGroup;
     NSMutableDictionary *cust = [PVBook.shared customerForZid:thread];
     NSString *name = cust[@"name"] ?: PVChat.displayName;
     NSMutableArray<PVMenuItem *> *items = [NSMutableArray array];
@@ -840,17 +1041,25 @@ static UIView *barIn(UIView *v, int depth, int *left) {
             isOn:^BOOL { return PVOriginal.fullPhotos; } flip:^(BOOL on) { PVOriginal.fullPhotos = on; }]];
     [items addObject:[PVMenuItem row:@"Mẫu trả lời" symbol:@"text.bubble.fill" tone:PVToneBlue value:nil tap:^(UIView *from) {
         PVTemplatesController *tc = [PVTemplatesController new];
-        tc.picking = YES; tc.name = name;
+        tc.picking = YES; tc.name = name; tc.thread = thread; tc.group = group;
         [PVBizTop() presentViewController:[[UINavigationController alloc] initWithRootViewController:tc] animated:YES completion:nil];
     }]];
     if (thread.length)
         [items addObject:[PVMenuItem row:@"Gửi sản phẩm" symbol:@"shippingbox.fill" tone:PVToneTeal value:nil tap:^(UIView *from) {
-            [PVBizTop() presentViewController:[[UINavigationController alloc] initWithRootViewController:[PVBizPlus catalogControllerPicking:YES]] animated:YES completion:nil];
+            [PVBizTop() presentViewController:[[UINavigationController alloc] initWithRootViewController:[PVBizPlus catalogControllerForThread:thread group:group]] animated:YES completion:nil];
         }]];
     if (thread.length && !PVChat.isGroup)
         [items addObject:[PVMenuItem row:cust ? @"Hồ sơ khách" : @"Lưu khách" symbol:cust ? @"person.text.rectangle.fill" : @"person.badge.plus" tone:PVToneOrange value:nil tap:^(UIView *from) {
-            [PVBizTop() presentViewController:[[UINavigationController alloc] initWithRootViewController:[PVBookUI controllerForCurrentChat]] animated:YES completion:nil];
+            [PVBizTop() presentViewController:[[UINavigationController alloc] initWithRootViewController:[PVBookUI controllerForThread:thread name:name]] animated:YES completion:nil];
         }]];
+    if (cust && !group) {
+        double owed = PVDebtOf(cust);
+        [items addObject:[PVMenuItem row:owed > 0 ? @"Còn nợ" : @"Ghi nợ" symbol:@"banknote.fill" tone:owed > 0 ? PVToneRed : PVToneTeal value:owed > 0 ? PVMoney(owed) : nil tap:^(UIView *from) {
+            UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:[PVBookUI controllerForCustomer:cust]];
+            if (owed <= 0) { PVDebtEditController *e = [PVDebtEditController new]; e.customer = cust; [nav pushViewController:e animated:NO]; }
+            [PVBizTop() presentViewController:nav animated:YES completion:nil];
+        }]];
+    }
     PVMenuItem *lock = PVLockItem();
     if (lock) [items addObject:lock];
     [items addObject:[PVMenuItem row:@"Sổ khách" symbol:@"person.2.fill" tone:PVToneGreen value:nil tap:^(UIView *from) {
@@ -876,12 +1085,24 @@ static UIView *barIn(UIView *v, int depth, int *left) {
     t.picking = pick; t.name = [PVBook.shared customerForZid:PVChat.threadId][@"name"] ?: PVChat.displayName;
     return t;
 }
++ (UIViewController *)templatesControllerForThread:(NSString *)thread group:(BOOL)group name:(NSString *)name {
+    PVTemplatesController *t = [PVTemplatesController new];
+    t.picking = YES; t.thread = thread; t.group = group;
+    t.name = [PVBook.shared customerForZid:thread][@"name"] ?: name;
+    return t;
+}
 + (UIViewController *)appointmentsController { return [PVApptsController new]; }
 + (UIViewController *)controllerForCustomer:(NSMutableDictionary *)c { PVCustomerController *v = [PVCustomerController new]; v.customer = c; return v; }
-+ (UIViewController *)controllerForCurrentChat {
-    NSString *thread = PVChat.threadId;
++ (UIViewController *)debtsController { return [PVDebtsController new]; }
++ (NSString *)debtSummary {
+    double sum = 0; NSUInteger n = 0;
+    for (NSDictionary *c in PVBook.shared.customers) { double one = PVDebtOf(c); if (one > 0) { sum += one; n++; } }
+    return n ? [NSString stringWithFormat:@"%lu khách · %@", (unsigned long)n, PVMoney(sum)] : nil;
+}
++ (UIViewController *)controllerForCurrentChat { return [self controllerForThread:PVChat.threadId name:PVChat.displayName]; }
++ (UIViewController *)controllerForThread:(NSString *)thread name:(NSString *)name {
     NSMutableDictionary *c = [PVBook.shared customerForZid:thread];
-    if (!c) c = [PVBook.shared newCustomerNamed:PVChat.displayName zid:thread];
+    if (!c) c = [PVBook.shared newCustomerNamed:name zid:thread];
     return [self controllerForCustomer:c];
 }
 

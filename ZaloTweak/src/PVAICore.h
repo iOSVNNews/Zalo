@@ -11,6 +11,8 @@
 /// OpenAI that all the others understand as well.
 static inline NSArray<NSDictionary *> *PVAIServices(void) {
     return @[
+        @{ @"id": @"chatgpt", @"name": @"Gói ChatGPT Plus, Pro", @"base": @"https://api.openai.com/v1", @"key": @"" },
+        @{ @"id": @"share", @"name": @"App AI trên máy", @"base": @"app", @"key": @"" },
         @{ @"id": @"gemini", @"name": @"Google Gemini", @"base": @"https://generativelanguage.googleapis.com/v1beta/openai", @"key": @"https://aistudio.google.com/apikey" },
         @{ @"id": @"openai", @"name": @"OpenAI (ChatGPT)", @"base": @"https://api.openai.com/v1", @"key": @"https://platform.openai.com/api-keys" },
         @{ @"id": @"claude", @"name": @"Claude", @"base": @"https://api.anthropic.com/v1", @"key": @"https://console.anthropic.com/settings/keys" },
@@ -34,6 +36,10 @@ static inline NSString *PVAIBase(NSString *typed) {
 /// What to use out of the service's own list, so that no name written here grows old.
 static inline NSString *PVAIPick(NSString *service, NSArray<NSString *> *names) {
     if ([service isEqual:@"openrouter"]) return @"openrouter/auto";
+    if ([service isEqual:@"chatgpt"]) {      // in the order OpenAI gives; a small one leaves more of the plan
+        for (NSString *n in names) if ([n containsString:@"mini"]) return n;
+        return names.firstObject;
+    }
     if ([service isEqual:@"gemini"] && [names containsObject:@"gemini-flash-latest"]) return @"gemini-flash-latest";
     NSString *best = nil;
     for (NSString *n in names) {
@@ -47,9 +53,34 @@ static inline NSString *PVAIPick(NSString *service, NSArray<NSString *> *names) 
     }
     return best ?: names.firstObject;
 }
+/// Another model of the same service for this one answer, when the first is overloaded, out of its free
+/// share or gone. Google counts and serves each model by itself. nil: there is none worth asking.
+static inline NSString *PVAINext(NSString *service, NSArray<NSString *> *names, NSArray<NSString *> *tried) {
+    if (![service isEqual:@"gemini"]) return nil;
+    NSMutableArray<NSString *> *full = [NSMutableArray array], *lite = [NSMutableArray array];
+    for (NSString *n in names) {
+        if (![n hasPrefix:@"gemini-"] || ![n containsString:@"flash"]) continue;
+        BOOL odd = NO;
+        for (NSString *w in @[ @"image", @"audio", @"tts", @"live", @"embed", @"realtime", @"search", @"preview", @"exp", @"computer", @"robotics", @"dialog" ]) if ([n containsString:w]) odd = YES;
+        if (!odd) [[n containsString:@"lite"] ? lite : full addObject:n];
+    }
+    // "…-latest" sorts after every number, so it comes first here.
+    NSComparator newest = ^NSComparisonResult(NSString *a, NSString *b) { return [b compare:a options:NSNumericSearch]; };
+    [full sortUsingComparator:newest]; [lite sortUsingComparator:newest];
+    // The small one first: "latest" and the highest number are often one and the same model.
+    NSMutableArray *all = [NSMutableArray array];
+    if (lite.count) [all addObject:lite[0]];
+    if (full.count > 2) [all addObjectsFromArray:[full subarrayWithRange:NSMakeRange(2, full.count - 2)]];
+    if (full.count) [all addObjectsFromArray:[full subarrayWithRange:NSMakeRange(0, MIN(2, full.count))].reverseObjectEnumerator.allObjects];
+    for (NSString *n in all) if (![tried containsObject:n]) return n;
+    return nil;
+}
 static inline NSArray<NSString *> *PVAIModels(id json) {
     NSMutableArray *out = [NSMutableArray array];
-    id all = [json isKindOfClass:NSDictionary.class] ? json[@"data"] : nil;
+    id all = [json isKindOfClass:NSDictionary.class] ? json[@"data"] : nil, plan = [json isKindOfClass:NSDictionary.class] ? json[@"models"] : nil;
+    // With a ChatGPT plan the list has another shape, and names some that are not meant to be chosen.
+    if ([plan isKindOfClass:NSArray.class]) for (id one in plan)
+        if ([one isKindOfClass:NSDictionary.class] && [one[@"slug"] isKindOfClass:NSString.class] && [one[@"slug"] length] && [one[@"visibility"] isEqual:@"list"]) [out addObject:one[@"slug"]];
     if ([all isKindOfClass:NSArray.class]) for (id one in all) {
         id n = [one isKindOfClass:NSDictionary.class] ? one[@"id"] : nil;
         if (![n isKindOfClass:NSString.class] || ![n length]) continue;
@@ -58,7 +89,11 @@ static inline NSArray<NSString *> *PVAIModels(id json) {
     return out;
 }
 static inline NSDictionary *PVAIBody(NSString *service, NSString *model, NSString *rules, NSString *ask) {
+    // OpenAI asks for exactly this with a plan: nothing kept there, answered in a stream, no limit named.
+    if ([service isEqual:@"chatgpt"]) return @{ @"model": model, @"instructions": rules, @"input": @[ @{ @"role": @"user", @"content": ask } ], @"store": @NO, @"stream": @YES };
     if ([service isEqual:@"claude"]) return @{ @"model": model, @"max_tokens": @2000, @"system": rules, @"messages": @[ @{ @"role": @"user", @"content": ask } ] };
+    // Left to itself Gemini thinks for so long that the answer to "còn hàng không" came after a minute.
+    if ([service isEqual:@"gemini"]) return @{ @"model": model, @"max_tokens": @4000, @"reasoning_effort": @"low", @"messages": @[ @{ @"role": @"system", @"content": rules }, @{ @"role": @"user", @"content": ask } ] };
     // Models that think first count those words too, so there is room for them.
     return @{ @"model": model, [service isEqual:@"openai"] ? @"max_completion_tokens" : @"max_tokens": @4000,
               @"messages": @[ @{ @"role": @"system", @"content": rules }, @{ @"role": @"user", @"content": ask } ] };
@@ -95,10 +130,61 @@ static inline NSString *PVAIWords(id json) {
     if (t.length > 2000) t = [t substringToIndex:[t rangeOfComposedCharacterSequenceAtIndex:2000].location];
     return t.length ? t : nil;
 }
+/// A stream of the Responses API, read once it is over: {words} when OpenAI says it is complete, else {code}.
+static inline NSDictionary *PVAIStream(NSData *d) {
+    NSString *all = d.length ? [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] : nil;
+    NSMutableString *said = [NSMutableString string];
+    NSString *code = nil; BOOL whole = NO;
+    for (NSString *row in [all componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
+        if (![row hasPrefix:@"data:"]) continue;
+        id e = [NSJSONSerialization JSONObjectWithData:[[row substringFromIndex:5] dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+        if (![e isKindOfClass:NSDictionary.class]) continue;
+        id type = e[@"type"], r = e[@"response"];
+        if ([type isEqual:@"response.output_text.delta"] && [e[@"delta"] isKindOfClass:NSString.class]) [said appendString:e[@"delta"]];
+        else if ([type isEqual:@"response.completed"]) whole = YES;
+        else if ([type isEqual:@"response.failed"] || [type isEqual:@"error"]) {
+            id why = [r isKindOfClass:NSDictionary.class] ? r[@"error"] : [e[@"error"] isKindOfClass:NSDictionary.class] ? e[@"error"] : e;
+            id c = [why isKindOfClass:NSDictionary.class] ? why[@"code"] : nil;
+            code = [c isKindOfClass:NSString.class] ? c : @"failed";
+        }
+    }
+    NSString *words = whole && !code ? PVAIWords(@{ @"content": said }) : nil;
+    return words ? @{ @"words": words } : @{ @"code": code ?: whole ? code ?: @"empty" : @"incomplete" };
+}
+/// The code of an error, out of either shape OpenAI uses.
+static inline NSString *PVAIErrorCode(id json) {
+    if ([json isKindOfClass:NSArray.class]) json = [json firstObject];       // Google wraps it once more
+    id e = [json isKindOfClass:NSDictionary.class] ? json[@"error"] : nil;
+    if ([e isKindOfClass:NSDictionary.class]) e = [e[@"code"] isKindOfClass:NSString.class] ? e[@"code"] : e[@"type"] ?: e[@"status"];
+    return [e isKindOfClass:NSString.class] ? e : nil;
+}
+/// Only signing in again helps. A connection that failed is no such case: the sign-in is kept.
+static inline BOOL PVAIPlanOver(NSString *code) {
+    return code && [@[ @"invalid_grant", @"invalid_refresh_token", @"token_expired", @"refresh_token_expired", @"refresh_token_invalidated", @"refresh_token_reused", @"subscription_sharing_invalid_user" ] containsObject:code];
+}
+static inline NSString *PVAIPlanTrouble(NSString *code, NSInteger status) {
+    if (PVAIPlanOver(code) || status == 401) return @"Phiên ChatGPT đã hết, đăng nhập lại trong Trợ lý AI";
+    if ([code isEqual:@"subscription_sharing_usage_limit_exceeded"] || status == 429) return @"Đã chạm mức dùng của gói ChatGPT. Xem ở Quản lý mức dùng";
+    if ([code isEqual:@"subscription_sharing_user_not_eligible"]) return @"Tài khoản ChatGPT này không dùng gói ở app khác được. Cần gói Plus hoặc Pro";
+    if ([code hasPrefix:@"subscription_sharing_us"] || status >= 500) return @"ChatGPT đang bận, thử lại sau";
+    if (status == 403) return @"OpenAI không cho tài khoản hoặc vùng này dùng gói ở app khác";
+    if ([code isEqual:@"incomplete"] || [code isEqual:@"empty"]) return @"ChatGPT chưa trả lời trọn câu, thử lại";
+    return status == 200 ? @"ChatGPT không trả lời câu này" : status ? [NSString stringWithFormat:@"ChatGPT từ chối yêu cầu (mã %ld)", (long)status] : @"Không nối được tới ChatGPT";
+}
 static inline BOOL PVAIDoesNotKnow(NSString *t) { return !t.length || [t containsString:@"KHONG_BIET"]; }
 static inline NSString *PVAITrouble(NSInteger status) {
     return status == 401 || status == 403 ? @"Key không đúng, đã hết hạn hoặc không được dùng ở vùng này" : status == 402 ? @"Tài khoản AI hết tiền" : status == 404 ? @"Không có model này, chọn model khác" :
         status == 429 ? @"Hết lượt dùng AI, đợi một lúc rồi thử lại" : status >= 500 ? @"Máy chủ AI đang bận, thử lại sau" : status ? [NSString stringWithFormat:@"AI từ chối yêu cầu (mã %ld)", (long)status] : @"Không nối được tới máy chủ AI";
+}
+/// The same with what the service itself said, and how long it took: "no connection" was shown for an
+/// answer that was only late, and "wait a while" for an account that never had any money in it.
+static inline NSString *PVAIReason(NSString *service, NSInteger status, id json, NSTimeInterval took) {
+    NSString *said = [json description].lowercaseString ?: @"", *code = PVAIErrorCode(json) ?: @"";
+    if (!status && took >= 15) return @"AI trả lời quá lâu nên đã dừng. Thử lại hoặc chọn model khác";
+    if ([code isEqual:@"insufficient_quota"]) return [service isEqual:@"openai"] ? @"Tài khoản OpenAI chưa có tiền API. Gói ChatGPT Plus không gồm phần này" : @"Tài khoản AI hết tiền";
+    if (status == 429 && ([said containsString:@"credits are depleted"] || [said containsString:@"prepay"])) return @"Tài khoản AI hết tiền trả trước";
+    if (status == 429 && [said containsString:@"perday"]) return @"Hết lượt miễn phí hôm nay của model này. Chọn model khác hoặc đợi mai";
+    return PVAITrouble(status);
 }
 
 #pragma mark - Figures and links
@@ -296,6 +382,40 @@ static inline NSString *PVAICode(NSString *request, NSString *state) {
     for (NSURLQueryItem *i in u.queryItems) { if ([i.name isEqual:@"code"]) code = i.value; if ([i.name isEqual:@"state"]) back = i.value; }
     return code.length && [back isEqual:state] ? code : nil;
 }
+/// Any other sign-in: what the browser brought to this address, nil when it is not the answer to our question.
+static inline NSDictionary<NSString *, NSString *> *PVAIBrought(NSString *request, NSString *path, NSString *state) {
+    NSArray *words = [[request componentsSeparatedByString:@"\r\n"].firstObject componentsSeparatedByString:@" "];
+    if (words.count != 3 || ![words[0] isEqual:@"GET"] || ![words[1] hasPrefix:[path stringByAppendingString:@"?"]] || !state.length) return nil;
+    // Spaces between the scopes may come as "+".
+    NSURLComponents *u = [NSURLComponents componentsWithString:[@"http://127.0.0.1" stringByAppendingString:[words[1] stringByReplacingOccurrencesOfString:@"+" withString:@"%20"]]];
+    NSMutableDictionary *all = [NSMutableDictionary dictionary];
+    for (NSURLQueryItem *i in u.queryItems) { if (all[i.name]) return nil; if (i.value) all[i.name] = i.value; }
+    return [all[@"state"] isEqual:state] && ([all[@"code"] length] || [all[@"error"] length]) ? all : nil;
+}
+static inline NSString *PVAIForm(NSDictionary<NSString *, NSString *> *fields) {
+    NSCharacterSet *plain = [NSCharacterSet characterSetWithCharactersInString:@"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"];
+    NSMutableArray *all = [NSMutableArray array];
+    for (NSString *k in [fields.allKeys sortedArrayUsingSelector:@selector(compare:)])
+        [all addObject:[NSString stringWithFormat:@"%@=%@", [k stringByAddingPercentEncodingWithAllowedCharacters:plain], [fields[k] stringByAddingPercentEncodingWithAllowedCharacters:plain]]];
+    return [all componentsJoinedByString:@"&"];
+}
+/// What an ID token says, when it was made by OpenAI for this client in answer to this sign-in and still
+/// holds. It has come straight from OpenAI over TLS, which is what vouches for it here.
+static inline NSDictionary *PVAIClaims(NSString *token, NSString *client, NSString *nonce, double now) {
+    NSArray *parts = [token isKindOfClass:NSString.class] ? [token componentsSeparatedByString:@"."] : nil;
+    if (parts.count != 3 || !client.length || !nonce.length) return nil;
+    NSString *b = [[parts[1] stringByReplacingOccurrencesOfString:@"-" withString:@"+"] stringByReplacingOccurrencesOfString:@"_" withString:@"/"];
+    b = [b stringByPaddingToLength:(b.length + 3) / 4 * 4 withString:@"=" startingAtIndex:0];
+    NSData *d = [[NSData alloc] initWithBase64EncodedString:b options:0];
+    id c = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
+    if (![c isKindOfClass:NSDictionary.class]) return nil;
+    id aud = c[@"aud"];
+    BOOL ours = [aud isEqual:client] || ([aud isKindOfClass:NSArray.class] && [aud count] == 1 && [aud[0] isEqual:client]);
+    return ours && [c[@"iss"] isEqual:@"https://auth.openai.com"] && [c[@"nonce"] isEqual:nonce] && [c[@"sub"] isKindOfClass:NSString.class] &&
+        [c[@"exp"] isKindOfClass:NSNumber.class] && [c[@"exp"] doubleValue] > now - 60 ? c : nil;
+}
+static NSString *const PVAIPlanScope = @"chatgpt.tokens.use.direct";
+static inline BOOL PVAIGranted(NSString *scopes) { return [scopes isKindOfClass:NSString.class] && [[scopes componentsSeparatedByString:@" "] containsObject:PVAIPlanScope]; }
 static inline NSString *PVAIWebSafe(NSData *d) {
     NSString *s = [d base64EncodedStringWithOptions:0];
     s = [[s stringByReplacingOccurrencesOfString:@"+" withString:@"-"] stringByReplacingOccurrencesOfString:@"/" withString:@"_"];

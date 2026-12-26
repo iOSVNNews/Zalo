@@ -10,6 +10,7 @@
 #import "PVBook.h"
 #include <math.h>
 #import "PVLog.h"
+#import "PVDebtCore.h"
 #import <UserNotifications/UserNotifications.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
@@ -132,6 +133,7 @@ static NSMutableArray *PVDeepMutable(id a) {
     for (NSDictionary *a in c[@"appts"]) [self cancelReminderFor:a];
     [_customers removeObject:c];
     [self save];
+    if ([c[@"debts"] count]) [self remindOfDebts:NO];
 }
 
 - (void)touch:(NSMutableDictionary *)c {
@@ -175,6 +177,52 @@ static NSMutableArray *PVDeepMutable(id a) {
 - (void)cancelReminderFor:(NSDictionary *)appt {
     if (![appt[@"id"] length]) return;
     [UNUserNotificationCenter.currentNotificationCenter removePendingNotificationRequestsWithIdentifiers:@[ [@"pvbook." stringByAppendingString:appt[@"id"]] ]];
+}
+
+// iOS keeps no more than 64 waiting notices for all of Zalo, so only the nearest ones are handed over;
+// the others follow when these have come or the app is opened again.
+- (void)remindOfDebts:(BOOL)ask {
+    double now = NSDate.date.timeIntervalSince1970;
+    NSMutableArray<NSDictionary *> *next = [NSMutableArray array];
+    for (NSDictionary *one in PVDebtsOpen(_customers))
+        for (NSNumber *at in PVDebtTimes(one[@"debt"], now, 3)) [next addObject:@{ @"at": at, @"debt": one[@"debt"], @"name": one[@"customer"][@"name"] ?: @"khách" }];
+    [next sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) { return [a[@"at"] compare:b[@"at"]]; }];
+    if (next.count > 20) [next removeObjectsInRange:NSMakeRange(20, next.count - 20)];
+    NSMutableArray<UNNotificationRequest *> *want = [NSMutableArray array];
+    NSDateFormatter *f = [NSDateFormatter new];
+    f.dateFormat = @"dd/MM";
+    for (NSDictionary *one in next) {
+        NSDictionary *d = one[@"debt"];
+        NSDate *when = [NSDate dateWithTimeIntervalSince1970:[one[@"at"] doubleValue]], *due = [NSDate dateWithTimeIntervalSince1970:[d[@"due"] doubleValue]];
+        UNMutableNotificationContent *n = [UNMutableNotificationContent new];
+        n.title = [@"Khách còn nợ: " stringByAppendingString:one[@"name"]];
+        n.body = [NSString stringWithFormat:@"%@%@ · %@ %@", PVMoney(PVDebtLeft(d)), [d[@"note"] length] ? [@" · " stringByAppendingString:d[@"note"]] : @"",
+            [when timeIntervalSinceDate:due] > 3600 ? @"quá hạn từ" : @"hẹn trả", [f stringFromDate:due]];
+        n.sound = UNNotificationSound.defaultSound;
+        NSDateComponents *dc = [NSCalendar.currentCalendar components:NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay | NSCalendarUnitHour | NSCalendarUnitMinute fromDate:when];
+        [want addObject:[UNNotificationRequest requestWithIdentifier:[NSString stringWithFormat:@"pvdebt.%@.%lld", d[@"id"], [one[@"at"] longLongValue]] content:n
+                                                             trigger:[UNCalendarNotificationTrigger triggerWithDateMatchingComponents:dc repeats:NO]]];
+    }
+    static NSUInteger round;
+    NSUInteger mine = ++round;                       // a later call makes this one pointless
+    UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
+    [center getPendingNotificationRequestsWithCompletionHandler:^(NSArray<UNNotificationRequest *> *waiting) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (mine != round) return;
+            NSMutableArray *old = [NSMutableArray array];
+            for (UNNotificationRequest *r in waiting) if ([r.identifier hasPrefix:@"pvdebt."]) [old addObject:r.identifier];
+            if (old.count) [center removePendingNotificationRequestsWithIdentifiers:old];
+            void (^add)(void) = ^{
+                for (UNNotificationRequest *r in want) [center addNotificationRequest:r withCompletionHandler:^(NSError *e) { if (e) PVLog(@"book: reminder failed %@", e); }];
+            };
+            if (!want.count) return;
+            if (!ask) { add(); return; }
+            [center requestAuthorizationWithOptions:UNAuthorizationOptionAlert | UNAuthorizationOptionSound completionHandler:^(BOOL ok, NSError *e) {
+                if (!ok) { PVLog(@"book: notifications not allowed"); return; }
+                dispatch_async(dispatch_get_main_queue(), ^{ if (mine == round) add(); });
+            }];
+        });
+    }];
 }
 
 - (NSString *)fill:(NSString *)t name:(NSString *)name {
@@ -245,11 +293,14 @@ static NSMutableDictionary *PVCleanCustomer(id raw) {
             [appts addObject:[@{ @"id": PVCleanStr(a[@"id"], 64).length ? PVCleanStr(a[@"id"], 64) : NSUUID.UUID.UUIDString,
                                  @"date": date, @"note": PVCleanStr(a[@"note"], 500) } mutableCopy]];
         }
+    NSMutableArray *debts = [NSMutableArray array];
+    if ([c[@"debts"] isKindOfClass:NSArray.class])
+        for (id one in c[@"debts"]) { NSMutableDictionary *d = debts.count < 200 ? PVDebtClean(one, NSUUID.UUID.UUIDString) : nil; if (d) [debts addObject:d]; }
     NSString *name = PVCleanStr(c[@"name"], 120);
     NSNumber *created = PVCleanTime(c[@"created"]) ?: @((long long)NSDate.date.timeIntervalSince1970);
     return [@{ @"id": cid, @"name": name.length ? name : @"Khách mới", @"phone": PVCleanStr(c[@"phone"], 30),
                @"zid": PVCleanStr(c[@"zid"], 64), @"note": PVCleanStr(c[@"note"], 2000), @"tags": tags,
-               @"orders": orders, @"appts": appts, @"created": created,
+               @"orders": orders, @"appts": appts, @"debts": debts, @"created": created,
                @"updated": PVCleanTime(c[@"updated"]) ?: created } mutableCopy];
 }
 
@@ -293,6 +344,7 @@ static NSMutableDictionary *PVCleanCustomer(id raw) {
         if ([c[@"appts"] isKindOfClass:NSArray.class])
             for (id a in c[@"appts"]) if ([a isKindOfClass:NSDictionary.class]) [self scheduleReminderFor:a customer:c];
     }
+    [self remindOfDebts:YES];
     PVLog(@"book: imported %lu customers, skipped %lu", (unsigned long)added, (unsigned long)skipped);
     return nil;
 }

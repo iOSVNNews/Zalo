@@ -116,7 +116,7 @@ void PVInkUse(UIImage *wallpaper, UITraitCollection *traits, BOOL dimmed) {
     PVRGB ink = pvPickInk(b.px,b.w*b.h,dark,dimmed,hue);
     free(b.px);
     gSoft = [UIColor colorWithWhite:dark ? .84 : .22 alpha:1];
-    gFaint = [UIColor colorWithWhite:dark ? .70 : .36 alpha:1];
+    gFaint = [UIColor colorWithWhite:dark ? .78 : .30 alpha:1];   // .70 sank into the light parts of a picture
     gInk = [UIColor colorWithRed:ink.r green:ink.g blue:ink.b alpha:1];
     // The small words lean towards the same colour, so a page reads as one piece.
     CGFloat w = dark ? .84 : .22, k = .22;
@@ -166,6 +166,15 @@ void PVInkWords(UIView *row) {
     if (!gInk || !row) return;
     int left = 40;
     inkRow(row,0,&left);
+}
+// The line under "zCloud" has Zalo's faintest grey where the rows beside it have the usual one.
+void PVInkLift(UIView *row) {
+    if (!gInk || !row) return;
+    if ([row isKindOfClass:UILabel.class]) {
+        if ([((UILabel *)row).textColor isEqual:gFaint]) ((UILabel *)row).textColor = gSoft;
+        return;
+    }
+    for (UIView *sub in row.subviews) PVInkLift(sub);
 }
 // On glass there is a picture behind the words of a message, and Zalo's mid grey sinks into it.
 static void brighten(UIView *v, int depth, int *left) {
@@ -738,14 +747,27 @@ UIImage *PVInkCallSign(UIImage *image, int *kind) {
                 // A button that cannot be used yet has a faint sign: on glass it was hardly there.
                 for (int i = 0; i < b.w*b.h && a < .75; i++) peak = MAX(peak,(b.px[4*i+3]/255.f-a)/(1-a));
                 float lift = peak > .08f && peak < .6f ? .6f/peak : 1;
+                // Before the call is through, the microphone, the camera and the arrow are grey, and grey
+                // on glass over Zalo's blue could not be made out. White, a little less than the ones in use.
+                float hue[3] = {0,0,0}, seen = 0;
+                for (int i = 0; i < b.w*b.h && a < .75; i++) {
+                    unsigned char *p = b.px+4*i;
+                    if (p[3] < 8 || (p[3]/255.f-a)/(1-a) < peak*.8f || peak <= .08f) continue;
+                    for (int c = 0; c < 3; c++) hue[c] += p[c]/(float)p[3];
+                    seen++;
+                }
+                for (int c = 0; c < 3; c++) hue[c] /= MAX(1,seen);
+                float high = MAX(hue[0],MAX(hue[1],hue[2])), deep = MIN(hue[0],MIN(hue[1],hue[2]));
+                BOOL grey = seen > 0 && high-deep < .16f && high < .86f;
                 for (int i = 0; i < b.w*b.h; i++) {
                     unsigned char *p = b.px+4*i;
                     float pa = p[3]/255.f, t;
                     if (a < .75) t = (pa-a)/(1-a);
                     else t = pa < .02 ? 0 : (MIN(p[0],MIN(p[1],p[2]))/255.f/pa-low)/(1-low)*pa;
                     t = t < .06f ? 0 : t*lift > 1 ? 1 : t*lift;
+                    if (grey) t = MIN(1,t/MAX(.1f,MIN(1,peak*lift)))*.74f;
                     float k = a < .75 && pa > .01f ? t/pa : 0;     // the sign keeps its colour
-                    if (a < .75) for (int c = 0; c < 3; c++) p[c] = (unsigned char)MIN(255*t,p[c]*k);
+                    if (a < .75 && !grey) for (int c = 0; c < 3; c++) p[c] = (unsigned char)MIN(255*t,p[c]*k);
                     else p[0] = p[1] = p[2] = (unsigned char)(255*t);
                     p[3] = (unsigned char)(255*t);
                 }

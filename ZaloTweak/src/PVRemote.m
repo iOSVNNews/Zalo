@@ -188,6 +188,7 @@ static NSDictionary<NSString *, NSArray *> *switches(void) {
         @"pvx.faces": @[ @"off", @"Bộ biểu tượng cảm xúc" ],
         @"pvx.super.off": @[ @YES, @"Siêu cảm xúc" ],
         @"pvx.season": @[ @"off", @"Hiệu ứng theo mùa" ],
+        @"pvx.bizlabel": @[ @NO, @"Chữ Business dưới tên" ],
         @"pvbiz.floatbutton": @[ @NO, @"Nút cam trong khung chat" ],
         @"pvu.tapcopy": @[ @NO, @"Chạm hai lần để chép tin" ],
     }; });

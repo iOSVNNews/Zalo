@@ -22,3 +22,6 @@ FOUNDATION_EXPORT NSString *PVVersion(void);
 FOUNDATION_EXPORT void PVPresentDetached(UIViewController *vc, UIView *source);
 /// Compatibility no-op. UIKit owns its transition views.
 FOUNDATION_EXPORT void PVUnfreezeIfNeeded(void);
+
+/// Asks before automatic answers go on, and whether they also go out while Zalo is open.
+FOUNDATION_EXPORT void PVAskReply(UIViewController *from, void (^done)(BOOL on));

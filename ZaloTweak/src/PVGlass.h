@@ -36,6 +36,8 @@ FOUNDATION_EXPORT void PVGlassChatBar(UIViewController *vc);
 FOUNDATION_EXPORT BOOL PVGlassBarStay(UINavigationBar *bar);
 FOUNDATION_EXPORT void PVGlassBarGive(UINavigationBar *bar, UIView *field, NSArray *discs);
 FOUNDATION_EXPORT NSString *PVGlassBarState(UINavigationBar *bar);
+/// A full screen photo, video or story viewer, or a page inside one: it draws its own header.
+FOUNDATION_EXPORT BOOL PVGlassIsViewer(UIViewController *vc);
 /// After a screen lays out: glass pills behind the buttons in its header.
 FOUNDATION_EXPORT void PVGlassHeader(UIViewController *vc);
 FOUNDATION_EXPORT void PVGlassPrune(void);

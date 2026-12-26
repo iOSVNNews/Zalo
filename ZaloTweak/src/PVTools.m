@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // PVTools — see PVTools.h. Written for Zalỏ Business by iOSVN.
+#import "PVBook.h"
 #import "PVTools.h"
 #import "PVLunar.h"
 #import "PVMenu.h"
@@ -387,5 +388,5 @@ void PVBackupRemind(void) {
     [center addNotificationRequest:[UNNotificationRequest requestWithIdentifier:kNote content:n trigger:t] withCompletionHandler:nil];
 }
 void PVToolsStart(void) {
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 6 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (PVBackupEvery() > 0) PVBackupRemind(); });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 6 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (PVBackupEvery() > 0) PVBackupRemind(); [PVBook.shared remindOfDebts:NO]; });
 }

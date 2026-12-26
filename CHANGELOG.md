@@ -1,5 +1,24 @@
 # Các bản Zalỏ
 
+## Bản 3.37.6
+
+- **Ghi nợ và nhắc nợ:** mỗi khách có mục Còn nợ, ghi số tiền, nội dung, ngày hẹn trả, trả từng phần. iPhone nhắc bạn đúng giờ hẹn rồi nhắc lại mỗi ngày, 3 ngày hoặc mỗi tuần tới khi khách trả đủ. Mục "Khách còn nợ" gom tất cả, khoản quá hạn nằm trên cùng. Chép được tin nhắc khách, mod không tự gửi.
+- **Dùng gói ChatGPT Plus, Pro cho Trợ lý AI:** đăng nhập ChatGPT, không cần API key, không trả thêm tiền API. Theo cách OpenAI mở cho phần mềm mã nguồn mở. Đăng xuất được ngay trong mục này.
+- **AI trả lời nhanh và ít trượt hơn:** Gemini quá tải hoặc hết lượt thì tự hỏi model khác, không bắt khách chờ hơn một phút. Báo đúng lý do khi không được: hết tiền, hết lượt hôm nay, hay AI trả lời quá lâu.
+- **Mục Tình trạng trong Trợ lý AI** cho biết vì sao AI chưa tự trả lời. Bật "AI tự trả lời khách" thì mod hỏi bật luôn Tự trả lời.
+- **Dùng app Claude, Gemini có sẵn trên máy:** Zalỏ soạn sẵn câu nhờ rồi mở bảng chia sẻ, bạn chép câu trả lời về.
+- **Gửi sản phẩm và mẫu trả lời gửi được cho khách:** trước đây trang này phủ kín màn hình nên mod tưởng không còn chat nào mở, chạm vào sản phẩm lại ra trang sửa. Mỗi sản phẩm có nút Gửi màu cam, bấm là gửi ngay. Tìm rồi chạm cũng không hiện gì.
+- **Bớt thông báo "… tạo link tham gia nhóm":** Zalo đã nhận tin này trong app thì không báo lại. Cùng một dòng thì một ngày báo một lần.
+- **Nút "Xong" khi vẽ lên ảnh** có kính vừa với chữ, cụm cọ và khung chữ nhật có kính ôm trọn nút đang chọn. **Hết đĩa kính thừa** đè lên nút quay lại và ảnh đại diện khi xem ảnh trong chat.
+- **Thanh "Ưu tiên", "Khác" hết hai mảng vuông** đè lên viên kính khi không đặt hình nền.
+- **Tab Cá nhân đủ kính:** bong bóng "Trạng thái…" và nhãn Business hết nền đặc. Dòng chữ dưới zCloud sáng bằng các dòng khác.
+- **Số tin chưa đọc dễ đọc:** giao diện tối đậm màu hơn; giao diện sáng ô đỏ và ô xám của nhóm đã tắt thông báo giữ màu đặc, không còn chữ trắng trên kính trắng. Chuông gạch chéo không còn nhạt màu sau khi đổi từ giao diện tối sang sáng.
+- **Nút trong cuộc gọi rõ hơn:** nút tắt máy đỏ đậm, các nút khác có nền khói sau hình trắng. Mic, quay phim và mũi tên lúc đang nối máy không còn xám chìm.
+- **Xoay ngang xem ảnh không còn bị mờ một phần ảnh.** iOS 26 tự làm mờ mép vùng cuộn, giờ tắt ở mọi trang xem ảnh và video.
+- **Nút tải không còn đè lên ảnh đại diện người gửi khi xoay ngang**, mà xoay theo và nằm cạnh nút ba chấm của Zalo.
+- **Chữ Business dưới tên ở tab Cá nhân,** tắt sẵn: Hình nền và kính › Trang trí. Chỉ hiện trên máy bạn, không mở thêm tính năng trả phí.
+- Phần thông báo không còn bị khởi động lại mỗi lần mở app.
+
 ## Bản 3.37.5
 
 - **Trợ lý AI soạn trả lời:** giữ tin nhắn rồi chọn "AI trả lời", hoặc mở menu trong chat và chọn "AI soạn trả lời". Câu trả lời nằm sẵn trong ô nhập, bạn xem rồi gửi. Gõ vài chữ ý chính trước thì AI viết lại thành câu trọn vẹn.

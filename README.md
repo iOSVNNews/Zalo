@@ -17,10 +17,12 @@ Trong cùng bản phát hành còn có:
 - **`.deb`** cho máy đã jailbreak, dùng với Zalo cài từ App Store: `rootless`, `rootfull`, `roothide`. Gói này không kèm biểu tượng riêng và chưa thử trên máy thật.
 - **`ZaloPV.dylib`** và **`ZaloPVCompat.dylib`** để tự tiêm vào IPA Zalo của bạn.
 
-## Mới nhất: 3.37.5
+## Mới nhất: 3.37.6
 
 Chạy trên Zalo 26.12.02.r1. Đây là bản của mã nguồn, IPA ở mục Releases có thể cũ hơn.
 
+- **Ghi nợ và nhắc nợ:** biết ngay khách nào còn nợ, bao nhiêu, quá hạn chưa.
+- **Trợ lý AI dùng được gói ChatGPT Plus, Pro:** đăng nhập là xong, không cần API key.
 - **Trợ lý AI:** soạn trả lời vào ô nhập, ghi nhớ mẫu bạn đã duyệt, tự trả lời khi vắng nếu bạn bật. Dùng API key của bạn (Gemini, OpenAI, Claude, OpenRouter, máy chủ riêng) hoặc đăng nhập OpenRouter.
 - **Ẩn tin quảng cáo từ OA,** tin đơn hàng, OTP, lịch hẹn vẫn hiện.
 - **Kính cho nút gợi ý và nút màu trong chat với OA.**

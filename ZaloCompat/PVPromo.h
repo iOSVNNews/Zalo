@@ -35,6 +35,20 @@ static inline BOOL PVIsAdText(NSString *text) {
 	return NO;
 }
 
+// "Lan tạo link tham gia nhóm" under "Tin nhắn mới từ nhóm": a line Zalo writes into a group each
+// time somebody makes its joining link anew, and some groups have a bot do that all day. Nobody
+// wrote it. The title has to be Zalo's own: a friend may well say those words.
+static inline BOOL PVIsGroupLinkNotice(NSString *title, NSString *body) {
+	NSString *(^plain)(NSString *) = ^NSString *(NSString *s) {
+		s = [[(s ?: @"").precomposedStringWithCanonicalMapping componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"\u200b\u200c\u200d\u2060\ufeff"]] componentsJoinedByString:@""];
+		return [s stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].lowercaseString;
+	};
+	NSString *t = plain(title), *b = plain(body);
+	if (![t isEqualToString:@"tin nhắn mới từ nhóm"] || b.length > 160) return NO;
+	return [b rangeOfString:@"^[^:\\n]+ (đã )?(tạo|đổi|thay đổi|làm mới|bật|tắt|xoá|xóa|huỷ|hủy) (link|liên kết) (tham gia|mời vào) nhóm( mới)?[.!]?$"
+	    options:NSRegularExpressionSearch].location != NSNotFound;
+}
+
 // What Zalo's server writes when the words of a push are locked and only Zalo's own
 // extension could open them: "Bạn có tin nhắn mới", "Bạn có thông báo mới". Matched whole,
 // so a real short message ("Bạn có rảnh không?") is never taken for one.

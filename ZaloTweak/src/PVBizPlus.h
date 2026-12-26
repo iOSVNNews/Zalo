@@ -30,6 +30,8 @@ FOUNDATION_EXPORT BOOL PVBizSendImage(NSData *jpeg, CGSize size, NSString *threa
 + (void)registerDefaults;
 /// Product list. With `picking` (opened from a chat) a tap offers Gửi nhanh / Sao chép.
 + (UIViewController *)catalogControllerPicking:(BOOL)picking;
+/// The same, for a chat named beforehand: under a full screen page that chat is no longer "open".
++ (UIViewController *)catalogControllerForThread:(NSString *)thread group:(BOOL)group;
 + (UIViewController *)broadcastController;
 + (UIViewController *)statsController;
 + (UIViewController *)hoursController;

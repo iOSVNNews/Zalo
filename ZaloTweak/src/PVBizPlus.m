@@ -387,7 +387,8 @@ BOOL PVBizSendImage(NSData *jpeg, CGSize size, NSString *thread, BOOL group) {
 #pragma mark - Catalogue list
 
 @interface PVCatalogController : UITableViewController <UISearchResultsUpdating>
-@property (nonatomic) BOOL picking;
+@property (nonatomic) BOOL picking, group;
+@property (nonatomic, copy) NSString *thread;   // whom a product goes to
 @end
 @implementation PVCatalogController { NSArray *_shown; UISearchController *_search; }
 - (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
@@ -425,7 +426,8 @@ BOOL PVBizSendImage(NSData *jpeg, CGSize size, NSString *thread, BOOL group) {
 }
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return MAX(1, (NSInteger)_shown.count); }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
-    return self.picking ? @"Chạm một sản phẩm để gửi nhanh ảnh, giá và mô tả cho khách đang chat, hoặc sao chép."
+    if (self.picking && !(self.thread ?: PVChat.threadId).length) return @"Chưa mở khung chat nào nên chưa gửi được. Mở chat với khách, bấm nút cam rồi chọn Gửi sản phẩm.";
+    return self.picking ? @"Bấm Gửi để gửi ngay ảnh, giá và mô tả cho khách đang chat. Chạm vào sản phẩm để xem trước hoặc sao chép."
                         : @"Danh mục chỉ lưu trong máy này. Mở từ nút cam trong khung chat để gửi cho khách.";
 }
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
@@ -443,7 +445,47 @@ BOOL PVBizSendImage(NSData *jpeg, CGSize size, NSString *thread, BOOL group) {
     c.detailTextLabel.text = [p[@"desc"] length] ? [NSString stringWithFormat:@"%@ · %@", price, p[@"desc"]] : price;
     c.detailTextLabel.numberOfLines = 2;
     c.accessoryType = self.picking ? UITableViewCellAccessoryNone : UITableViewCellAccessoryDisclosureIndicator;
+    if (self.picking && (self.thread ?: PVChat.threadId).length) {
+        // Nothing on the row said that it can be sent. The button sends at once, the row shows the words first.
+        UIButtonConfiguration *look = UIButtonConfiguration.filledButtonConfiguration;
+        look.title = @"Gửi";
+        look.baseBackgroundColor = PVBizOrange();
+        look.baseForegroundColor = UIColor.whiteColor;
+        look.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+        look.contentInsets = NSDirectionalEdgeInsetsMake(8,16,8,16);
+        __weak typeof(self) weak = self;
+        UIButton *send = [UIButton buttonWithConfiguration:look primaryAction:[UIAction actionWithHandler:^(UIAction *a) {
+            ((UIButton *)a.sender).enabled = NO;   // a second tap would send it twice
+            [weak send:p];
+        }]];
+        send.accessibilityLabel = [@"Gửi " stringByAppendingString:p[@"name"] ?: @""];
+        [send sizeToFit];
+        c.accessoryView = send;
+    }
     return c;
+}
+- (void)send:(NSDictionary *)p {
+    NSString *thread = self.thread ?: PVChat.threadId;
+    if (!thread.length) { [PVBookUI toast:@"Mở khung chat với khách rồi gửi lại"]; return; }
+    BOOL group = self.thread ? self.group : PVChat.isGroup;
+    NSString *text = [PVCatalog.shared textFor:p];
+    NSURL *img = [PVCatalog.shared imageURL:p];
+    UIImage *photo = img ? [UIImage imageWithContentsOfFile:img.path] : nil;
+    NSData *jpeg = img ? [NSData dataWithContentsOfURL:img] : nil;
+    BOOL photoOK = !jpeg || PVBizSendImage(jpeg, photo.size, thread, group);
+    // Text right after the picture, so the customer sees them together.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(jpeg ? 0.8 * NSEC_PER_SEC : 0)), dispatch_get_main_queue(), ^{
+        BOOL textOK = [PVAutoReply.shared sendText:text toThread:thread group:group];
+        if (!textOK) UIPasteboard.generalPasteboard.string = text;
+        NSString *msg = photoOK && textOK ? @"Đã gửi sản phẩm"
+            : textOK ? @"Đã gửi chữ, chưa gửi được ảnh"
+            : @"Không gửi được, đã sao chép: chạm giữ ô chat → Dán";
+        PVLog(@"catalog: sent text=%d photo=%d", textOK, jpeg ? photoOK : -1);
+        // Asked of this page while a search is open, only the search would close.
+        UIViewController *under = self.navigationController.presentingViewController ?: self.presentingViewController;
+        if (under) [under dismissViewControllerAnimated:YES completion:^{ [PVBookUI toast:msg]; }];
+        else { [self.tableView reloadData]; [PVBookUI toast:msg]; }
+    });
 }
 - (BOOL)tableView:(UITableView *)t canEditRowAtIndexPath:(NSIndexPath *)ip { return !self.picking && _shown.count > 0; }
 - (void)tableView:(UITableView *)t commitEditingStyle:(UITableViewCellEditingStyle)st forRowAtIndexPath:(NSIndexPath *)ip {
@@ -460,26 +502,14 @@ BOOL PVBizSendImage(NSData *jpeg, CGSize size, NSString *thread, BOOL group) {
     [t deselectRowAtIndexPath:ip animated:YES];
     if (ip.row >= (NSInteger)_shown.count) return;
     NSMutableDictionary *p = _shown[ip.row];
-    NSString *thread = PVChat.threadId;
-    if (!self.picking || !PVChat.current || !thread.length) { [self edit:p]; return; }
-    BOOL group = PVChat.isGroup;
+    // Zalo shows this page over the whole screen. The chat under it has left the window by then,
+    // PVChat knows of no open chat, and a tap opened the product to be edited instead of sent.
+    NSString *thread = self.thread ?: PVChat.threadId;
+    if (!self.picking || !thread.length) { [self edit:p]; return; }
     NSString *text = [PVCatalog.shared textFor:p];
     NSURL *img = [PVCatalog.shared imageURL:p];
     UIAlertController *s = [UIAlertController alertControllerWithTitle:p[@"name"] message:text preferredStyle:UIAlertControllerStyleActionSheet];
-    [s addAction:[UIAlertAction actionWithTitle:@"Gửi nhanh" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
-        UIImage *photo = img ? [UIImage imageWithContentsOfFile:img.path] : nil;
-        NSData *jpeg = img ? [NSData dataWithContentsOfURL:img] : nil;
-        BOOL photoOK = !jpeg || PVBizSendImage(jpeg, photo.size, thread, group);
-        // Text right after the picture, so the customer sees them together.
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(jpeg ? 0.8 * NSEC_PER_SEC : 0)), dispatch_get_main_queue(), ^{
-            BOOL textOK = [PVAutoReply.shared sendText:text toThread:thread group:group];
-            if (!textOK) UIPasteboard.generalPasteboard.string = text;
-            NSString *msg = photoOK && textOK ? @"Đã gửi sản phẩm"
-                : textOK ? @"Đã gửi chữ, chưa gửi được ảnh"
-                : @"Không gửi được, đã sao chép: chạm giữ ô chat → Dán";
-            [self dismissViewControllerAnimated:YES completion:^{ [PVBookUI toast:msg]; }];
-        });
-    }]];
+    [s addAction:[UIAlertAction actionWithTitle:@"Gửi nhanh" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { [self send:p]; }]];
     [s addAction:[UIAlertAction actionWithTitle:@"Sao chép" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
         NSMutableDictionary *item = [@{ UTTypeUTF8PlainText.identifier: text } mutableCopy];
         NSData *jpeg = img ? [NSData dataWithContentsOfURL:img] : nil;
@@ -490,7 +520,8 @@ BOOL PVBizSendImage(NSData *jpeg, CGSize size, NSString *thread, BOOL group) {
     [s addAction:[UIAlertAction actionWithTitle:@"Sửa sản phẩm" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { [self edit:p]; }]];
     [s addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
     s.popoverPresentationController.sourceView = [t cellForRowAtIndexPath:ip];
-    [self presentViewController:s animated:YES completion:nil];
+    // While a search is open it is the one in front; asked of this page nothing came up at all.
+    [_search.active ? _search : self presentViewController:s animated:YES completion:nil];
 }
 @end
 
@@ -773,6 +804,11 @@ static NSString *PVCampaign(NSString *tag, NSString *text) { return [NSString st
     [PVD() registerDefaults:@{ PVHoursKeyOn: @NO, PVHoursKeyStart: @480, PVHoursKeyEnd: @1050, PVHoursKeyDays: @[ @2, @3, @4, @5, @6, @7 ] }];
 }
 + (UIViewController *)catalogControllerPicking:(BOOL)picking { PVCatalogController *c = [PVCatalogController new]; c.picking = picking; return c; }
++ (UIViewController *)catalogControllerForThread:(NSString *)thread group:(BOOL)group {
+    PVCatalogController *c = [PVCatalogController new];
+    c.picking = YES; c.thread = thread; c.group = group;
+    return c;
+}
 + (UIViewController *)broadcastController { return [PVBroadcastController new]; }
 + (UIViewController *)statsController { return [PVStatsController new]; }
 + (UIViewController *)hoursController { return [PVHoursController new]; }

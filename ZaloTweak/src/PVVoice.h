@@ -9,6 +9,11 @@
 + (BOOL)canSendFrom:(UIViewController *)chat;
 + (void)offerFrom:(UIViewController *)chat;
 + (void)pick:(BOOL)video from:(UIViewController *)chat;   // straight to Photos, or to Files
+/// Sends a sound its owner has heard already, without asking again. done on the main thread: YES when
+/// it is on its way and the file is no longer needed.
++ (void)sendSound:(NSURL *)sound to:(UIViewController *)chat done:(void (^)(BOOL sent))done;
+/// One more way to a voice message, from another library loaded beside this one. Main thread.
++ (void)addWay:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol run:(void (^)(UIViewController *chat))run;
 @end
 
 /// Puts the "Video, nhạc" button on Zalo's recording board, when that is what the keyboard shows.

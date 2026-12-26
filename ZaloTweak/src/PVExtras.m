@@ -52,6 +52,32 @@ static NSString *const kRestore = @"pvx.restore";          // {stage, group} wai
 
 static NSUserDefaults *PVXD(void) { return NSUserDefaults.standardUserDefaults; }
 
+#pragma mark - Chữ Business dưới tên
+
+static NSString *const PVXBizLabelKey = @"pvx.bizlabel";
+static __weak UIViewController *gMe;
+void PVXMeShown(UIViewController *me) { gMe = me; }
+static void PVXMeReload(void) {
+    UITableView *list = nil;
+    @try { list = gMe.viewIfLoaded ? [gMe valueForKey:@"tableView"] : nil; } @catch (NSException *e) {}
+    if ([list isKindOfClass:UITableView.class]) [list reloadData];   // the row's height goes with the label
+}
+id PVXBizLabel(id real) {
+    if (![PVXD() boolForKey:PVXBizLabelKey]) return real;
+    SEL title = @selector(title), make = NSSelectorFromString(@"initWithTitle:textColor:backgroundColor:");
+    if ([real respondsToSelector:title]) {
+        id own = ((id (*)(id, SEL))objc_msgSend)(real, title);
+        if ([own isKindOfClass:NSString.class] && [own length]) return real;
+    }
+    static id label; static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        Class kind = NSClassFromString(@"_TtC6CORBiz11BALabelInfo");
+        // No colours given: Zalo's label then takes its own, light and dark.
+        if ([kind instancesRespondToSelector:make]) label = ((id (*)(id, SEL, id, id, id))objc_msgSend)([kind alloc], make, @"Business", @"", @"");
+    });
+    return label ?: real;
+}
+
 #pragma mark - Ghost Mode, calls
 
 static NSString *const kNoHistory = @"pvx.nosearchhistory", *const kCalmLens = @"pvx.calmlens", *const kQuietHidden = @"pvx.hiddenquiet", *const kQuietCalls = @"pvx.hiddencalls";
@@ -867,14 +893,18 @@ static void PVXWallUse(PVXWall w, BOOL on) {
             [PVMenuItem row:@"Bộ biểu tượng cảm xúc" symbol:@"face.smiling.fill" tone:PVToneOrange value:PVFacesName() tap:^(UIView *from) { [weak open:PVFacesController()]; }],
             [PVMenuItem row:@"Hiệu ứng theo mùa" symbol:@"snowflake" tone:PVToneBlue value:PVSeasonName() tap:^(UIView *from) { [weak open:PVSeasonController()]; }],
             [PVMenuItem row:@"Biểu tượng ứng dụng" symbol:@"app.badge.fill" tone:PVTonePurple value:PVAppIconName() tap:^(UIView *from) { [weak open:PVAppIconController()]; }],
-        ] footer:nil],
+            [PVMenuItem toggle:@"Chữ Business dưới tên" symbol:@"briefcase.fill" tone:PVToneBlue detail:@"Ở tab Cá nhân, chỉ mình bạn thấy" isOn:^BOOL{ return [PVXD() boolForKey:PVXBizLabelKey]; } flip:^(BOOL on) {
+                PVXSet(PVXBizLabelKey, on);
+                PVXMeReload();
+            }],
+        ] footer:@"Chữ Business chỉ để trang trí: người khác không thấy và không mở thêm tính năng trả phí của Zalo."],
         [PVMenuSection title:@"Kính Liquid Glass" style:PVMenuRows items:@[
             PVXSwitch(@"Liquid LS", @"sparkles", PVTonePink, @"Kính kiểu của LSNguyen: trong hơn, viên bo tròn, nảy khi chạm", PVLiquidLSKey),
             PVXSwitch(@"Các tab và danh sách", @"rectangle.stack.fill", PVToneTeal, nil, PVInboxGlassKey),
             PVXSwitch(@"Nút trên thanh tiêu đề", @"capsule.fill", PVToneTeal, nil, PVGlassHeaderKey),
             PVXSwitch(@"Bong bóng tin nhắn", @"bubble.left.fill", PVToneTeal, nil, PVGlassBubbleKey),
             PVXSwitch(@"Ô nhập tin nhắn", @"character.cursor.ibeam", PVToneTeal, nil, PVComposerGlassKey),
-        ] footer:@"Kính thật của hệ thống, cần iOS 26 trở lên. Tắt Liquid LS thì về kính của Zalỏ. Kiểu Liquid LS theo ZaloLiquidGlass của LSNguyen."],
+        ] footer:@"Kính thật của hệ thống, cần iOS 26 trở lên. Giao diện sáng mà chưa đặt hình nền thì tiêu đề, danh sách và bong bóng giữ màu gốc của Zalo, vì kính trên nền trắng rất khó đọc: đặt nền cả ứng dụng để thấy đủ kính. Tắt Liquid LS thì về kính của Zalỏ. Kiểu Liquid LS theo ZaloLiquidGlass của LSNguyen."],
         [PVMenuSection title:@"Trong khung chat" style:PVMenuRows items:@[
             PVXSwitch(@"Giờ chính xác đến giây", @"clock.fill", PVToneBlue, @"Dưới tin nhắn. Mở lại chat để thấy", PVUKeySeconds),
             PVXSwitch(@"Chạm hai lần để chép tin", @"doc.on.doc.fill", PVToneBlue, @"Chỉ tin chữ", PVUKeyTapCopy),

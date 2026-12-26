@@ -41,7 +41,7 @@
 #import "PVUtility.h"
 #import "PVHelp.h"
 
-NSString *PVVersion(void) { return @"3.37.5"; }
+NSString *PVVersion(void) { return @"3.37.6"; }
 #import <AVKit/AVKit.h>
 #import <AVFoundation/AVFoundation.h>
 
@@ -144,7 +144,7 @@ static void PVStopReply(void) {
     [NSUserDefaults.standardUserDefaults setBool:NO forKey:PVReplyKeyEnabled];
     [NSUserDefaults.standardUserDefaults setObject:NSUUID.UUID.UUIDString forKey:@"pvar.cancelled"];
 }
-static void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
+void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Bật tự trả lời?"
         message:@"Tài khoản cá nhân tự động gửi tin là trái điều khoản của Zalo và có thể bị hạn chế hoặc khoá. Zalo phải chạy nền (không vuốt tắt) và sẽ hao pin hơn."
         preferredStyle:UIAlertControllerStyleAlert];
@@ -665,12 +665,14 @@ NSString *PVSafeLog(void) {
 
 @interface PVRootController : PVMenuController
 @end
-@implementation PVRootController { BOOL _chat, _readingLog; }
+@implementation PVRootController { BOOL _chat, _group, _readingLog; NSString *_thread, *_name; __weak UIViewController *_open; }
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"Zalỏ Business";
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(close)];
-    _chat = PVChat.current != nil && PVChat.threadId.length > 0;
+    // Noted now: once this menu covers the screen, the chat under it no longer counts as open.
+    _thread = PVChat.current ? PVChat.threadId : nil; _group = PVChat.isGroup; _name = PVChat.displayName; _open = PVChat.current;
+    _chat = _thread.length > 0;
 }
 - (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
 - (void)viewWillAppear:(BOOL)a {
@@ -726,11 +728,13 @@ static NSString *PVCount(NSUInteger n, NSString *unit) { return n ? [NSString st
     NSUInteger products = PVBizPlus.productCount;
     NSMutableArray *all = [NSMutableArray array];
     if (_chat) {
-        NSDictionary *cust = [PVBook.shared customerForZid:PVChat.threadId];
+        NSString *thread = _thread, *chatName = _name;
+        BOOL group = _group;
+        NSDictionary *cust = [PVBook.shared customerForZid:thread];
         NSMutableArray *now = [NSMutableArray arrayWithObjects:
-            go(@"Gửi mẫu", @"text.bubble.fill", PVToneBlue, nil, ^{ return [PVBookUI templatesControllerPicking:YES]; }),
-            go(@"Gửi sản phẩm", @"shippingbox.fill", PVToneTeal, nil, ^{ return [PVBizPlus catalogControllerPicking:YES]; }), nil];
-        UIViewController *chat = PVChat.current;
+            go(@"Gửi mẫu", @"text.bubble.fill", PVToneBlue, nil, ^{ return [PVBookUI templatesControllerForThread:thread group:group name:chatName]; }),
+            go(@"Gửi sản phẩm", @"shippingbox.fill", PVToneTeal, nil, ^{ return [PVBizPlus catalogControllerForThread:thread group:group]; }), nil];
+        UIViewController *chat = _open;
         if (chat) {
             __weak UIViewController *target = chat;
             [now insertObject:[PVMenuItem row:@"Gửi ảnh gốc" symbol:@"photo.on.rectangle.angled" tone:PVToneBlue value:@"dạng tệp" tap:^(UIView *from) {
@@ -743,11 +747,11 @@ static NSString *PVCount(NSUInteger n, NSString *unit) { return n ? [NSString st
                 [weak dismissViewControllerAnimated:YES completion:^{ if (open) [PVVoice offerFrom:open]; }];
             }] atIndex:0];
         }
-        NSString *verb = PVChat.isGroup ? nil : PVOAVerb(PVChat.threadId), *oa = PVChat.threadId, *oaName = PVChat.displayName;
+        NSString *verb = group ? nil : PVOAVerb(thread), *oa = thread, *oaName = chatName;
         if (verb) [now insertObject:[PVMenuItem row:verb symbol:@"nosign" tone:PVToneRed value:nil tap:^(UIView *from) {
             [weak dismissViewControllerAnimated:YES completion:^{ PVOAFlip(oa, oaName); }];
         }] atIndex:0];
-        if (PVAIState() && !PVChat.isGroup) [now insertObject:[PVMenuItem row:@"Học từ chat này" symbol:@"brain.head.profile" tone:PVTonePurple value:nil tap:^(UIView *from) {
+        if (PVAIState() && !group) [now insertObject:[PVMenuItem row:@"Học từ chat này" symbol:@"brain.head.profile" tone:PVTonePurple value:nil tap:^(UIView *from) {
             [weak dismissViewControllerAnimated:YES completion:^{ PVAILearnFromChat(); }];
         }] atIndex:0];
         if (!verb || PVAIState()) [now insertObject:[PVMenuItem row:@"AI soạn trả lời" symbol:@"sparkles" tone:PVTonePurple value:nil tap:^(UIView *from) {
@@ -759,8 +763,8 @@ static NSString *PVCount(NSUInteger n, NSString *unit) { return n ? [NSString st
             lock.tap = ^(UIView *from) { [weak dismissViewControllerAnimated:YES completion:^{ flip(nil); }]; };
             [now addObject:lock];
         }
-        if (!PVChat.isGroup) [now addObject:go(cust ? @"Hồ sơ khách" : @"Lưu khách", cust ? @"person.text.rectangle.fill" : @"person.badge.plus", PVToneOrange, nil, ^{ return [PVBookUI controllerForCurrentChat]; })];
-        [all addObject:[PVMenuSection title:[@"Đang chat: " stringByAppendingString:PVChat.displayName ?: @""] style:PVMenuShortcuts items:now footer:nil]];
+        if (!group) [now addObject:go(cust ? @"Hồ sơ khách" : @"Lưu khách", cust ? @"person.text.rectangle.fill" : @"person.badge.plus", PVToneOrange, nil, ^{ return [PVBookUI controllerForThread:thread name:chatName]; })];
+        [all addObject:[PVMenuSection title:[@"Đang chat: " stringByAppendingString:chatName ?: @""] style:PVMenuShortcuts items:now footer:nil]];
     }
     PVAccountsWarm();
     NSUInteger signedIn = PVAccountCount();
@@ -775,6 +779,7 @@ static NSString *PVCount(NSUInteger n, NSString *unit) { return n ? [NSString st
         go(@"Sổ khách", @"person.2.fill", PVToneOrange, PVCount(PVBook.shared.customers.count, @"khách"), ^{ return [PVBookUI customersController]; }),
         go(@"Mẫu trả lời", @"text.bubble.fill", PVToneBlue, PVCount(PVBook.shared.templates.count, @"mẫu"), ^{ return [PVBookUI templatesControllerPicking:NO]; }),
         go(@"Sản phẩm", @"shippingbox.fill", PVToneTeal, PVCount(products, @"món"), ^{ return [PVBizPlus catalogControllerPicking:NO]; }),
+        go(@"Khách còn nợ", @"banknote.fill", PVToneGreen, PVBookUI.debtSummary, ^{ return [PVBookUI debtsController]; }),
         go(@"Lịch hẹn", @"calendar", PVToneRed, PVCount(PVBook.shared.upcomingAppointments.count, @"lịch"), ^{ return [PVBookUI appointmentsController]; }),
         go(@"Gửi theo nhãn", @"megaphone.fill", PVTonePurple, nil, ^{ return [PVBizPlus broadcastController]; }),
         go(@"Thống kê", @"chart.bar.fill", PVToneGreen, nil, ^{ return [PVBizPlus statsController]; }),

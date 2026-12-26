@@ -25,6 +25,7 @@ FOUNDATION_EXPORT UIImage *PVInkWithoutPlate(UIImage *image);
 /// Greys inside the attributed label in this view (a row's second line).
 FOUNDATION_EXPORT void PVInkLabel(UIView *view);
 FOUNDATION_EXPORT void PVInkWords(UIView *row);
+FOUNDATION_EXPORT void PVInkLift(UIView *row);
 FOUNDATION_EXPORT BOOL PVInkHeading(UIView *content);   // YES when the row is a heading; colours it
 /// The grey second lines inside a message ("PDF · 2,7 MB", the words being answered).
 FOUNDATION_EXPORT void PVInkBubble(UIView *cell);

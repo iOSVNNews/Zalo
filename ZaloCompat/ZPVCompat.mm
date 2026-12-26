@@ -267,6 +267,20 @@ static BOOL ZCFirstNotice(long long gid, UNNotificationContent *c) {
 	});
 	return first;
 }
+// The same line about a group's joining link, whatever message it came with: once a day.
+static BOOL ZCFirstLinkNotice(UNNotificationContent *c) {
+	NSString *key = ZCNoticeKey(0, c);
+	__block BOOL first = YES;
+	ZCUpdateStatus(^(NSMutableDictionary *d) {
+		double now = NSDate.date.timeIntervalSince1970;
+		NSMutableDictionary *seen = [d[@"links"] isKindOfClass:NSDictionary.class] ? [d[@"links"] mutableCopy] : [NSMutableDictionary dictionary];
+		for (NSString *k in seen.allKeys) if (fabs(now - [seen[k] doubleValue]) > 86400) [seen removeObjectForKey:k];
+		first = seen[key] == nil;
+		if (first && seen.count < 200) seen[key] = @(now);
+		d[@"links"] = seen;
+	});
+	return first;
+}
 // The same words from the same sender already stand in Notification Center.
 static BOOL ZCStandsAlready(NSString *identifier, UNNotificationContent *c) {
 	NSString *title = ZCPlain(c.title), *body = ZCPlain(c.body);
@@ -794,6 +808,14 @@ static std::atomic<bool> gGotPush(false);
 			hand();
 		});
 		};
+		// The app never "shows" such a line itself, so waiting for it below always ended with the
+		// notice Zalo had just decided against.
+		if (!onPurpose && PVIsGroupLinkNotice(finalOut.title, finalOut.body)) {
+			BOOL again = (held && why == ZCGotAlready) || !ZCFirstLinkNotice(finalOut);
+			ZCLog(@"push grouplink: quiet=%d why=%ld", again, held ? why : -1L);
+			deliver(again);
+			return;
+		}
 		// The app has had this message over its own connection, and most often has shown it: a
 		// second notice with the same words was what came up twice. Only when nobody shows it
 		// within two seconds does this one stand.
@@ -886,7 +908,7 @@ __attribute__((constructor)) static void ZPVCompatInit(void) {
 			if (isNSE) {
 				d[@"nseLoaded"] = @([d[@"nseLoaded"] unsignedLongValue] + 1);
 				d[@"nseLoadedAt"] = @(now);
-				d[@"nseBuild"] = @"3.36.1";
+				d[@"nseBuild"] = @"3.37.6";   // the same as PVVersion(): else the app starts this one anew at each launch
 			} else if (!fbpIsAppExtensionProcess()) {
 				d[@"appLaunchedAt"] = @(now);
 			}

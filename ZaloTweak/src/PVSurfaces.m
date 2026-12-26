@@ -1760,8 +1760,16 @@ static BOOL underPane(UIView *view) {
 }
 // Nhật Ký / Zalo Video, Của tôi / Khám phá: one capsule behind the whole strip.
 // One tab of such a strip ("Ưu tiên", "Khác"): Zalo paints each a solid block.
+// The strip has its long pill with and without a wallpaper. Without one the tabs kept their fill,
+// and two square blocks lay over the pill: it showed only past the last tab, cut off.
+static BOOL onStripGlass(UIView *tab) {
+    UIView *strip = tab.superview;
+    for (int i = 0; strip && i < 5 && ![NSStringFromClass(strip.class) hasSuffix:@"ZDSTabs"]; i++) strip = strip.superview;
+    PVPane *whole = strip ? objc_getAssociatedObject(strip,&backingKey) : nil;
+    return whole.superview && !whole.hidden;
+}
 UIColor *PVXTabPaint(UIView *tab, UIColor *color) {
-    if (!color || !liquidOn() || !appWallOn() || PVXPlainLook(tab,NO)) return color;
+    if (!color || !liquidOn() || (!onStripGlass(tab) && (!appWallOn() || PVXPlainLook(tab,NO)))) return color;
     return neutralFor(color,tab.traitCollection) ? UIColor.clearColor : color;
 }
 static void clearTab(UIView *v, CGSize full, int depth) {
@@ -1780,15 +1788,13 @@ static void clearTab(UIView *v, CGSize full, int depth) {
 void PVXGlassTab(UIView *tab) {
     CGSize size = tab.bounds.size;
     PVPane *pane = objc_getAssociatedObject(tab,&backingKey);
-    if (!tab.window || !liquidOn() || !appWallOn() || PVXPlainLook(tab,NO) || size.height < 28 || size.height > 60 || size.width < 36) { pane.hidden = YES; return; }
+    // The strip has one long pill for all of its tabs when it is as wide as the screen.
+    BOOL whole = onStripGlass(tab), wall = appWallOn() && !PVXPlainLook(tab,NO);
+    if (!tab.window || !liquidOn() || !(whole || wall) || size.height < 28 || size.height > 60 || size.width < 36) { pane.hidden = YES; return; }
     unanimated(^{
         clearTab(tab,size,4);
-        PVInkWords(tab);
-        // The strip has one long pill for all of its tabs when it is as wide as the screen.
-        UIView *strip = tab.superview;
-        for (int i = 0; strip && i < 5 && ![NSStringFromClass(strip.class) hasSuffix:@"ZDSTabs"]; i++) strip = strip.superview;
-        PVPane *whole = strip ? objc_getAssociatedObject(strip,&backingKey) : nil;
-        if ((whole.superview && !whole.hidden) || underPane(tab)) { pane.hidden = YES; return; }
+        if (wall) PVInkWords(tab);
+        if (whole || underPane(tab)) { pane.hidden = YES; return; }
         backing(tab,CGRectInset(tab.bounds,3,5),(size.height-10)/2,YES);
     });
 }
@@ -1824,6 +1830,13 @@ void PVXTabPill(UIView *line) {
         line.alpha = line.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark ? .2 : .14;
     });
     objc_setAssociatedObject(line,&pillKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+// The tabs may have been painted before the strip had its glass.
+static void clearTabs(UIView *v, int depth) {
+    for (UIView *sub in v.subviews) {
+        if ([NSStringFromClass(sub.class) hasSuffix:@"ZDSTabsItemView"]) PVXGlassTab(sub);
+        else if (depth > 0 && ![sub isKindOfClass:PVPane.class]) clearTabs(sub,depth-1);
+    }
 }
 static void stripPill(UIView *strip) {
     if (![strip respondsToSelector:NSSelectorFromString(@"zds_indicatorView")]) return;
@@ -1870,6 +1883,7 @@ void PVXGlassStrip(UIView *strip) {
     }
     PVPane *pane = backing(strip,frame,frame.origin.x < 0 ? 0 : (size.height-6)/2,YES);
     if (coverIn(strip)) { pane.layer.zPosition = -2; [strip insertSubview:pane aboveSubview:coverIn(strip)]; }
+    clearTabs(strip,3);
     stripPill(strip);
 }
 // A bar of Zalo's that hid something under it by being solid: the row of signs in the
@@ -2974,9 +2988,12 @@ void PVXTidyNavBar(UINavigationBar *bar) {
     // they show through as a second, off-centre glass circle. Hide them where
     // Zalo draws its button, or on a tab's first screen with nothing in them.
     UIView *own = zaloBar(bar);
-    BOOL empty = [prefs() boolForKey:@"pvx.appwall"] && own && (leadingButton(own,bar,0) ||
+    // A photo opened from a chat has its header in its own view and nothing of Zalo's in the bar.
+    // The system's empty back button then lay over the arrow and the sender's face as a grey disc.
+    BOOL viewer = PVGlassIsViewer(nav.topViewController);
+    BOOL empty = viewer || ([prefs() boolForKey:@"pvx.appwall"] && own && (leadingButton(own,bar,0) ||
         (nav.tabBarController && nav.parentViewController == nav.tabBarController &&
-         nav.viewControllers.count == 1 && !barHasContent(platter,0)));
+         nav.viewControllers.count == 1 && !barHasContent(platter,0))));
     BOOL ours = objc_getAssociatedObject(platter,&hidKey) != nil;
     if (empty && !platter.hidden) {
         objc_setAssociatedObject(platter,&hidKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -4264,6 +4281,30 @@ void PVXGlassField(UIView *field) {
     backing(field,CGRectMake(-left,0,size.width+2*left,size.height),MIN(16,size.height/2),YES);
 }
 // Unread numbers: tinted system glass in the badge's own colour.
+// What is taken off a badge is kept, to be put back when its glass goes.
+static char badgeWasKey;
+static void clearBadge(CALayer *layer) {
+    BOOL shape = [layer isKindOfClass:CAShapeLayer.class];
+    CGColorRef raw = shape ? ((CAShapeLayer *)layer).fillColor : layer.backgroundColor;
+    if (raw) objc_setAssociatedObject(layer,&badgeWasKey,[UIColor colorWithCGColor:raw],OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (shape) ((CAShapeLayer *)layer).fillColor = UIColor.clearColor.CGColor; else layer.backgroundColor = nil;
+}
+static void badgeBack(UIView *badge) {
+    NSMutableArray<CALayer *> *layers = [NSMutableArray arrayWithObject:badge.layer];
+    for (CALayer *layer in badge.layer.sublayers) if (!layer.delegate) [layers addObject:layer];
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    for (CALayer *layer in layers) {
+        if (layer != badge.layer && layer.opacity == 0) layer.opacity = 1;   // a dot had them hidden
+        UIColor *was = objc_getAssociatedObject(layer,&badgeWasKey);
+        if (!was) continue;
+        objc_setAssociatedObject(layer,&badgeWasKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        BOOL shape = [layer isKindOfClass:CAShapeLayer.class];
+        CGColorRef now = shape ? ((CAShapeLayer *)layer).fillColor : layer.backgroundColor;
+        if (now && CGColorGetAlpha(now) > .05) continue;   // painted anew by Zalo meanwhile
+        if (shape) ((CAShapeLayer *)layer).fillColor = was.CGColor; else layer.backgroundColor = was.CGColor;
+    }
+    [CATransaction commit];
+}
 static UIColor *badgeFill(UIView *badge) {
     NSMutableArray<CALayer *> *layers = [NSMutableArray arrayWithObject:badge.layer];
     for (CALayer *layer in badge.layer.sublayers) if (!layer.delegate) [layers addObject:layer];
@@ -4275,9 +4316,9 @@ static UIColor *badgeFill(UIView *badge) {
         CGFloat r=0,g=0,b=0,a=0;
         if (![[UIColor colorWithCGColor:raw] getRed:&r green:&g blue:&b alpha:&a] ||
             MAX(r,MAX(g,b))-MIN(r,MIN(g,b)) < .25 || a <= .7) continue;
-        found = [UIColor colorWithRed:r green:g blue:b alpha:.55];
-        if (shape) { ((CAShapeLayer *)layer).fillColor = UIColor.clearColor.CGColor; ((CAShapeLayer *)layer).strokeColor = nil; }
-        else layer.backgroundColor = nil;
+        found = [UIColor colorWithRed:r green:g blue:b alpha:.85];
+        clearBadge(layer);
+        if (shape) ((CAShapeLayer *)layer).strokeColor = nil;
     }
     return found;
 }
@@ -4290,9 +4331,9 @@ static UIColor *greyBadge(UIView *badge) {
         CGColorRef raw = shape ? ((CAShapeLayer *)layer).fillColor : layer.backgroundColor;
         if (!raw || CGColorGetAlpha(raw) < .3) continue;
         fill = [UIColor colorWithCGColor:raw];
-        if (shape) ((CAShapeLayer *)layer).fillColor = UIColor.clearColor.CGColor; else layer.backgroundColor = nil;
+        clearBadge(layer);
     }
-    return [fill colorWithAlphaComponent:.1];
+    return [fill colorWithAlphaComponent:.6];   // with .1 the number stood on the picture itself
 }
 static UILabel *badgeLabel(UIView *v, int depth) {
     for (UIView *sub in v.subviews) {
@@ -4306,6 +4347,12 @@ void PVXGlassBadge(UIView *badge) {
     static char glassKey;
     UIVisualEffectView *glass = objc_getAssociatedObject(badge,&glassKey);
     CGSize size = badge.bounds.size;
+    // White numbers: on a light page the glass came out nearly white under them, whatever colour lay on
+    // it, red or the grey of a muted chat. Zalo's own solid badge stays there.
+    if (badge.traitCollection.userInterfaceStyle != UIUserInterfaceStyleDark) {
+        if (glass && !glass.hidden) { glass.hidden = YES; badgeBack(badge); }
+        return;
+    }
     if (!liquidOn() || size.height < 14 || size.height > 28 || size.width < 14) { glass.hidden = YES; return; }
     Class c = NSClassFromString(@"UIGlassEffect");
     if (![c respondsToSelector:@selector(effectWithStyle:)]) return;
@@ -4381,8 +4428,24 @@ void PVXGlassSigns(UIView *line) {
         PVPane *pane = sign ? objc_getAssociatedObject(sign,&signKey) : nil;
         BOOL shown = [sign isKindOfClass:UIImageView.class] && !sign.hidden && sign.alpha > .05 && sign.image &&
             sign.superview && sign.bounds.size.width >= 8 && sign.bounds.size.width <= 28 && liquidOn() && !PVXPlainLook(line,NO);
-        if (!shown) { pane.hidden = YES; continue; }
-        if (sign.image.renderingMode != UIImageRenderingModeAlwaysTemplate && PVInkMay(sign)) sign.image = [sign.image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+        static char wasKey;   // [ours, Zalo's picture, its tint]
+        if (!shown) {
+            pane.hidden = YES;
+            // Dark to light: the bell kept the near-white of the dark theme and was hardly there.
+            NSArray *was = sign ? objc_getAssociatedObject(sign,&wasKey) : nil;
+            if (was && PVXPlainLook(line,NO)) {
+                if (sign.image == was[0]) sign.image = was[1];
+                sign.tintColor = [was[2] isKindOfClass:UIColor.class] ? was[2] : nil;
+                objc_setAssociatedObject(sign,&wasKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+            continue;
+        }
+        if (sign.image.renderingMode != UIImageRenderingModeAlwaysTemplate && PVInkMay(sign)) {
+            NSArray *was = objc_getAssociatedObject(sign,&wasKey);
+            UIImage *plain = sign.image, *ours = [plain imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+            objc_setAssociatedObject(sign,&wasKey,@[ ours, plain, was ? was[2] : sign.tintColor ?: (id)NSNull.null ],OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            sign.image = ours;
+        }
         UIColor *ink = line.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark ? [UIColor colorWithWhite:.93 alpha:1] : [UIColor colorWithWhite:.2 alpha:1];
         if (![sign.tintColor isEqual:ink]) sign.tintColor = ink;
         if (!pane) {
@@ -5490,6 +5553,30 @@ void PVXGlassTail(UIView *tail) {
         if (flatFill(bubble)) { bubble.backgroundColor = UIColor.clearColor; bubble.layer.backgroundColor = nil; bubble.opaque = NO; }
         backing(bubble,bubble.bounds,bubble.bounds.size.height/2,YES);
         glassTail(tail,bubble);
+    });
+}
+// "Trạng thái…" over the picture on the Cá nhân tab. Zalo lays this one out before it is on
+// screen, where nothing above does anything, and not again afterwards: it stayed a solid grey.
+void PVXGlassStatus(UIView *whole) {
+    if (!whole.window || PVXPlainLook(whole,YES)) return;
+    for (UIView *sub in whole.subviews)
+        if ([NSStringFromClass(sub.class) containsString:@"EmojiStatusBubbleTailView"]) { PVXGlassTail(sub); return; }
+}
+// "Business" under the name on that tab. In lists of people Zalo's own small plate stays.
+void PVXGlassPlan(UIView *label) {
+    UIView *head = label.superview;
+    for (int i = 0; head && i < 3 && ![NSStringFromClass(head.class) hasSuffix:@"TabMeProfileCellContent"]; i++) head = head.superview;
+    if (!label.window || !liquidOn() || PVXPlainLook(label,NO) || ![NSStringFromClass(head.class) hasSuffix:@"TabMeProfileCellContent"]) {
+        ((PVPane *)objc_getAssociatedObject(label,&backingKey)).hidden = YES;
+        return;
+    }
+    UIView *word = nil;
+    @try { word = [label valueForKey:@"paddingLabel"]; } @catch (NSException *e) {}
+    if (![word isKindOfClass:UIView.class] || word.bounds.size.width < 12 || word.bounds.size.height < 8) return;
+    unanimated(^{
+        word.backgroundColor = UIColor.clearColor; word.layer.backgroundColor = nil; word.opaque = NO;
+        CGRect at = CGRectInset([word convertRect:word.bounds toView:label],-4,-1);
+        backing(label,at,at.size.height/2,YES);
     });
 }
 // Screens built from stacked blocks instead of a list (the "Cá nhân" tab).
@@ -7277,9 +7364,10 @@ void PVXCallButton(UIButton *button) {
     unanimated(^{
         PVPane *mine = backing(button,at,side/2,YES);
         if (mine.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) mine.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-        static UIColor *red; static dispatch_once_t once;
-        dispatch_once(&once,^{ red = [UIColor colorWithRed:1 green:.12 blue:.12 alpha:.4]; });
-        [mine stain:kind == 2 ? red : nil];
+        // Without a wallpaper the page is Zalo's light blue: white signs on clear glass sank into it.
+        static UIColor *red, *smoke; static dispatch_once_t once;
+        dispatch_once(&once,^{ red = [UIColor colorWithRed:.95 green:.14 blue:.16 alpha:.85]; smoke = [UIColor colorWithWhite:0 alpha:.34]; });
+        [mine stain:kind == 2 ? red : smoke];
     });
 }
 // "Bạn đang dùng loa ngoài" and the other short notes under the name.
@@ -7295,6 +7383,9 @@ void PVXCallNote(UIView *note) {
         if (fill) dropFill(plate);
         PVPane *mine = backing(plate,plate.bounds,MIN(size.height/2,16),YES);
         if (mine.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) mine.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        static UIColor *smoke; static dispatch_once_t once;
+        dispatch_once(&once,^{ smoke = [UIColor colorWithWhite:0 alpha:.34]; });
+        [mine stain:smoke];
     });
 }
 // The blue behind a voice call gives way to the call page's own wallpaper, or else to the

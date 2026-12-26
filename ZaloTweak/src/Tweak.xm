@@ -549,14 +549,34 @@ static BOOL gPVCallConfirmed;
 %end
 
 // Nút tải trên trình xem toàn màn hình (Story, Nhật ký, chat).
+// This class has neither method of its own, so %orig goes straight to UIKit's: the hook on
+// UIViewController below never sees a viewer. What a viewer needs has to be called here.
 %hook ZAbstractMediaViewerController
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
+    PVXTidyNavBar(((UIViewController *)self).navigationController.navigationBar);
     if (PVMedia.shared.allowSave) [PVMedia.shared attachDownloadButtonTo:(UIViewController *)self];
 }
 - (void)viewDidLayoutSubviews {
     %orig;
+    PVXTidyNavBar(((UIViewController *)self).navigationController.navigationBar);
     if (PVMedia.shared.allowSave && ((UIViewController *)self).viewIfLoaded.window) [PVMedia.shared attachDownloadButtonTo:(UIViewController *)self];
+}
+%end
+
+// Turned on its side, the header is laid out by constraints after the turn: the arrow follows once
+// at the end and once more when the header has come to rest.
+%hook UXChatMediaViewController
+- (void)_finishViewRotationAnimation:(double)time {
+    %orig;
+    if (!PVMedia.shared.allowSave) return;
+    UIViewController *vc = (UIViewController *)self;
+    [PVMedia.shared attachDownloadButtonTo:vc];
+    __weak UIViewController *weak = vc;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.45*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        UIViewController *still = weak;
+        if (still && PVMedia.shared.allowSave) [PVMedia.shared attachDownloadButtonTo:still];
+    });
 }
 %end
 
@@ -1117,6 +1137,22 @@ static BOOL gMenuOpening;
 %hook _TtC15ZSOCEmojiStatus27EmojiStatusBubbleTailViewV2
 - (void)layoutSubviews { %orig; PVXGlassTail((UIView *)self); }
 %end
+%hook _TtC15ZSOCEmojiStatus23EmojiStatusBubbleViewV2
+- (void)layoutSubviews { %orig; PVXGlassStatus((UIView *)self); }
+- (void)didMoveToWindow { %orig; PVXGlassStatus((UIView *)self); }
+%end
+%hook _TtC6CORBiz20BusinessAccountLabel
+- (void)layoutSubviews { %orig; PVXGlassPlan((UIView *)self); }
+- (void)didMoveToWindow { %orig; PVXGlassPlan((UIView *)self); }
+%end
+%hook ZSTabMeCloudListItemCell
+- (void)layoutSubviews {
+    %orig;
+    PVInkLift((UIView *)self);
+    __weak UIView *weak = (UIView *)self;   // the row is painted once more after this
+    dispatch_async(dispatch_get_main_queue(),^{ PVInkLift(weak); });
+}
+%end
 %hook PostActionButton
 - (void)layoutSubviews { %orig; PVXGlassPostAction((UIView *)self); }
 - (void)setBackgroundColor:(UIColor *)color { %orig(PVXPostActionPaint((UIView *)self, color)); }
@@ -1615,9 +1651,19 @@ static char kPVStyleReplacedKey;
 %end
 
 // Nút Zalo PV ở tab Cá nhân (như dòng Facebook PV trong Menu) và giữ lâu thanh tab.
+// Chữ Business dưới tên: Zalo's own label on the user's own row, drawn on this phone only. An account
+// that really has a plan keeps the label Zalo gives it. Nothing asks this row what the account may do.
+%hook ZSTabMeProfileCellObject
+- (id)baLabelInfo {
+    id real = %orig;
+    return PVXBizLabel(real);
+}
+%end
+
 %hook ZSTabMeViewController
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
+    PVXMeShown((UIViewController *)self);
     [PVBookUI addQuickButtonTo:(UIViewController *)self];
 }
 - (void)viewDidLayoutSubviews {

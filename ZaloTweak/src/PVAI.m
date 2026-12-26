@@ -15,6 +15,7 @@
 #import "PVBizPlus.h"
 #import "PVBook.h"
 #import "PVBookUI.h"
+#import "PVCallUI.h"
 #import "PVExtras.h"
 #import "PVLock.h"
 #import "PVLog.h"
@@ -77,11 +78,13 @@ static BOOL keep(NSString *service, NSString *key) {
 static NSString *service(void) { NSString *s = [prefs() stringForKey:kService]; return PVAIService(s) ? s : nil; }
 static NSString *base(void) { NSString *s = service(); return [s isEqual:@"other"] ? PVAIBase([prefs() stringForKey:kBase]) : PVAIService(s)[@"base"]; }
 static NSString *model(void) { NSString *s = service(); return s ? [prefs() stringForKey:[kModel stringByAppendingString:s]] : nil; }
-static BOOL connected(void) { NSString *s = service(); return s && base().length && (keyOf(s) || [s isEqual:@"other"]); }
+static BOOL byPlan(void) { return [service() isEqual:@"chatgpt"]; }
+static BOOL byShare(void) { return [service() isEqual:@"share"]; }        // the owner's own AI app does it, by hand
+static BOOL connected(void) { NSString *s = service(); return s && base().length && (keyOf(s) || [s isEqual:@"other"] || byShare()); }
 // Agreed to for this service and this address; another one is asked about anew.
 static BOOL agreed(void) { return connected() && [[prefs() stringForKey:kAgreed] isEqual:[service() stringByAppendingString:base()]]; }
 NSString *PVAIState(void) { return connected() ? PVAIService(service())[@"name"] : nil; }
-BOOL PVAIAlone(void) { return [prefs() boolForKey:kAlone] && agreed(); }
+BOOL PVAIAlone(void) { return [prefs() boolForKey:kAlone] && agreed() && !byShare(); }
 
 #pragma mark - The service
 
@@ -100,10 +103,11 @@ static NSURLSession *session(void) {
     return s;
 }
 // done on the main thread: what came back as JSON, and the status (0: no connection).
-static void call(NSString *address, NSString *who, NSString *key, NSDictionary *body, void (^done)(id json, NSInteger status)) {
+static void callFor(NSTimeInterval wait, NSString *address, NSString *who, NSString *key, NSDictionary *body, void (^done)(id json, NSInteger status)) {
     NSURL *url = [NSURL URLWithString:address];
     if (!url) { done(nil, 0); return; }
     NSMutableURLRequest *r = [NSMutableURLRequest requestWithURL:url];
+    r.timeoutInterval = wait;
     [r setValue:@"application/json" forHTTPHeaderField:@"Accept"];
     if ([who isEqual:@"claude"]) { [r setValue:key forHTTPHeaderField:@"x-api-key"]; [r setValue:@"2023-06-01" forHTTPHeaderField:@"anthropic-version"]; }
     else if (key.length) [r setValue:[@"Bearer " stringByAppendingString:key] forHTTPHeaderField:@"Authorization"];
@@ -116,34 +120,188 @@ static void call(NSString *address, NSString *who, NSString *key, NSDictionary *
     [[session() dataTaskWithRequest:r completionHandler:^(NSData *d, NSURLResponse *answer, NSError *e) {
         NSInteger status = [answer isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)answer).statusCode : 0;
         id json = d.length && d.length < (8 << 20) ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
-        PVLog(@"ai: %@ status=%ld ms=%ld", body ? @"ask" : @"list", (long)status, (long)(-began.timeIntervalSinceNow * 1000));
+        // Which service, which of its models and its own word for what went wrong. A server typed by hand stays unnamed.
+        BOOL known = PVAIService(who) && ![who isEqual:@"other"];
+        NSString *code = status == 200 ? nil : PVAIErrorCode(json);
+        PVLog(@"ai: %@ status=%ld ms=%ld who=%@%@%@", body ? @"ask" : @"list", (long)status, (long)(-began.timeIntervalSinceNow * 1000), known ? who : @"other",
+              known && [body[@"model"] length] ? [@" model=" stringByAppendingString:body[@"model"]] : @"", code.length ? [@" code=" stringByAppendingString:code] : @"");
         dispatch_async(dispatch_get_main_queue(), ^{ done(json, status); });
     }] resume];
 }
+static void call(NSString *address, NSString *who, NSString *key, NSDictionary *body, void (^done)(id json, NSInteger status)) { callFor(60, address, who, key, body, done); }
+
+#pragma mark - The ChatGPT plan
+
+// "Sign in with ChatGPT", as OpenAI describes it for open source apps
+// (developers.openai.com/siwc/token-sharing-open-source): the owner allows Zalỏ to use what is in the
+// plan, OpenAI gives this phone tokens of its own, and requests go to the public API and count there.
+// No other app's sign-in is borrowed. Claude and Gemini allow nothing of the kind for their plans.
+static NSString *const kIssuer = @"https://auth.openai.com", *const kResource = @"https://api.openai.com/v1", *const kHost = @"pvai.host";
+// {client, access, refresh, until, mail, sub}, in the Keychain in place of a key
+static NSDictionary *plan(void) {
+    NSString *s = keyOf(@"chatgpt");
+    id d = s ? [NSJSONSerialization JSONObjectWithData:[s dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
+    return [d isKindOfClass:NSDictionary.class] ? d : nil;
+}
+static BOOL keepPlan(NSDictionary *d) {
+    NSData *raw = d ? [NSJSONSerialization dataWithJSONObject:d options:0 error:nil] : nil;
+    return keep(@"chatgpt", raw ? [[NSString alloc] initWithData:raw encoding:NSUTF8StringEncoding] : nil);
+}
+// done on the main thread. body: a form as a string, JSON as a dictionary, or nil to fetch.
+static void planCall(NSString *address, NSString *token, id body, void (^done)(NSData *d, NSInteger status)) {
+    NSMutableURLRequest *r = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:address]];
+    if (token) [r setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
+    if (body) {
+        BOOL form = [body isKindOfClass:NSString.class];
+        r.HTTPMethod = @"POST";
+        [r setValue:form ? @"application/x-www-form-urlencoded" : @"application/json" forHTTPHeaderField:@"Content-Type"];
+        [r setValue:form ? @"application/json" : @"text/event-stream" forHTTPHeaderField:@"Accept"];
+        r.HTTPBody = form ? [body dataUsingEncoding:NSUTF8StringEncoding] : [NSJSONSerialization dataWithJSONObject:body options:0 error:nil];
+    }
+    NSDate *began = NSDate.date;
+    [[session() dataTaskWithRequest:r completionHandler:^(NSData *d, NSURLResponse *answer, NSError *e) {
+        NSInteger status = !e && [answer isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)answer).statusCode : 0;
+        PVLog(@"ai: plan status=%ld ms=%ld", (long)status, (long)(-began.timeIntervalSinceNow * 1000));
+        dispatch_async(dispatch_get_main_queue(), ^{ done(d.length < (8 << 20) ? d : nil, status); });
+    }] resume];
+}
+static id jsonOf(NSData *d) { return d.length ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil; }
+// A record from a token answer; what it leaves out stays as it was.
+static NSDictionary *planFrom(NSDictionary *was, NSDictionary *json) {
+    if (![json isKindOfClass:NSDictionary.class] || !text(json[@"access_token"]).length) return nil;
+    NSMutableDictionary *d = [was mutableCopy];
+    d[@"access"] = json[@"access_token"];
+    if (text(json[@"refresh_token"]).length) d[@"refresh"] = json[@"refresh_token"];
+    double lasts = [json[@"expires_in"] respondsToSelector:@selector(doubleValue)] ? [json[@"expires_in"] doubleValue] : 3600;
+    d[@"until"] = @(NSDate.date.timeIntervalSince1970 + MAX(60, lasts));
+    return text(d[@"refresh"]).length ? d : nil;
+}
+// A token that holds for a while yet. Each renewal makes the one before it worthless, so there is one
+// at a time and everybody who asks meanwhile waits for it.
+static void planToken(void (^done)(NSString *token, NSString *trouble)) {
+    static NSMutableArray *waiting;
+    NSDictionary *d = plan();
+    if (!d) { done(nil, @"Chưa đăng nhập ChatGPT"); return; }
+    if ([d[@"until"] doubleValue] - NSDate.date.timeIntervalSince1970 > 120) { done(d[@"access"], nil); return; }
+    if (waiting) { [waiting addObject:[done copy]]; return; }
+    waiting = [NSMutableArray arrayWithObject:[done copy]];
+    planCall([kIssuer stringByAppendingString:@"/api/accounts/oauth/token"], nil, PVAIForm(@{ @"grant_type": @"refresh_token", @"client_id": text(d[@"client"]), @"refresh_token": text(d[@"refresh"]), @"resource": kResource }), ^(NSData *data, NSInteger status) {
+        id json = jsonOf(data);
+        NSDictionary *next = status == 200 ? planFrom(d, json) : nil;
+        NSString *code = PVAIErrorCode(json);
+        BOOL same = [plan()[@"refresh"] isEqual:d[@"refresh"]];                 // not signed out or in anew meanwhile
+        if (next && same) keepPlan(next);
+        else if (!next && same && PVAIPlanOver(code)) keepPlan(nil);
+        NSArray *all = waiting; waiting = nil;
+        for (void (^one)(NSString *, NSString *) in all) one(same ? next[@"access"] : nil, next && same ? nil : PVAIPlanTrouble(code, status));
+    });
+}
+static void planLeave(void (^done)(BOOL told)) {
+    NSDictionary *d = plan();
+    keepPlan(nil);
+    [prefs() removeObjectForKey:kAgreed];
+    if (!d) { done(YES); return; }
+    planCall([kIssuer stringByAppendingString:@"/.well-known/openid-configuration"], nil, nil, ^(NSData *data, NSInteger status) {
+        id json = jsonOf(data);
+        NSString *at = [json isKindOfClass:NSDictionary.class] ? text(json[@"revocation_endpoint"]) : @"";
+        if (![at hasPrefix:[kIssuer stringByAppendingString:@"/"]]) { done(NO); return; }
+        planCall(at, nil, PVAIForm(@{ @"token": text(d[@"refresh"]), @"token_type_hint": @"refresh_token", @"client_id": text(d[@"client"]) }), ^(NSData *nothing, NSInteger end) { done(end == 200); });
+    });
+}
+static void planThink(NSString *name, NSString *rules, NSString *question, void (^done)(NSString *words, NSString *trouble)) {
+    planToken(^(NSString *token, NSString *trouble) {
+        if (!token) { done(nil, trouble); return; }
+        planCall([kResource stringByAppendingString:@"/responses"], token, PVAIBody(@"chatgpt", name, rules, question), ^(NSData *d, NSInteger status) {
+            NSDictionary *got = status == 200 ? PVAIStream(d) : nil;
+            NSString *code = got ? got[@"code"] : PVAIErrorCode(jsonOf(d));
+            if ([code isEqual:@"subscription_sharing_invalid_user"]) keepPlan(nil);
+            done(got[@"words"], got[@"words"] ? nil : PVAIPlanTrouble(code, status));
+        });
+    });
+}
+
 static void models(void (^done)(NSArray<NSString *> *names, NSString *trouble)) {
     NSString *who = service();
+    if (byPlan()) {
+        planToken(^(NSString *token, NSString *trouble) {
+            if (!token) { done(nil, trouble); return; }
+            planCall([kResource stringByAppendingString:@"/models"], token, nil, ^(NSData *d, NSInteger status) {
+                id json = jsonOf(d);
+                NSArray *names = PVAIModels(json);
+                done(names, names.count ? nil : PVAIPlanTrouble(PVAIErrorCode(json), status));
+            });
+        });
+        return;
+    }
     call([base() stringByAppendingString:@"/models"], who, keyOf(who), nil, ^(id json, NSInteger status) {
         NSArray *names = PVAIModels(json);
         done(names, names.count ? nil : status == 200 ? @"Máy chủ này không cho biết có model nào" : PVAITrouble(status));
     });
 }
+// What the last question ended with, for the page of the assistant. Main thread.
+static NSString *gTrouble; static NSDate *gTroubleAt;
+static NSString *gNamesOf; static NSArray<NSString *> *gNames;
+static void namesFor(NSString *who, void (^done)(NSArray<NSString *> *names)) {
+    if (gNames.count && [gNamesOf isEqual:who]) { done(gNames); return; }
+    models(^(NSArray<NSString *> *names, NSString *trouble) {
+        if (names.count && [who isEqual:service()]) { gNames = names; gNamesOf = who; }
+        done(names);
+    });
+}
+// One question, up to three tries in under a minute. An overloaded or used-up model is not asked
+// again: another of the same service is, for this answer only. The owner's choice stays as it is.
+static void thinkWith(NSString *who, NSString *name, NSArray<NSString *> *tried, BOOL plain, NSDate *began, NSString *rules, NSString *question, void (^done)(NSString *words, NSString *trouble)) {
+    BOOL gemini = [who isEqual:@"gemini"];
+    NSMutableDictionary *body = [PVAIBody(who, name, rules, question) mutableCopy];
+    if (plain) [body removeObjectForKey:@"reasoning_effort"];
+    NSDate *asked = NSDate.date;
+    callFor(gemini ? 20 : 60, [base() stringByAppendingString:[who isEqual:@"claude"] ? @"/messages" : @"/chat/completions"], who, keyOf(who), body, ^(id json, NSInteger status) {
+        NSString *words = status == 200 ? PVAIWords(json) : nil;
+        if (words) { done(words, nil); return; }
+        NSTimeInterval took = -asked.timeIntervalSinceNow, all = -began.timeIntervalSinceNow;
+        NSString *trouble = status == 200 ? @"AI không trả lời câu này" : PVAIReason(who, status, json, took);
+        if (![who isEqual:service()]) { done(nil, @"Đã đổi tài khoản AI, thử lại"); return; }
+        if (status == 400 && gemini && !plain) { thinkWith(who, name, tried, YES, began, rules, question, done); return; }     // a model that cannot be told how long to think
+        NSArray *now = [tried arrayByAddingObject:name];
+        BOOL late = !status && took >= 15, busy = late || status == 404 || status == 408 || status == 429 || status >= 500;
+        if (!busy || now.count >= 3 || all > 42) { done(nil, trouble); return; }
+        if (gemini) {
+            namesFor(who, ^(NSArray<NSString *> *names) {
+                NSString *next = PVAINext(who, names, now);
+                if (!next || ![who isEqual:service()]) { done(nil, trouble); return; }
+                thinkWith(who, next, now, NO, began, rules, question, done);
+            });
+            return;
+        }
+        if (status < 500 || now.count > 1) { done(nil, trouble); return; }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (![who isEqual:service()]) { done(nil, @"Đã đổi tài khoản AI, thử lại"); return; }
+            thinkWith(who, name, now, plain, began, rules, question, done);
+        });
+    });
+}
+static void ponder(NSString *rules, NSString *question, void (^done)(NSString *words, NSString *trouble));
 static void think(NSString *rules, NSString *question, void (^done)(NSString *words, NSString *trouble)) {
+    ponder(rules, question, ^(NSString *words, NSString *trouble) {
+        gTrouble = words ? nil : trouble; gTroubleAt = NSDate.date;
+        done(words, trouble);
+    });
+}
+static void ponder(NSString *rules, NSString *question, void (^done)(NSString *words, NSString *trouble)) {
     NSString *who = service(), *name = model();
-    if (!connected()) { done(nil, @"Chưa nối tài khoản AI"); return; }
+    if (!connected() || byShare()) { done(nil, @"Chưa nối tài khoản AI"); return; }
     if (!name.length) {
         models(^(NSArray<NSString *> *names, NSString *trouble) {
             NSString *pick = PVAIPick(who, names) ?: nil;
             if (![who isEqual:service()]) { done(nil, @"Đã đổi tài khoản AI, thử lại"); return; }
             if (!pick.length) { done(nil, trouble); return; }
             [prefs() setObject:pick forKey:[kModel stringByAppendingString:who]];
-            think(rules, question, done);
+            ponder(rules, question, done);
         });
         return;
     }
-    call([base() stringByAppendingString:[who isEqual:@"claude"] ? @"/messages" : @"/chat/completions"], who, keyOf(who), PVAIBody(who, name, rules, question), ^(id json, NSInteger status) {
-        NSString *words = status == 200 ? PVAIWords(json) : nil;
-        done(words, words ? nil : status == 200 ? @"AI không trả lời câu này" : PVAITrouble(status));
-    });
+    if (byPlan()) { planThink(name, rules, question, done); return; }
+    thinkWith(who, name, @[], NO, NSDate.date, rules, question, done);
 }
 
 #pragma mark - What is remembered
@@ -252,7 +410,19 @@ static NSArray<NSDictionary *> *talkOf(NSString *thread, BOOL group, NSUInteger 
 
 static void agree(UIViewController *from, void (^go)(void)) {
     if (agreed()) { go(); return; }
-    NSString *who = PVAIService(service())[@"name"], *extra = [service() isEqual:@"gemini"] ? @" Với lượt miễn phí của Gemini, Google dùng nội dung để cải thiện sản phẩm và có thể có người đọc." : [service() isEqual:@"other"] ? [NSString stringWithFormat:@" Máy chủ: %@.", [NSURL URLWithString:base()].host] : @"";
+    NSString *who = PVAIService(service())[@"name"], *extra = [service() isEqual:@"gemini"] ? @" Với lượt miễn phí của Gemini, Google dùng nội dung để cải thiện sản phẩm và có thể có người đọc." : [service() isEqual:@"other"] ? [NSString stringWithFormat:@" Máy chủ: %@.", [NSURL URLWithString:base()].host] : byPlan() ? @" OpenAI tính vào mức dùng của gói ChatGPT của bạn." : @"";
+    if (byShare()) {
+        UIAlertController *s = [UIAlertController alertControllerWithTitle:@"Nhờ app AI trên máy"
+            message:@"Zalỏ mở bảng chia sẻ với một câu nhờ soạn sẵn, trong đó có tên hiển thị, các tin gần nhất của cuộc trò chuyện, thông tin shop, sản phẩm và mẫu liên quan. Bạn chọn app nào thì nội dung tới app đó. Chat ẩn và chat khoá không bao giờ được đưa vào." preferredStyle:UIAlertControllerStyleAlert];
+        [s addAction:[UIAlertAction actionWithTitle:@"Không" style:UIAlertActionStyleCancel handler:nil]];
+        [s addAction:[UIAlertAction actionWithTitle:@"Đồng ý" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+            if (!byShare()) return;
+            [prefs() setObject:[service() stringByAppendingString:base()] forKey:kAgreed];
+            go();
+        }]];
+        [from presentViewController:s animated:YES completion:nil];
+        return;
+    }
     UIAlertController *a = [UIAlertController alertControllerWithTitle:[@"Gửi tin nhắn cho " stringByAppendingString:who]
         message:[NSString stringWithFormat:@"Để soạn câu trả lời, Zalỏ gửi thẳng tới %@: tên hiển thị và tối đa 16 tin gần nhất của cuộc trò chuyện đó, thông tin shop, sản phẩm, mẫu và câu đã nhớ liên quan.%@\n\nChỉ gửi khi bạn bấm nhờ AI, hoặc khi bạn bật AI tự trả lời. Chat ẩn và chat khoá không bao giờ được gửi.", who, extra] preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"Không" style:UIAlertActionStyleCancel handler:nil]];
@@ -298,9 +468,19 @@ void PVAIWrite(id message) {
         };
         NSDictionary *same = hint.length || group ? nil : PVAISame(gPairs, focus);
         if (same) { PVLog(@"ai: known answer"); put([PVBook.shared fill:same[@"a"] name:name], @"Đúng mẫu đã nhớ. Xem lại rồi gửi"); return; }
+        NSString *question = focus.length ? focus : hint;
+        if (byShare()) {
+            NSString *all = [NSString stringWithFormat:@"%@\n\n%@\n\nChỉ viết câu trả lời để tôi chép gửi khách.", PVAIRules(knowledge(question), PVAIRecall(gPairs, question, 6), NO), PVAIAsk(talk, group ? nil : name, focus, hint)];
+            UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[ all ] applicationActivities:nil];
+            sheet.popoverPresentationController.sourceView = chat.view;
+            sheet.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(chat.view.bounds), CGRectGetMaxY(chat.view.bounds) - 60, 1, 1);
+            sheet.completionWithItemsHandler = ^(UIActivityType type, BOOL sent, NSArray *back, NSError *e) { if (sent) [PVBookUI toast:@"Chép câu trả lời ở app AI rồi dán vào ô nhập"]; };
+            PVLog(@"ai: shared");
+            [PVBizTop() presentViewController:sheet animated:YES completion:nil];
+            return;
+        }
         gBusy = YES;
         [PVBookUI toast:@"AI đang soạn…"];
-        NSString *question = focus.length ? focus : hint;
         think(PVAIRules(knowledge(question), PVAIRecall(gPairs, question, 6), NO), PVAIAsk(talk, group ? nil : name, focus, hint), ^(NSString *words, NSString *trouble) {
             gBusy = NO;
             if (PVAIDoesNotKnow(words)) { [PVBookUI toast:trouble ?: @"AI chưa đủ thông tin để trả lời"]; return; }
@@ -410,11 +590,13 @@ NSArray *PVAIMenu(NSArray *items, id chat) {
 
 // The sign-in its papers describe for any app: the page sends the browser to an address on this very
 // phone, where we wait for one short code. Only who holds the secret made here can turn it into a key.
+// With ChatGPT it is the same but for the names, and done gets the tokens as JSON.
 @interface PVAILogin : NSObject <SFSafariViewControllerDelegate>
+@property (nonatomic) BOOL plan;
 @end
 static PVAILogin *gLogin;
 @implementation PVAILogin {
-    NSString *_secret, *_state;
+    NSString *_secret, *_state, *_nonce, *_client;
     uint16_t _port;
     NSMutableArray<dispatch_source_t> *_doors;
     SFSafariViewController *_page;
@@ -467,14 +649,50 @@ static int door(BOOL six, uint16_t port) {
         got += r; buf[got] = 0;
         if (strstr(buf, "\r\n")) break;
     }
-    NSString *code = PVAICode([[NSString alloc] initWithBytes:buf length:got encoding:NSUTF8StringEncoding], _state);
+    NSString *asked = [[NSString alloc] initWithBytes:buf length:got encoding:NSUTF8StringEncoding];
+    NSDictionary *brought = self.plan ? PVAIBrought(asked, @"/auth/callback", _state) : nil;
+    NSString *code = self.plan ? brought[@"code"] : PVAICode(asked, _state);
+    if (brought[@"error"]) code = nil;
     NSString *say = code ? @"Đã nhận đăng nhập, đang quay lại Zalỏ…" : @"Chưa đăng nhập được. Đóng trang này rồi thử lại.";
     NSData *body = [[NSString stringWithFormat:@"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><body style='font:20px -apple-system;padding:40px;text-align:center'>%@", say] dataUsingEncoding:NSUTF8StringEncoding];
     NSMutableData *all = [[[NSString stringWithFormat:@"HTTP/1.1 %@\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %lu\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n", code ? @"200 OK" : @"404 Not Found", (unsigned long)body.length] dataUsingEncoding:NSUTF8StringEncoding] mutableCopy];
     [all appendData:body];
     send(c, all.bytes, all.length, 0);
     shutdown(c, SHUT_WR); close(c);
-    if (code) dispatch_async(dispatch_get_main_queue(), ^{ [self trade:code]; });
+    if (code && self.plan) dispatch_async(dispatch_get_main_queue(), ^{ [self tradePlan:brought]; });
+    else if (code) dispatch_async(dispatch_get_main_queue(), ^{ [self trade:code]; });
+    else if (brought) dispatch_async(dispatch_get_main_queue(), ^{ [self end:nil trouble:@"Bạn chưa cho phép dùng gói ChatGPT"]; });
+}
+- (NSString *)planDoor { return [NSString stringWithFormat:@"http://127.0.0.1:%d/auth/callback", _port]; }
+- (NSURL *)planPage:(NSString *)proof {
+    // One made-up number for this phone, so that OpenAI can tell its installations apart.
+    if (![prefs() stringForKey:kHost].length) [prefs() setObject:NSUUID.UUID.UUIDString.lowercaseString forKey:kHost];
+    _nonce = chance();
+    NSDictionary *was = plan();
+    _client = text(was[@"client"]).length ? was[@"client"] : nil;
+    NSMutableDictionary *q = [@{ @"client_id": _client ?: @"dynamic_agent_client", @"ext_agent_host_id": [prefs() stringForKey:kHost], @"response_type": @"code", @"redirect_uri": [self planDoor],
+        @"scope": [@"openid profile email offline_access resource.invoke " stringByAppendingString:PVAIPlanScope], @"resource": kResource,
+        @"state": _state, @"nonce": _nonce ?: @"", @"code_challenge": proof, @"code_challenge_method": @"S256" } mutableCopy];
+    if (!_client) q[@"agent_name_hint"] = @"Zalo PV";
+    else if (text(was[@"mail"]).length) q[@"login_hint"] = was[@"mail"];
+    return _nonce ? [NSURL URLWithString:[NSString stringWithFormat:@"%@/api/accounts/authorize?%@", kIssuer, PVAIForm(q)]] : nil;
+}
+- (void)tradePlan:(NSDictionary *)brought {
+    if (_over || !_secret) return;
+    NSString *secret = _secret, *given = brought[@"client_id"]; _secret = nil;
+    if (_client && given && ![given isEqual:_client]) { [self end:nil trouble:@"ChatGPT trả về tài khoản khác, đăng xuất rồi đăng nhập lại"]; return; }
+    NSString *client = _client ?: given;
+    if (!client.length || [client isEqual:@"dynamic_agent_client"]) { [self end:nil trouble:@"ChatGPT chưa đăng ký xong cho Zalỏ, thử lại"]; return; }
+    NSString *nonce = _nonce, *scope = brought[@"scope"], *was = plan()[@"sub"];
+    planCall([kIssuer stringByAppendingString:@"/api/accounts/oauth/token"], nil, PVAIForm(@{ @"grant_type": @"authorization_code", @"client_id": client, @"code": brought[@"code"], @"code_verifier": secret, @"redirect_uri": [self planDoor], @"resource": kResource }), ^(NSData *d, NSInteger status) {
+        id json = jsonOf(d);
+        NSDictionary *who = status == 200 && [json isKindOfClass:NSDictionary.class] ? PVAIClaims(json[@"id_token"], client, nonce, NSDate.date.timeIntervalSince1970) : nil;
+        if (!who || (was && ![was isEqual:who[@"sub"]])) { [self end:nil trouble:status == 200 ? @"Không xác nhận được tài khoản ChatGPT, thử lại" : PVAIPlanTrouble(PVAIErrorCode(json), status)]; return; }
+        if (!PVAIGranted(json[@"scope"]) && !PVAIGranted(scope)) { [self end:nil trouble:@"Bạn chưa bật quyền dùng gói ChatGPT ở trang đăng nhập"]; return; }
+        NSDictionary *record = planFrom(@{ @"client": client, @"sub": who[@"sub"], @"mail": text(who[@"email"]) }, json);
+        NSData *raw = record ? [NSJSONSerialization dataWithJSONObject:record options:0 error:nil] : nil;
+        [self end:raw ? [[NSString alloc] initWithData:raw encoding:NSUTF8StringEncoding] : nil trouble:raw ? nil : @"ChatGPT không cấp quyền dùng lâu dài, thử lại"];
+    });
 }
 - (void)startFrom:(UIViewController *)from done:(void (^)(NSString *, NSString *))done {
     _done = done; _secret = chance(); _state = chance();
@@ -486,7 +704,9 @@ static int door(BOOL six, uint16_t port) {
     u.queryItems = @[ [NSURLQueryItem queryItemWithName:@"callback_url" value:[NSString stringWithFormat:@"http://localhost:%d/xong", _port]],
                       [NSURLQueryItem queryItemWithName:@"code_challenge" value:PVAIWebSafe([NSData dataWithBytes:h length:sizeof h])], [NSURLQueryItem queryItemWithName:@"code_challenge_method" value:@"S256"],
                       [NSURLQueryItem queryItemWithName:@"state" value:_state], [NSURLQueryItem queryItemWithName:@"key_label" value:@"Zalo PV"] ];
-    _page = [[SFSafariViewController alloc] initWithURL:u.URL];
+    NSURL *page = self.plan ? [self planPage:PVAIWebSafe([NSData dataWithBytes:h length:sizeof h])] : u.URL;
+    if (!page) { [self end:nil trouble:@"Không mở được đăng nhập, thử lại"]; return; }
+    _page = [[SFSafariViewController alloc] initWithURL:page];
     _page.delegate = self; _page.modalPresentationStyle = UIModalPresentationFormSheet;
     // Away in a password app for a while, iOS may have taken the door down.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(back) name:UIApplicationWillEnterForegroundNotification object:nil];
@@ -650,6 +870,22 @@ void PVAILearnFromChat(void) {
 
 @interface PVAICtl : PVMenuController
 @end
+/// What stands in the way of an automatic answer right now, nil when nothing does.
+static NSString *whyQuiet(void) {
+    if (!PVAIAlone()) return @"Mục \"AI tự trả lời khách\" đang tắt.";
+    if (![prefs() boolForKey:PVReplyKeyEnabled]) return @"Mục \"Tự trả lời\" ở menu chính đang tắt. Bật nó thì AI mới chạy.";
+    if (PVBizInWorkingHours()) return @"Đang trong giờ làm việc bạn đặt, nên máy để bạn tự trả lời.";
+    if (gTrouble && -gTroubleAt.timeIntervalSinceNow < 1800)
+        return [NSString stringWithFormat:@"Lần hỏi AI lúc %@ không được: %@.", [NSDateFormatter localizedStringFromDate:gTroubleAt dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterShortStyle], gTrouble];
+    return nil;
+}
+/// Nothing is wrong, yet a test may still get no answer.
+static NSString *whenQuiet(void) {
+    NSMutableArray *all = [NSMutableArray arrayWithObject:@"Khách nhắn tin 1-1 thì AI trả lời sau khoảng 10 giây."];
+    if (![prefs() boolForKey:PVReplyKeyAlways]) [all addObject:@"Khi bạn đang mở Zalo thì máy không trả lời. Muốn thử ngay, vào Cài đặt tự trả lời và bật \"Trả lời cả khi đang mở Zalo\"."];
+    if ([prefs() boolForKey:kBook]) [all addObject:@"Chỉ khách có trong Sổ khách mới được trả lời."];
+    return [all componentsJoinedByString:@"\n\n"];
+}
 @implementation PVAICtl
 - (void)viewDidLoad { [super viewDidLoad]; self.title = @"Trợ lý AI"; }
 - (void)viewWillAppear:(BOOL)a {
@@ -673,7 +909,7 @@ void PVAILearnFromChat(void) {
 - (void)chooseService {
     NSMutableArray *rows = [NSMutableArray array];
     __weak typeof(self) weak = self;
-    NSDictionary *about = @{ @"gemini": @"Có lượt miễn phí. Dán key từ Google AI Studio", @"openai": @"Trả theo lượt dùng, tách khỏi gói ChatGPT", @"claude": @"Trả theo lượt dùng, tách khỏi gói Claude", @"openrouter": @"Đăng nhập là xong, không cần dán key. Một tài khoản dùng nhiều AI", @"other": @"Máy chủ riêng nói chuẩn OpenAI" };
+    NSDictionary *about = @{ @"chatgpt": @"Đăng nhập bằng tài khoản Plus hoặc Pro, không cần key, không trả thêm tiền API", @"share": @"Dùng gói Claude, Gemini… trong app của họ: Zalỏ soạn sẵn câu nhờ, bạn chép câu trả lời về", @"gemini": @"Có lượt miễn phí. Dán key từ Google AI Studio", @"openai": @"Trả theo lượt dùng, tách khỏi gói ChatGPT", @"claude": @"Trả theo lượt dùng, tách khỏi gói Claude", @"openrouter": @"Đăng nhập là xong, không cần dán key. Một tài khoản dùng nhiều AI", @"other": @"Máy chủ riêng nói chuẩn OpenAI" };
     for (NSDictionary *s in PVAIServices()) {
         PVMenuItem *row = [PVMenuItem row:s[@"name"] symbol:@"sparkles" tone:PVTonePurple value:[s[@"id"] isEqual:service()] ? @"Đang dùng" : nil tap:^(UIView *v) { [prefs() setObject:s[@"id"] forKey:kService]; [weak refresh]; }];
         row.detail = about[s[@"id"]]; row.leaves = NO;
@@ -713,11 +949,13 @@ void PVAILearnFromChat(void) {
 }
 - (void)login {
     if (gLogin) return;
+    BOOL plan = byPlan();
     gLogin = [PVAILogin new];
+    gLogin.plan = plan;
     __weak typeof(self) weak = self;
     [gLogin startFrom:self done:^(NSString *key, NSString *trouble) {
         if (!key) { if (trouble) [PVBookUI toast:trouble]; return; }
-        if (!keep(@"openrouter", key)) { [PVBookUI toast:@"iPhone không cho lưu key"]; return; }
+        if (!keep(plan ? @"chatgpt" : @"openrouter", key)) { [PVBookUI toast:@"iPhone không cho lưu key"]; return; }
         [weak refresh]; [weak check];
     }];
 }
@@ -756,6 +994,18 @@ void PVAILearnFromChat(void) {
     PVMenuItem *(^row)(NSString *, NSString *, PVTone, NSString *, void (^)(UIView *)) = ^(NSString *title, NSString *symbol, PVTone tone, NSString *value, void (^tap)(UIView *)) { return [PVMenuItem row:title symbol:symbol tone:tone value:value tap:tap]; };
     [link addObject:row(@"Dùng AI của", @"sparkles", PVTonePurple, name ?: @"Chọn", ^(UIView *v) { [weak chooseService]; })];
     if ([who isEqual:@"openrouter"]) [link addObject:row(keyOf(who) ? @"Đăng nhập lại OpenRouter" : @"Đăng nhập OpenRouter", @"person.badge.key.fill", PVToneGreen, nil, ^(UIView *v) { [weak login]; })];
+    if (byPlan()) {
+        BOOL in = plan() != nil;
+        [link addObject:row(in ? @"Đang dùng gói ChatGPT" : @"Tiếp tục với ChatGPT", @"person.badge.key.fill", PVToneGreen, in ? text(plan()[@"mail"]) : nil, ^(UIView *v) { [weak login]; })];
+        if (in) {
+            [link addObject:row(@"Quản lý mức dùng", @"gauge.with.dots.needle.50percent", PVToneBlue, nil, ^(UIView *v) { [UIApplication.sharedApplication openURL:[NSURL URLWithString:@"https://chatgpt.com/settings/usage"] options:@{} completionHandler:nil]; })];
+            [link addObject:row(@"Model", @"cpu", PVToneTeal, model() ?: @"Tự chọn", ^(UIView *v) { [weak chooseModel]; })];
+            [link addObject:row(@"Đăng xuất ChatGPT", @"rectangle.portrait.and.arrow.right", PVToneRed, nil, ^(UIView *v) {
+                planLeave(^(BOOL told) { [PVBookUI toast:told ? @"Đã đăng xuất" : @"Đã xoá trên máy. Vào Cài đặt ChatGPT để ngắt kết nối hẳn"]; });
+                [weak refresh];
+            })];
+        }
+    }
     if ([who isEqual:@"other"]) [link addObject:row(@"Địa chỉ máy chủ", @"server.rack", PVToneTeal, [NSURL URLWithString:base() ?: @""].host ?: @"Chưa có", ^(UIView *v) {
         if (weak) type(weak, @"Địa chỉ máy chủ", @"Bắt đầu bằng https://, thường kết thúc bằng /v1", [prefs() stringForKey:kBase], @"https://…/v1", NO, ^(NSString *t) {
             if (!PVAIBase(t)) { [PVBookUI toast:@"Địa chỉ phải là https:// và có tên miền"]; return; }
@@ -764,7 +1014,7 @@ void PVAILearnFromChat(void) {
             [prefs() setObject:PVAIBase(t) forKey:kBase]; [prefs() removeObjectForKey:[kModel stringByAppendingString:@"other"]]; [weak refresh];
         });
     })];
-    if (who) {
+    if (who && !byPlan() && !byShare()) {
         [link addObject:row(@"API key", @"key.fill", PVToneOrange, keyOf(who) ? @"Đã lưu" : @"Chưa có", ^(UIView *v) {
             if (weak) type(weak, [@"API key của " stringByAppendingString:name], @"Lưu trong Keychain của iPhone này, chỉ gửi tới đúng nhà cung cấp. Để trống rồi Lưu là xoá key.", nil, @"Dán key vào đây", YES, ^(NSString *t) {
                 if (!keep(who, t)) { [PVBookUI toast:@"iPhone không cho lưu key"]; return; }
@@ -775,20 +1025,32 @@ void PVAILearnFromChat(void) {
         if ([PVAIService(who)[@"key"] length]) [link addObject:row(@"Lấy key ở đâu", @"safari.fill", PVToneBlue, nil, ^(UIView *v) { [UIApplication.sharedApplication openURL:[NSURL URLWithString:PVAIService(who)[@"key"]] options:@{} completionHandler:nil]; })];
         if (connected()) [link addObject:row(@"Model", @"cpu", PVToneTeal, model() ?: @"Tự chọn", ^(UIView *v) { [weak chooseModel]; })];
     }
-    [all addObject:[PVMenuSection title:@"Kết nối" style:PVMenuRows items:link footer:@"Chi phí tính vào tài khoản AI của bạn. iOSVN không thấy key và tin nhắn."]];
+    [all addObject:[PVMenuSection title:@"Kết nối" style:PVMenuRows items:link footer:byPlan() ? @"Tính vào mức dùng có sẵn của gói ChatGPT, không mất thêm tiền API. Đặt giới hạn cho Zalỏ trong Cài đặt ChatGPT. iOSVN không thấy tài khoản và tin nhắn."
+        : byShare() ? @"Claude và Gemini chưa cho app khác dùng gói đăng ký của bạn, nên Zalỏ không đăng nhập hộ được. Cách này dùng chính app của họ. Không tự trả lời khách được." : @"Chi phí tính vào tài khoản AI của bạn. iOSVN không thấy key và tin nhắn."]];
     if (!connected()) return all;
     [all addObject:[PVMenuSection title:@"AI cần biết" style:PVMenuRows items:@[
         row(@"Thông tin shop", @"storefront.fill", PVToneOrange, [prefs() stringForKey:kShop].length ? @"Đã ghi" : @"Chưa có", ^(UIView *v) { [weak write:kShop title:@"Thông tin shop" hint:@"Ghi bảng giá, địa chỉ, giờ mở cửa, phí giao, đổi trả, bảo hành, số tài khoản… Câu nào khách hay hỏi thì ghi vào. AI chỉ nói những gì có ở đây, trong Sản phẩm, Mẫu trả lời và câu đã nhớ."]; }),
         row(@"Xưng hô và giọng văn", @"textformat", PVTonePink, [prefs() stringForKey:kTone].length ? @"Đã ghi" : nil, ^(UIView *v) { [weak write:kTone title:@"Xưng hô và giọng văn" hint:@"Ví dụ: Xưng em, gọi khách là anh chị. Ngắn gọn, thân thiện, mở đầu bằng Dạ."]; }),
         row(@"Ghi nhớ của AI", @"brain.head.profile", PVTonePurple, gUnknown.count ? [NSString stringWithFormat:@"%lu câu chờ dạy", (unsigned long)gUnknown.count] : gPairs.count ? [NSString stringWithFormat:@"%lu câu", (unsigned long)gPairs.count] : nil, ^(UIView *v) { [weak open:[PVAIMemory new]]; }),
-        row(@"Hỏi thử", @"play.circle.fill", PVToneGreen, nil, ^(UIView *v) { [weak tryIt]; }),
+        row(@"Hỏi thử", @"play.circle.fill", PVToneGreen, byShare() ? @"Cần nối tài khoản" : nil, ^(UIView *v) { if (byShare()) [PVBookUI toast:@"Mở một chat rồi bấm AI soạn trả lời"]; else [weak tryIt]; }),
     ] footer:nil]];
     BOOL reply = [prefs() boolForKey:PVReplyKeyEnabled];
-    [all addObject:[PVMenuSection title:@"Tự trả lời" style:PVMenuRows items:@[
-        [PVMenuItem toggle:@"AI tự trả lời khách" symbol:@"bolt.fill" tone:PVToneBlue detail:reply ? @"Tin khớp từ khoá thì gửi mẫu, còn lại để AI" : @"Cần bật thêm Tự trả lời ở menu chính" isOn:^BOOL{ return PVAIAlone(); } flip:^(BOOL on) {
-            if (!on) { [prefs() setBool:NO forKey:kAlone]; return; }
-            if (weak) agree(weak, ^{ [prefs() setBool:YES forKey:kAlone]; [weak refresh]; });
+    NSString *ready = whyQuiet();
+    if (!byShare()) [all addObject:[PVMenuSection title:@"Tự trả lời" style:PVMenuRows items:@[
+        [PVMenuItem toggle:@"AI tự trả lời khách" symbol:@"bolt.fill" tone:PVToneBlue detail:reply ? @"Tin khớp từ khoá thì gửi mẫu, còn lại để AI" : @"Cần bật cả Tự trả lời, mục này sẽ hỏi bạn" isOn:^BOOL{ return PVAIAlone(); } flip:^(BOOL on) {
+            if (!on) { [prefs() setBool:NO forKey:kAlone]; [weak performSelector:@selector(refresh) withObject:nil afterDelay:.3]; return; }
+            if (weak) agree(weak, ^{
+                [prefs() setBool:YES forKey:kAlone]; [weak refresh];
+                // On by itself it did nothing at all, and only a small line said so.
+                if (weak && ![prefs() boolForKey:PVReplyKeyEnabled]) PVAskReply(weak, ^(BOOL yes) { [weak refresh]; });
+            });
             [weak performSelector:@selector(refresh) withObject:nil afterDelay:.3];
+        }],
+        [PVMenuItem row:@"Tình trạng" symbol:ready ? @"exclamationmark.circle.fill" : @"checkmark.circle.fill" tone:ready ? PVToneOrange : PVToneGreen value:ready ? @"Chưa trả lời" : @"Sẵn sàng" tap:^(UIView *v) {
+            if (!weak) return;
+            UIAlertController *a = [UIAlertController alertControllerWithTitle:ready ? @"AI chưa tự trả lời" : @"AI sẵn sàng" message:ready ?: whenQuiet() preferredStyle:UIAlertControllerStyleAlert];
+            [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+            [weak presentViewController:a animated:YES completion:nil];
         }],
         [PVMenuItem toggle:@"Chỉ khách trong Sổ khách" symbol:@"person.2.fill" tone:PVToneOrange detail:@"Bạn bè, người nhà không nhận câu của AI" isOn:^BOOL{ return [prefs() boolForKey:kBook]; } flip:^(BOOL on) { [prefs() setBool:on forKey:kBook]; }],
         [PVMenuItem toggle:@"Ghi rõ là AI trả lời" symbol:@"info.circle.fill" tone:PVToneTeal detail:@"Thêm một dòng ở câu đầu tiên" isOn:^BOOL{ return ![prefs() boolForKey:kNoTell]; } flip:^(BOOL on) { [prefs() setBool:!on forKey:kNoTell]; }],

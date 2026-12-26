@@ -19,6 +19,17 @@ int main(void) {
         CHECK([PVAIBase(@" https://ai.nha.vn/v1/ ") isEqual:@"https://ai.nha.vn/v1"] && [PVAIBase(@"https://ai.nha.vn/v1/chat/completions") isEqual:@"https://ai.nha.vn/v1"]);
         for (NSString *b in @[ @"http://ai.nha.vn/v1", @"ai.nha.vn", @"https://a:b@nha.vn", @"https://localhost", @"", @"https://nha.vn/?k=1", @"file:///etc" ]) CHECK(!PVAIBase(b));
         CHECK(PVAIBody(@"claude", @"m", @"r", @"a")[@"system"] && PVAIBody(@"openai", @"m", @"r", @"a")[@"max_completion_tokens"] && PVAIBody(@"gemini", @"m", @"r", @"a")[@"max_tokens"]);
+        // Another model for one answer: small first, then the older ones, never a tried or an odd one
+        NSArray *g = @[ @"gemini-flash-latest", @"gemini-3.8-flash", @"gemini-3.6-flash", @"gemini-2.0-flash", @"gemini-flash-lite-latest", @"gemini-3.1-flash-lite", @"gemini-3.8-flash-image", @"gemini-4-pro", @"gemini-4-flash-preview" ];
+        CHECK([PVAINext(@"gemini", g, @[ @"gemini-flash-latest" ]) isEqual:@"gemini-flash-lite-latest"]);
+        CHECK([PVAINext(@"gemini", g, @[ @"gemini-flash-latest", @"gemini-flash-lite-latest" ]) isEqual:@"gemini-3.6-flash"]);
+        CHECK(!PVAINext(@"gemini", @[ @"gemini-flash-latest", @"gemini-4-pro" ], @[ @"gemini-flash-latest" ]) && !PVAINext(@"openai", @[ @"gpt-5-mini" ], @[]) && !PVAINext(@"gemini", nil, @[]));
+        CHECK([PVAIBody(@"gemini", @"m", @"r", @"a")[@"reasoning_effort"] isEqual:@"low"] && !PVAIBody(@"openai", @"m", @"r", @"a")[@"reasoning_effort"]);
+        // Why it failed
+        NSArray *day = @[ @{ @"error": @{ @"code": @429, @"status": @"RESOURCE_EXHAUSTED", @"message": @"quota", @"details": @[ @{ @"quotaId": @"GenerateRequestsPerDayPerProjectPerModel-FreeTier" } ] } } ];
+        CHECK([PVAIErrorCode(day) isEqual:@"RESOURCE_EXHAUSTED"] && [PVAIReason(@"gemini", 429, day, 1) containsString:@"hôm nay"]);
+        CHECK([PVAIReason(@"openai", 429, @{ @"error": @{ @"code": @"insufficient_quota" } }, 1) containsString:@"chưa có tiền"]);
+        CHECK([PVAIReason(@"gemini", 0, nil, 20) containsString:@"quá lâu"] && [PVAIReason(@"gemini", 0, nil, 1) isEqual:PVAITrouble(0)] && [PVAIReason(@"gemini", 503, nil, 5) isEqual:PVAITrouble(503)] && !PVAIErrorCode(@[]));
         for (NSString *s in @[ @"claude", @"openai", @"gemini" ]) CHECK([NSJSONSerialization isValidJSONObject:PVAIBody(s, @"m", @"r", @"a")]);
 
         // Answers
@@ -72,6 +83,34 @@ int main(void) {
         for (NSString *r in @[ @"GET /xong?code=a&state=S2 HTTP/1.1", @"GET /xong?state=S1 HTTP/1.1", @"POST /xong?code=a&state=S1 HTTP/1.1", @"GET /?code=a&state=S1 HTTP/1.1", @"", @"GET" ]) CHECK(!PVAICode(r, @"S1"));
         CHECK(!PVAICode(@"GET /xong?code=a&state= HTTP/1.1", @""));
         unsigned char raw[] = { 0xfb, 0xff, 0xfe, 1 }; CHECK([PVAIWebSafe([NSData dataWithBytes:raw length:4]) isEqual:@"-__-AQ"]);
+
+        // The ChatGPT plan
+        CHECK([PVAIModels(@{ @"models": @[ @{ @"slug": @"gpt-a", @"visibility": @"list" }, @{ @"slug": @"gpt-b", @"visibility": @"hide" }, @{ @"slug": @"gpt-c-mini", @"visibility": @"list" }, @3 ] }) isEqual:(@[ @"gpt-a", @"gpt-c-mini" ])]);
+        CHECK([PVAIPick(@"chatgpt", @[ @"gpt-a", @"gpt-c-mini" ]) isEqual:@"gpt-c-mini"] && [PVAIPick(@"chatgpt", @[ @"gpt-a", @"gpt-d" ]) isEqual:@"gpt-a"] && !PVAIPick(@"chatgpt", @[]));
+        NSDictionary *body = PVAIBody(@"chatgpt", @"m", @"r", @"a");
+        CHECK([body[@"store"] isEqual:@NO] && [body[@"stream"] isEqual:@YES] && [body[@"input"] isKindOfClass:NSArray.class] && !body[@"max_output_tokens"] && [NSJSONSerialization isValidJSONObject:body]);
+        NSDictionary *(^stream)(NSString *) = ^(NSString *s) { return PVAIStream([s dataUsingEncoding:NSUTF8StringEncoding]); };
+        NSString *two = @"event: x\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"Dạ \"}\n\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"còn ạ\"}\r\n\r\n";
+        CHECK([stream([two stringByAppendingString:@"data: {\"type\":\"response.completed\",\"response\":{}}\n\n"])[@"words"] isEqual:@"Dạ còn ạ"]);
+        CHECK([stream(two)[@"code"] isEqual:@"incomplete"] && !stream(two)[@"words"] && [stream(@"")[@"code"] isEqual:@"incomplete"]);
+        CHECK([stream([two stringByAppendingString:@"data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"subscription_sharing_usage_limit_exceeded\"}}}\n\n"])[@"code"] isEqual:@"subscription_sharing_usage_limit_exceeded"]);
+        CHECK([stream(@"data: {\"type\":\"response.completed\"}\n")[@"code"] isEqual:@"empty"]);
+        CHECK([PVAIErrorCode(@{ @"error": @"invalid_grant" }) isEqual:@"invalid_grant"] && [PVAIErrorCode(@{ @"error": @{ @"code": @"x" } }) isEqual:@"x"] && !PVAIErrorCode(nil) && !PVAIErrorCode(@[]) && !PVAIErrorCode(@{ @"error": @{ @"code": NSNull.null } }));
+        CHECK(PVAIPlanOver(@"invalid_grant") && !PVAIPlanOver(nil) && !PVAIPlanOver(@"subscription_sharing_usage_unavailable"));
+        CHECK([PVAIPlanTrouble(@"subscription_sharing_usage_unavailable", 503) containsString:@"bận"] && [PVAIPlanTrouble(@"subscription_sharing_user_not_eligible", 403) containsString:@"Plus"] && [PVAIPlanTrouble(@"subscription_sharing_user_unavailable", 503) containsString:@"bận"]);
+        NSDictionary *back = PVAIBrought(@"GET /auth/callback?code=a%2Fb&state=S1&scope=openid+chatgpt.tokens.use.direct&client_id=oaiapp_1 HTTP/1.1\r\nHost: x", @"/auth/callback", @"S1");
+        CHECK([back[@"code"] isEqual:@"a/b"] && [back[@"client_id"] isEqual:@"oaiapp_1"] && PVAIGranted(back[@"scope"]) && !PVAIGranted(@"openid email") && !PVAIGranted(nil));
+        CHECK([PVAIBrought(@"GET /auth/callback?error=access_denied&state=S1 HTTP/1.1", @"/auth/callback", @"S1")[@"error"] isEqual:@"access_denied"]);
+        for (NSString *r in @[ @"GET /auth/callback?code=a&state=S2 HTTP/1.1", @"GET /xong?code=a&state=S1 HTTP/1.1", @"GET /auth/callback?code=a&code=b&state=S1 HTTP/1.1", @"POST /auth/callback?code=a&state=S1 HTTP/1.1", @"GET /auth/callback?state=S1 HTTP/1.1", @"" ]) CHECK(!PVAIBrought(r, @"/auth/callback", @"S1"));
+        CHECK([PVAIForm(@{ @"b": @"x y&z", @"a": @"https://q/1" }) isEqual:@"a=https%3A%2F%2Fq%2F1&b=x%20y%26z"]);
+        NSString *(^token)(NSDictionary *) = ^(NSDictionary *c) { return [NSString stringWithFormat:@"h.%@.s", PVAIWebSafe([NSJSONSerialization dataWithJSONObject:c options:0 error:nil])]; };
+        NSDictionary *good = @{ @"iss": @"https://auth.openai.com", @"aud": @"oaiapp_1", @"nonce": @"N", @"sub": @"u1", @"exp": @2000, @"email": @"a@b.vn" };
+        CHECK([PVAIClaims(token(good), @"oaiapp_1", @"N", 1000)[@"email"] isEqual:@"a@b.vn"]);
+        CHECK(!PVAIClaims(token(good), @"oaiapp_2", @"N", 1000) && !PVAIClaims(token(good), @"oaiapp_1", @"M", 1000) && !PVAIClaims(token(good), @"oaiapp_1", @"N", 3000) && !PVAIClaims(@"x", @"oaiapp_1", @"N", 1) && !PVAIClaims(nil, @"a", @"b", 1));
+
+        // Lines about a group's link
+        for (NSString *t in @[ @"Đoàn Khánh Ly tạo link tham gia nhóm", @"Lan đã đổi link tham gia nhóm mới", @"An tạo liên kết tham gia nhóm." ]) CHECK(PVIsGroupLinkNotice(@"Tin nhắn mới từ nhóm", t));
+        CHECK(!PVIsGroupLinkNotice(@"Lan", @"em tạo link tham gia nhóm") && !PVIsGroupLinkNotice(@"Tin nhắn mới từ nhóm", @"Lan: em tạo link tham gia nhóm") && !PVIsGroupLinkNotice(@"Tin nhắn mới từ nhóm", @"tạo link tham gia nhóm nhé mọi người") && !PVIsGroupLinkNotice(nil, nil));
 
         // Official accounts
         for (NSString *t in @[ @"Hộp quà Giáng sinh đến rồi. Nhận ưu đãi 50% ngay hôm nay", @"FLASH SALE cuối năm, mua ngay", @"Đăng ký gói Premium để dùng thêm tính năng", @"Tặng bạn voucher 100k" ]) CHECK(PVIsAdText(t));

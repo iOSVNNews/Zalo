@@ -14,10 +14,15 @@
 @interface PVBookUI : NSObject
 + (UIViewController *)customersController;
 + (UIViewController *)templatesControllerPicking:(BOOL)pick;
+/// The same, for a chat named beforehand: under a full screen page that chat is no longer "open".
++ (UIViewController *)templatesControllerForThread:(NSString *)thread group:(BOOL)group name:(NSString *)name;
 + (UIViewController *)appointmentsController;
 + (UIViewController *)controllerForCustomer:(NSMutableDictionary *)c;
 /// "Lưu vào Sổ khách" / "Hồ sơ khách" for the chat on screen.
 + (UIViewController *)controllerForCurrentChat;
++ (UIViewController *)debtsController;                       // everybody who still owes something
++ (NSString *)debtSummary;                                   // "3 khách · 1.200.000 đ", nil when nobody does
++ (UIViewController *)controllerForThread:(NSString *)thread name:(NSString *)name;
 + (void)attachFloatButtonTo:(UIViewController *)chat;
 + (void)detachFloatButtonFrom:(UIViewController *)chat;
 + (void)floatButtonMakeRoom;

@@ -945,6 +945,7 @@ static BOOL PVIsViewer(UIViewController *vc) {
     }
     return NO;
 }
+BOOL PVGlassIsViewer(UIViewController *vc) { return PVIsViewer(vc); }
 // Where the button's picture is drawn, in the button's own coordinates.
 static CGRect PVGlyphRect(UIControl *c) {
     [c layoutIfNeeded];
@@ -991,6 +992,15 @@ BOOL PVGlassCapsuleBehind(UIView *control) {
     return NO;
 }
 static char kViewerClearedKey, kViewerTimeKey, kDiscsKey;
+// The words of a button that has no sign ("Xong"), in the button's own coordinates.
+static CGRect PVWordsRect(UIView *b) {
+    UIButton *button = [b isKindOfClass:UIButton.class] ? (UIButton *)b : nil;
+    UILabel *label = button.currentImage ? nil : button.titleLabel;
+    if (!label.text.length || label.hidden || !label.superview) return CGRectNull;
+    CGRect at = [b convertRect:label.bounds fromView:label];
+    CGFloat needs = ceil(label.intrinsicContentSize.width);
+    return needs > at.size.width ? CGRectInset(at,(at.size.width-needs)/2,0) : at;
+}
 static void PVViewerDisc(UIView *b, BOOL on) {
     PVGlassLook *p = objc_getAssociatedObject(b,&kCtrlPillKey);
     CGFloat w = b.bounds.size.width, h = b.bounds.size.height;
@@ -1005,8 +1015,19 @@ static void PVViewerDisc(UIView *b, BOOL on) {
         p.tag = kPillTag;
         objc_setAssociatedObject(b,&kCtrlPillKey,p,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    CGRect disc;
-    if (w <= 66) {
+    CGRect disc, words = PVWordsRect(b);
+    if (w <= 66 && !CGRectIsNull(words) && words.size.width > 22) {
+        // A round disc is made for a sign: "Xong" stood out of it on both sides. Words get a
+        // capsule as wide as they are, which stays clear of the edge of the screen.
+        CGFloat tall = MIN(38,h), wide = MAX(tall,words.size.width+24), middle = CGRectGetMidX(words);
+        CGFloat screen = b.window.bounds.size.width;
+        if (screen > 0) {
+            CGFloat x = [b convertPoint:CGPointMake(middle,0) toView:nil].x;
+            wide = MIN(wide,MAX(words.size.width+8,2*MIN(x-5,screen-5-x)));
+        }
+        if (b.clipsToBounds) wide = MIN(wide,w);
+        disc = CGRectMake(middle-wide/2,(h-tall)/2,wide,tall);
+    } else if (w <= 66) {
         CGRect glyph = [b isKindOfClass:UIControl.class] ? PVGlyphRect((UIControl *)b) : b.bounds;
         CGFloat side = 38;
         if (b.clipsToBounds) side = MIN(side,MIN(w,h));
@@ -1083,6 +1104,7 @@ static void PVGlassViewer(UIViewController *vc, BOOL later) {
         int budget = 500;
         PVViewerNamed(vc,on);
         PVViewerWalk(vc.view,w,on,0,&budget);
+        if (vc.navigationController) PVXTidyNavBar(vc.navigationController.navigationBar);
     }
     if (later) return;
     // The bottom row arrives after the photo does, without laying the screen out again.
@@ -1116,6 +1138,15 @@ void PVGlassPrune(void) {
             if (c.superview == p.superview && c.window && !c.hidden) { alive = YES; break; }
         if (!alive) [p removeFromSuperview];
     }
+}
+
+static BOOL PVHasChosenDisc(NSArray<UIControl *> *group) {
+    for (UIControl *c in group) {
+        if (![c isKindOfClass:UIButton.class]) continue;
+        UIImage *disc = [(UIButton *)c backgroundImageForState:UIControlStateSelected];
+        if (disc && disc != [(UIButton *)c backgroundImageForState:UIControlStateNormal]) return YES;
+    }
+    return NO;
 }
 
 void PVGlassHeader(UIViewController *vc) {
@@ -1220,6 +1251,9 @@ void PVGlassHeader(UIViewController *vc) {
             p.hidden = NO;
         }
         CGFloat h = MIN(40.0, MAX(34.0, u.size.height - 4));
+        // The brush and the rectangle over a photo: the chosen one is a white disc as tall as its
+        // button, which stood out of a capsule made lower than that. This one goes around it.
+        if (u.size.height <= 44 && PVHasChosenDisc(g)) h = u.size.height + 8;
         CGFloat wd = g.count == 1 ? MAX(h, MIN(u.size.width, 56.0)) : u.size.width + 8;
         CGRect f = CGRectMake(round(CGRectGetMidX(u) - wd / 2), round(CGRectGetMidY(u) - h / 2), round(wd), round(h));
         // Never past the edge of the screen, where its round end was cut off.
@@ -1391,9 +1425,29 @@ static void PVHideEdge(UIScrollView *sv, SEL sel) {
     if (!((BOOL (*)(id, SEL))objc_msgSend)(e, @selector(isHidden))) ((void (*)(id, SEL, BOOL))objc_msgSend)(e, @selector(setHidden:), YES);
 }
 
+// A photo or video full screen lies in scroll views of its own. iOS 26 blurs what is under the bar at
+// their edges. Upright that is mostly the black around the photo; with the phone on its side the photo
+// fills the screen, and a part of it was blurred. Asked once for each, when it is on screen.
+static void PVGlassPhotoScroll(UIScrollView *sv) {
+    static char askedKey;
+    if (!sv.window) return;
+    NSNumber *photo = objc_getAssociatedObject(sv,&askedKey);
+    if (!photo) {
+        UIResponder *up = sv.nextResponder;
+        while (up && ![up isKindOfClass:UIViewController.class]) up = up.nextResponder;
+        photo = @(PVIsViewer((UIViewController *)up));
+        objc_setAssociatedObject(sv,&askedKey,photo,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (!photo.boolValue) return;
+    PVHideEdge(sv, @selector(topEdgeEffect));
+    PVHideEdge(sv, @selector(bottomEdgeEffect));
+    PVHideEdge(sv, @selector(leftEdgeEffect));
+    PVHideEdge(sv, @selector(rightEdgeEffect));
+}
+
 void PVGlassScrollView(UIScrollView *sv) {
     if (@available(iOS 26.0,*)) {
-        if (![sv isKindOfClass:UITableView.class] && ![sv isKindOfClass:UICollectionView.class]) return;
+        if (![sv isKindOfClass:UITableView.class] && ![sv isKindOfClass:UICollectionView.class]) { PVGlassPhotoScroll(sv); return; }
         static char lastEdgeKey;
         NSNumber *last = objc_getAssociatedObject(sv,&lastEdgeKey);
         CFTimeInterval now = CACurrentMediaTime();

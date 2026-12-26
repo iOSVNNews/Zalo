@@ -79,6 +79,8 @@ static id PVGet(id obj, NSString *key) {
             @{ @"keywords" : @"còn hàng, còn không, còn size, còn màu", @"text" : @"Bạn cho mình xin mẫu, màu và size cần mua để mình kiểm tra hàng nhé." },
         ],
     }];
+    NSUserDefaults *now = NSUserDefaults.standardUserDefaults;
+    PVLog(@"reply: on=%d ai=%d always=%d keywords=%d hours=%d", [now boolForKey:PVReplyKeyEnabled], PVAIAlone(), [now boolForKey:PVReplyKeyAlways], [now boolForKey:PVReplyKeyOnlyRules], PVBizInWorkingHours());
     _log = [NSMutableArray array];
     _pending = [NSMutableSet set];
     _handled = [NSMutableOrderedSet orderedSet];
@@ -106,7 +108,19 @@ static id PVGet(id obj, NSString *key) {
 - (BOOL)always { return [NSUserDefaults.standardUserDefaults boolForKey:PVReplyKeyAlways]; }
 - (BOOL)shouldStayQuiet { return UIApplication.sharedApplication.applicationState == UIApplicationStateActive && !self.always; }
 - (NSArray<NSString *> *)recentLog { return [_log copy]; }
+// The export leaves these lines out, since they name who wrote. "It does not answer" could not be
+// told apart from "it is switched off": now one word says what happened, without a name.
+static NSString *replyStep(NSString *line) {
+    static NSArray<NSArray *> *words; static dispatch_once_t once;
+    dispatch_once(&once, ^{ words = @[ @[ @"có tin mới", @"in" ], @[ @"đang mở Zalo", @"open" ], @[ @"tin cũ", @"old" ], @[ @"gần đây", @"lately" ], @[ @"giờ làm việc", @"hours" ], @[ @"không khớp", @"nomatch" ],
+        @[ @"AI đã trả lời", @"ai-sent" ], @[ @"AI không gửi: AI chưa biết", @"ai-unknown" ], @[ @"AI không gửi: AI nói số", @"ai-figures" ], @[ @"Sổ khách", @"ai-book" ], @[ @"đủ 8 câu", @"ai-limit" ], @[ @"bạn đã tự", @"ai-owner" ], @[ @"ẩn hoặc khoá", @"ai-hidden" ], @[ @"tài khoản OA", @"ai-oa" ],
+        @[ @"AI không gửi", @"ai-failed" ], @[ @"đã trả lời", @"sent" ], @[ @"không gửi được", @"send-failed" ], @[ @"đã gửi (", @"path" ], @[ @"lỗi đường", @"path-failed" ] ]; });
+    for (NSArray *w in words) if ([line containsString:w[0]]) return w[1];
+    return nil;
+}
 - (void)note:(NSString *)line {
+    NSString *step = replyStep(line);
+    if (step) PVLog(@"reply: step=%@", step);
     PVLog(@"autoreply: %@", [line hasPrefix:@"  "] ? line : @"step");   // the other lines name who wrote: only the list in the app has them
     dispatch_async(dispatch_get_main_queue(), ^{
         [self->_log insertObject:[NSString stringWithFormat:@"%@  %@", [NSDateFormatter localizedStringFromDate:[NSDate date] dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterShortStyle], line] atIndex:0];

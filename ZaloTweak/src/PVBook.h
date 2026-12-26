@@ -15,7 +15,7 @@
 ///
 /// Customer keys: id, name, phone, zid (Zalo thread id), tags [string],
 /// note, orders [{id,title,amount,status,date}], appts [{id,date,note}],
-/// created, updated (seconds since 1970).
+/// debts (see PVDebtCore.h), created, updated (seconds since 1970).
 extern NSString *const PVBookDidChange;
 extern NSString *const PVBizKeyFloatButton;   // BOOL, default YES
 extern NSString *const PVBizKeyQuickButton;   // BOOL, default YES: Zalo PV button on Cá nhân + card in Cài đặt
@@ -38,6 +38,8 @@ extern NSString *const PVBizQuickButtonChanged;
 - (NSArray<NSDictionary *> *)upcomingAppointments;
 - (void)scheduleReminderFor:(NSDictionary *)appt customer:(NSDictionary *)c;
 - (void)cancelReminderFor:(NSDictionary *)appt;
+/// Sets the reminders of all debts anew: at launch and after every change. ask: may ask to be allowed notices.
+- (void)remindOfDebts:(BOOL)ask;
 
 - (NSString *)fill:(NSString *)tmpl name:(NSString *)name;
 

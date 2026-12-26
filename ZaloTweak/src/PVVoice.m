@@ -238,6 +238,7 @@ static double makeVoice(NSURL *source, NSURL *target, double rate, UInt32 bits, 
 @end
 
 @interface PVVoice () <PHPickerViewControllerDelegate, UIDocumentPickerDelegate>
+@property (nonatomic, copy) void (^heard)(BOOL sent);     // set: heard already, no question before sending
 @property (nonatomic, weak) UIViewController *chat;
 @end
 
@@ -517,6 +518,18 @@ static PVVoice *gPicking;   // the pickers hold their delegate weakly
     one.chat = chat;
     [one send:part[@"file"] mediaId:part[@"id"] stamp:[part[@"stamp"] longLongValue] seconds:[part[@"sec"] doubleValue] bytes:[part[@"bytes"] longLongValue]];
 }
+static NSMutableArray<NSDictionary *> *gWays;
++ (void)addWay:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol run:(void (^)(UIViewController *))run {
+    if (!title.length || !run) return;
+    if (!gWays) gWays = [NSMutableArray array];
+    [gWays addObject:@{ @"title": title, @"detail": detail ?: @"", @"symbol": symbol ?: @"waveform", @"run": [run copy] }];
+}
++ (void)sendSound:(NSURL *)sound to:(UIViewController *)chat done:(void (^)(BOOL))done {
+    PVVoice *one = [PVVoice new];
+    one.chat = chat;
+    one.heard = done;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ [one convert:sound]; });
+}
 + (void)pick:(BOOL)video from:(UIViewController *)chat {
     if (![self canSendFrom:chat]) { [PVBookUI toast:@"Chat này không gửi được tin thoại"]; return; }
     PVVoice *picking = [PVVoice new];
@@ -548,8 +561,15 @@ static PVVoice *gPicking;   // the pickers hold their delegate weakly
     file.detail = @"MP3, M4A, WAV, MP4… trong ứng dụng Tệp";
     PVMenuItem *good = [PVMenuItem toggle:@"Tiếng sát bản gốc" symbol:@"waveform.badge.plus" tone:PVToneOrange detail:@"Giữ stereo như video"
         isOn:^BOOL { return best(); } flip:^(BOOL on) { [NSUserDefaults.standardUserDefaults setBool:on forKey:kBest]; }];
+    NSMutableArray *more = [NSMutableArray array];
+    for (NSDictionary *way in gWays) {
+        void (^run)(UIViewController *) = way[@"run"];
+        PVMenuItem *row = [PVMenuItem row:way[@"title"] symbol:way[@"symbol"] tone:PVTonePurple value:nil tap:^(UIView *from) { if (open) run(open); }];
+        row.detail = [way[@"detail"] length] ? way[@"detail"] : nil;
+        [more addObject:row];
+    }
     PVMenuPresent(PVBizTop(), @"Gửi giọng nói", @[
-        [PVMenuSection title:@"Lấy tiếng từ" style:PVMenuRows items:@[ video, file ] footer:@"Người nhận thấy như một tin thoại bình thường. Lấy tối đa 5 phút đầu. Zalỏ cho nghe thử trước khi gửi."],
+        [PVMenuSection title:@"Lấy tiếng từ" style:PVMenuRows items:[@[ video, file ] arrayByAddingObjectsFromArray:more] footer:@"Người nhận thấy như một tin thoại bình thường. Lấy tối đa 5 phút đầu. Zalỏ cho nghe thử trước khi gửi."],
         [PVMenuSection title:@"Chất lượng" style:PVMenuRows items:@[ good ] footer:@"Cả đoạn gửi thành một tin. Tắt thì tệp nhẹ hơn, hợp với mạng yếu, nhưng tiếng kém hơn."] ]);
 }
 
@@ -607,19 +627,24 @@ static PVVoice *gPicking;   // the pickers hold their delegate weakly
         reached = YES;
         if (!parts.count) {
             [PVBookUI toast:@"Không lấy được tiếng từ file này (không có tiếng, ngắn hơn 1 giây, hoặc định dạng lạ)"];
+            if (self.heard) self.heard(NO);
             return;
         }
+        void (^sendAll)(void) = ^{
+            [parts enumerateObjectsUsingBlock:^(NSDictionary *part, NSUInteger i, BOOL *stop) {
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(i * 1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    [PVVoice sendPart:part to:self.chat];
+                });
+            }];
+        };
+        if (self.heard) { sendAll(); self.heard(YES); return; }
         int all = (int)(seconds + .5);
         NSMutableString *ask_text = [NSMutableString stringWithFormat:@"Dài %d:%02d", all / 60, all % 60];
         if (shortened) [ask_text appendString:@", đã cắt còn 5 phút đầu"];
         if (parts.count > 1) [ask_text appendFormat:@".\nGửi thành %lu tin nối nhau.", (unsigned long)parts.count];
         ask(@"Gửi tin thoại vào chat này?", ask_text, parts.firstObject[@"file"], self.chat, 40, ^(BOOL send) {
             if (!send) { PVLog(@"voice: cancelled"); drop(); return; }
-            [parts enumerateObjectsUsingBlock:^(NSDictionary *part, NSUInteger i, BOOL *stop) {
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(i * 1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                    [PVVoice sendPart:part to:self.chat];
-                });
-            }];
+            sendAll();
         });
     });
 }
@@ -739,7 +764,12 @@ static const CGFloat kSide = 54;
     _button.menu = [UIMenu menuWithTitle:@"Gửi thành tin thoại" children:@[ [UIDeferredMenuElement elementWithUncachedProvider:^(void (^give)(NSArray<UIMenuElement *> *)) {
         UIAction *video = [UIAction actionWithTitle:@"Video trong Ảnh" image:[UIImage systemImageNamed:@"video"] identifier:nil handler:^(UIAction *x) { [PVVoice pick:YES from:[weak chat]]; }];
         UIAction *file = [UIAction actionWithTitle:@"Tệp nhạc, video" image:[UIImage systemImageNamed:@"folder"] identifier:nil handler:^(UIAction *x) { [PVVoice pick:NO from:[weak chat]]; }];
-        give(@[ video, file ]);
+        NSMutableArray *all = [NSMutableArray arrayWithObjects:video, file, nil];
+        for (NSDictionary *way in gWays) {
+            void (^run)(UIViewController *) = way[@"run"];
+            [all addObject:[UIAction actionWithTitle:way[@"title"] image:[UIImage systemImageNamed:way[@"symbol"]] identifier:nil handler:^(UIAction *x) { UIViewController *chat = [weak chat]; if (chat) run(chat); }]];
+        }
+        give(all);
     }] ]];
     _word = [[UILabel alloc] initWithFrame:CGRectMake(0, kSide + 4, 96, 20)];
     _word.text = @"Video, nhạc";

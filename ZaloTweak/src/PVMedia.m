@@ -492,6 +492,21 @@ static NSDictionary *PVMediaOf(UIView *page) {
     return nil;
 }
 
+// A photo opened from a chat turns its header with the phone: a strip down one side of the same upright
+// screen. The arrow stayed where the upright header puts it, on the sender's picture. It goes beside
+// Zalo's "more" button there, as it does upright, and turns the same way.
+static BOOL PVTurnedSpot(UIViewController *viewer, UIView *host, CGPoint *spot, CGFloat *turn) {
+    UIView *more = PVKVm(viewer, @"optionHeaderButton");
+    if (![more isKindOfClass:UIView.class] || more.window != host.window || CGRectIsEmpty(more.bounds)) return NO;
+    CGPoint a = [more convertPoint:CGPointZero toView:host], b = [more convertPoint:CGPointMake(10,0) toView:host];
+    CGFloat angle = atan2(b.y - a.y, b.x - a.x);
+    if (fabs(fabs(angle) - M_PI_2) > .2) return NO;   // upright, or still turning
+    CGPoint c = [more convertPoint:CGPointMake(CGRectGetMidX(more.bounds),CGRectGetMidY(more.bounds)) toView:host];
+    *spot = CGPointMake(c.x + (c.x > host.bounds.size.width / 2 ? -46 : 46), c.y);
+    *turn = angle > 0 ? M_PI_2 : -M_PI_2;
+    return YES;
+}
+
 @interface PVDownloadButton : UIButton
 @property (nonatomic, weak) UIViewController *viewer;
 @end
@@ -513,6 +528,10 @@ static char kDLKey;
     UIView *host = viewer.view;
     if (b.superview != host) [host addSubview:b];
     CGPoint target = PVDownloadSpot(host);
+    CGFloat turn = 0;
+    PVTurnedSpot(viewer,host,&target,&turn);
+    CGAffineTransform t = turn ? CGAffineTransformMakeRotation(turn) : CGAffineTransformIdentity;
+    if (!CGAffineTransformEqualToTransform(t,b.transform)) b.transform = t;
     if (!CGPointEqualToPoint(target,b.center)) b.center = target;
     if (host.subviews.lastObject != b) [host bringSubviewToFront:b];
 }

@@ -161,6 +161,8 @@ FOUNDATION_EXPORT UIViewController *PVXChatLeaving(UINavigationController *nav);
 FOUNDATION_EXPORT UIViewController *PVXChatHeld(UINavigationController *nav);   // the same, but only until the list's own glass is on the header
 FOUNDATION_EXPORT void PVXGlassLike(UIView *button);
 FOUNDATION_EXPORT void PVXGlassStrip(UIView *strip);
+FOUNDATION_EXPORT void PVXGlassStatus(UIView *whole);
+FOUNDATION_EXPORT void PVXGlassPlan(UIView *label);
 FOUNDATION_EXPORT void PVXGlassTab(UIView *tab);
 FOUNDATION_EXPORT BOOL PVXManyTabs(id configuration);
 FOUNDATION_EXPORT CGFloat PVXLineLift(void);
@@ -206,4 +208,6 @@ FOUNDATION_EXPORT void PVXWatchScreens(void);
 FOUNDATION_EXPORT BOOL PVXPlainLook(UIView *view, BOOL chat);
 FOUNDATION_EXPORT UIViewController *PVXPrivacyController(void);
 FOUNDATION_EXPORT UIViewController *PVXLookController(void);   // wallpaper, colours, glass
+FOUNDATION_EXPORT id PVXBizLabel(id real);                   // the label under the user's own name, on the Cá nhân tab
+FOUNDATION_EXPORT void PVXMeShown(UIViewController *me);
 FOUNDATION_EXPORT UIViewController *PVXBackupController(void);
