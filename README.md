@@ -6,7 +6,7 @@
 
 ## Tải và cài đặt
 
-1. Tải tệp IPA ở mục [Releases](https://github.com/iOSVNNews/Zalo-PV/releases) mới nhất, đối chiếu SHA-256 ghi trong bản phát hành.
+1. Tải tệp IPA ở mục [Releases](https://github.com/iOSVNNews/Zalo/releases) mới nhất, đối chiếu SHA-256 ghi trong bản phát hành.
 2. Ký lại IPA bằng chứng chỉ của bạn (chứng chỉ nên có ít nhất một App Group để thông báo chạy được).
 3. Bản dùng mã gói gốc `vn.com.vng.zingalo` nên sẽ thay Zalo App Store. Hãy sao lưu tin nhắn trước khi cài.
 
@@ -19,7 +19,7 @@ Trong cùng bản phát hành còn có:
 
 ## Mới nhất: 3.37.6
 
-Chạy trên Zalo 26.12.02.r1. Đây là bản của mã nguồn, IPA ở mục Releases có thể cũ hơn.
+Chạy trên Zalo 261202.2 (build 261202812). Đây là bản của mã nguồn, IPA ở mục Releases có thể cũ hơn.
 
 - **Ghi nợ và nhắc nợ:** biết ngay khách nào còn nợ, bao nhiêu, quá hạn chưa.
 - **Trợ lý AI dùng được gói ChatGPT Plus, Pro:** đăng nhập là xong, không cần API key.

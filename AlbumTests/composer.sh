@@ -65,14 +65,16 @@ if ! grep -q '^PASS' "$dir/Documents/result"; then tail -40 build/check.log; exi
 {
  echo '#import <AVFoundation/AVFoundation.h>'
  echo '#import <AudioToolbox/AudioToolbox.h>'
- sed -n '/^static const double kRate/p; /^static double makeVoice(/,/^}/p' ZaloTweak/src/PVVoice.m
+ echo '#import "PVAdts.h"'
+ echo '#define PVLog(...) ((void)0)'
+ sed -n '/^static NSString .*kBest =/p; /^static BOOL best(void)/p; /^static double encode(/,/^}/p; /^static AVAssetTrack .*soundOf(/,/^}/p; /^static double takeOver(/,/^}/p; /^static double makeVoice(/,/^}/p' ZaloTweak/src/PVVoice.m
  cat <<'EOF'
 int main(int argc,char **argv) {
  @autoreleasepool {
   for (int i=1; i<argc; ++i) {
    NSURL *file = [NSURL fileURLWithPath:@(argv[i])];
    NSURL *out = [file URLByAppendingPathExtension:@"aac"];
-   double duration = makeVoice(file,out,16000,24000,0,600);
+   double duration = makeVoice(file,out,16000,24000,0,600,8000000);
    printf("Voice fixture %d: %.3f seconds\n",i,duration);
    if (i==3 ? duration!=0 : fabs(duration-4)>.15) return 1;
   }
@@ -81,6 +83,6 @@ int main(int argc,char **argv) {
 }
 EOF
 } >build/check.m
-clang -fobjc-arc -Wno-deprecated-declarations build/check.m -framework AVFoundation -framework Foundation -framework CoreMedia -framework AudioToolbox -o build/check
+clang -fobjc-arc -Wno-deprecated-declarations -IZaloTweak/src build/check.m -framework AVFoundation -framework Foundation -framework CoreMedia -framework AudioToolbox -o build/check
 build/check "$app/test.mp4" build/test.wav build/silent.mp4
 for f in "$app/test.mp4.aac" build/test.wav.aac; do "$ff" -v error -xerror -i "$f" -f null -; done

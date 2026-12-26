@@ -90,7 +90,7 @@ static void result(NSString *s) {
 static void later(double delay, dispatch_block_t block) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(delay*NSEC_PER_SEC)),dispatch_get_main_queue(),block);
 }
-static int panes(UIView *v) {
+static int countTestPanes(UIView *v) {
     int count = 0;
     for (UIView *child in v.subviews)
         if ([child.accessibilityIdentifier isEqual:@"PVComposerBackground"] && !child.userInteractionEnabled) count++;
@@ -226,7 +226,7 @@ static void exercise(UIWindow *w) {
     for (int i=0;i<100;i++) PVComposerLayout(chat);
     later(.65,^{
         EXPECT([wrapper.backgroundColor isEqual:UIColor.clearColor] && [part.backgroundColor isEqual:UIColor.clearColor]);
-        EXPECT(panes(part)==1 && field.subviews.firstObject == shell && editor.isFirstResponder);
+        EXPECT(countTestPanes(part)==1 && field.subviews.firstObject == shell && editor.isFirstResponder);
         UIView *hit = [part hitTest:field.center withEvent:nil];
         EXPECT(hit == editor || [hit isDescendantOfView:editor]);
         EXPECT([editor.backgroundColor isEqual:UIColor.clearColor]);
@@ -236,7 +236,7 @@ static void exercise(UIWindow *w) {
         [nav.view addSubview:wrapper];
         [NSNotificationCenter.defaultCenter postNotificationName:UIKeyboardDidHideNotification object:nil];
         later(.6,^{
-            EXPECT(panes(part)==1 && CGRectEqualToRect(part.subviews.firstObject.frame,field.frame));
+            EXPECT(countTestPanes(part)==1 && CGRectEqualToRect(part.subviews.firstObject.frame,field.frame));
             EXPECT([editor.backgroundColor isEqual:UIColor.clearColor]);
             [field removeFromSuperview];
             UIView *replacement = [[HPGrowingTextView alloc] initWithFrame:CGRectMake(10,10,180,0)];
@@ -245,17 +245,17 @@ static void exercise(UIWindow *w) {
             PVComposerLayout(chat);
             later(.1,^{
                 EXPECT([wrapper.backgroundColor isEqual:UIColor.blackColor] && [part.backgroundColor isEqual:UIColor.blackColor]);
-                EXPECT(!panes(part) && [editor.backgroundColor isEqual:UIColor.whiteColor]);
+                EXPECT(!countTestPanes(part) && [editor.backgroundColor isEqual:UIColor.whiteColor]);
                 EXPECT([field.backgroundColor isEqual:UIColor.whiteColor]);
                 replacement.frame = CGRectMake(10,10,180,40);
                 [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
                 later(.2,^{
-                    EXPECT(panes(part)==1);
+                    EXPECT(countTestPanes(part)==1);
                     PVComposerHide(chat);
-                    EXPECT(!panes(part) && [replacement.backgroundColor isEqual:UIColor.whiteColor]);
+                    EXPECT(!countTestPanes(part) && [replacement.backgroundColor isEqual:UIColor.whiteColor]);
                     [prefs() setBool:NO forKey:PVComposerGlassKey]; PVComposerShow(chat);
                     later(.45,^{
-                        EXPECT(!panes(part) && [editor.text isEqual:@"Fixture"]);
+                        EXPECT(!countTestPanes(part) && [editor.text isEqual:@"Fixture"]);
                         PVComposerHide(chat); [wrapper removeFromSuperview]; video(w,chat);
                     });
                 });
