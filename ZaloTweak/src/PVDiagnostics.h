@@ -117,6 +117,8 @@ static NSString *PVPublicDiagnostics(NSString *raw) {
                  @"|accounts: (page opened direct=[01]|no navigation at [A-Za-z0-9_.]{1,90}|failed [A-Za-z]{1,60})"
                  @"|translate: google status -?[0-9]{1,9} error -?[0-9]{1,9}"
                  @"|video: download failed -?[0-9]{1,9}|ui: liquid ls=[01]"
+                 @"|reset: [0-9]{1,4} settings"
+                 @"|last run: signal=[0-9]{1,2} front=[01] calls=[0-9] free=[0-9]{1,5} low=[0-9]{1,5} warned=[0-9]{1,3} lasted=[0-9]{1,7} step=[A-Za-z0-9_.-]{0,48}"
                  @"|perf: scroll over16=[0-9]{1,6} over33=[0-9]{1,6} over100=[0-9]{1,6} own=[0-9]{1,7})$"
                  options:NSRegularExpressionSearch].location != NSNotFound) event = body;
         else if (body.length < 200 && [body rangeOfString:
@@ -176,6 +178,8 @@ static NSString *PVPublicDiagnostics(NSString *raw) {
         else if ([body hasPrefix:@"voice: "] && body.length < 200 &&
                  [body rangeOfString:PVVoiceLine
                              options:NSRegularExpressionSearch].location != NSNotFound) event = body;
+        // What else was put into the app: file names of code.
+        else if (body.length < 900 && [body rangeOfString:@"^mods:( [A-Za-z0-9_.-]{1,50}){1,16}$" options:NSRegularExpressionSearch].location != NSNotFound) event = body;
         // Where a crash happened: files and offsets only.
         else if ([body hasPrefix:@"crash: "] && body.length < 1800 &&
                  [body rangeOfString:@"^crash: (signal=[0-9]{1,3} type=[0-9]{1,3}|exception=[A-Za-z0-9_.-]{1,60}) at( [A-Za-z0-9_.?-]{1,40}\\+0x[0-9a-f]{1,16})*$"

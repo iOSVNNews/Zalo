@@ -12,14 +12,16 @@
 
 Trên màn hình chính ứng dụng tên **Zalỏ**.
 
-## Mới nhất: 3.37.2
+## Mới nhất: 3.37.3
 
 Chạy trên Zalo 26.12.02.r1. Đây là bản của mã nguồn, IPA ở mục Releases có thể cũ hơn.
 
+- **Đào mai rơi** khi mở app, dịp Tết dương và Tết âm theo lịch âm Việt Nam. Chọn "Đào mai rơi" ở Hiệu ứng theo mùa thì có quanh năm.
+- **Báo lỗi ghi được chỗ bị văng,** nhất là lúc đang gọi, kể cả khi app tắt đột ngột.
 - **Hỏi đáp** ngay trong Zalỏ Business: câu trả lời có sẵn trong app, tìm không dấu, có nút mở thẳng mục cần tìm.
 - **Gửi báo lỗi cho iOSVN:** ghi vài chữ, xem trước toàn bộ rồi bấm gửi. Nhật ký không có tên người, nội dung tin hay số tài khoản.
 - **Giữ bình luận bị xoá** ở Nhật ký: bình luận bạn đã xem mà sau đó bị xoá sẽ hiện lại đúng chỗ, có dấu "đã bị xoá".
-- **Đặt lại mặc định:** đưa mọi cài đặt của Zalỏ về như lúc mới cài, hoàn tác được. Tin nhắn, sổ khách, mẫu trả lời, chat đã khoá và bản ghi âm giữ nguyên.
+- **Đặt lại mặc định:** đưa mọi cài đặt của Zalỏ về như lúc mới cài, hoàn tác được, có nút đóng app để áp dụng hết. Tin nhắn, sổ khách, mẫu trả lời, chat đã khoá và bản ghi âm giữ nguyên.
 - **Đổi biểu tượng ứng dụng ổn định hơn,** iOS từ chối thì nói rõ lý do.
 - **Nội dung tự cập nhật:** câu trả lời mới, tin về bản mới và việc tạm tắt một tính năng đang lỗi không cần cài lại IPA.
 - **13 bộ biểu tượng cảm xúc, Siêu cảm xúc, hiệu ứng theo mùa** và 10 biểu tượng ứng dụng do iOSVN vẽ.

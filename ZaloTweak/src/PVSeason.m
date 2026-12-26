@@ -5,17 +5,15 @@
 // Christmas and Tet: the faces of the season stand in for the chosen ones, and for a few seconds
 // after the app is opened snow or petals come down. What was chosen is back when it is over.
 #import "PVArt.h"
+#import "PVLunar.h"
 #import "PVMenu.h"
 #import "PVLog.h"
 #import "PVRemote.h"
 
-static NSString *const kSeason = @"pvx.season";             // "auto", "noel", "tet", "off"
+static NSString *const kSeason = @"pvx.season";             // "auto", "noel", "tet", "dao", "off"
 static NSString *const kSkip   = @"pvx.season.skip";        // the season somebody chose other faces in
 static NSString *const kFall   = @"pvx.season.nofall";      // only the faces, nothing comes down
 static NSUserDefaults *prefs(void) { return NSUserDefaults.standardUserDefaults; }
-
-// The first day of the year by the Vietnamese calendar, which is a day apart from the Chinese now and then.
-static const int kTet[][3] = {{2027,2,6},{2028,1,26},{2029,2,13},{2030,2,2},{2031,1,23},{2032,2,11},{2033,1,31},{2034,2,19},{2035,2,8}};
 
 static NSString *byDate(NSDate *date, NSInteger *year) {
     NSCalendar *calendar = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
@@ -23,13 +21,12 @@ static NSString *byDate(NSDate *date, NSInteger *year) {
     *year = day.year;
     NSString *said = PVRemoteSeason(date);     // dates of a year not in the list above, or a longer season
     if (said) return said;
-    if (day.month == 12 && day.day >= 15) return @"13";
-    for (size_t i = 0; i < sizeof kTet / sizeof *kTet; i++) {
-        NSDateComponents *first = [NSDateComponents new];
-        first.year = kTet[i][0]; first.month = kTet[i][1]; first.day = kTet[i][2];
-        double away = [date timeIntervalSinceDate:[calendar dateFromComponents:first]] / 86400;
-        if (away >= -14 && away < 10) return @"12";
-    }
+    if (day.month == 12 && day.day >= 15 && day.day <= 30) return @"13";
+    if ((day.month == 12 && day.day == 31) || (day.month == 1 && day.day <= 3)) return @"dao";     // New Year's Day
+    // Tet by the lunar calendar as Vietnam reckons it: from the 23rd of the last month, when the
+    // kitchen gods leave, to the tenth of the first.
+    PVLunarDate moon = PVLunarOf(PVDayNumber((int)day.day,(int)day.month,(int)day.year),7);
+    if ((moon.month == 12 && moon.day >= 23) || (moon.month == 1 && !moon.leap && moon.day <= 10)) return @"12";
     return nil;
 }
 static NSString *seasonTag(NSString **set) {
@@ -40,7 +37,7 @@ static NSString *seasonTag(NSString **set) {
         if (![mode isEqual:lastMode] || now > until) {
             NSInteger year = 0;
             lastMode = mode; until = now + 600;
-            lastSet = [mode isEqual:@"noel"] ? @"13" : [mode isEqual:@"tet"] ? @"12" : [mode isEqual:@"auto"] ? byDate(NSDate.date,&year) : nil;
+            lastSet = [mode isEqual:@"noel"] ? @"13" : [mode isEqual:@"tet"] ? @"12" : [mode isEqual:@"dao"] ? @"dao" : [mode isEqual:@"auto"] ? byDate(NSDate.date,&year) : nil;
             lastTag = lastSet ? [NSString stringWithFormat:@"%@-%@-%ld",mode,lastSet,(long)year] : nil;
         }
         *set = lastSet;
@@ -51,7 +48,7 @@ static NSString *seasonTag(NSString **set) {
 static NSString *season(void) { NSString *set = nil; seasonTag(&set); return set; }
 NSString *PVSeason(void) {
     NSString *set = nil, *tag = seasonTag(&set);
-    if (!tag || [tag isEqual:[prefs() stringForKey:kSkip]]) return nil;
+    if (!tag || [set isEqual:@"dao"] || [tag isEqual:[prefs() stringForKey:kSkip]]) return nil;      // "dao": petals only
     // Who keeps Zalo's own faces is not given others by the calendar.
     if ([tag hasPrefix:@"auto"] && [[prefs() stringForKey:@"pvx.faces"] isEqual:@"off"]) return nil;
     return set;
@@ -88,13 +85,19 @@ static BOOL comeDown(NSString *wanted) {
         if (UIAccessibilityIsReduceMotionEnabled() || NSProcessInfo.processInfo.lowPowerModeEnabled) { PVLog(@"season: %@ quiet, the phone saves motion or power",set); return YES; }
         if (!window || window.rootViewController.presentedViewController) return NO;      // a call, a photo, a question
     }
-    UIImage *flake = PVArt([set stringByAppendingString:@"_prop"]);
+    BOOL petals = ![set isEqual:@"13"];
+    UIImage *flake = PVArt(petals ? @"petal_1" : @"13_prop");
     if (!window || !flake) { PVLog(@"season: %@ failed, %@",set,window ? @"no picture" : @"no window"); return NO; }
     PVLog(@"season: %@ comes down",set);
     UIView *view = [[UIView alloc] initWithFrame:window.bounds];
     view.userInteractionEnabled = NO; view.accessibilityElementsHidden = YES;
     [window addSubview:view];
     sky = view;
+    if (petals) {
+        double lasts = PVPetalsFall(view);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)((lasts + .2) * NSEC_PER_SEC)),dispatch_get_main_queue(),^{ [view removeFromSuperview]; });
+        return YES;
+    }
     CGSize screen = window.bounds.size;
     CFTimeInterval now = [view.layer convertTime:CACurrentMediaTime() fromLayer:nil];
     double last = 0;
@@ -135,7 +138,7 @@ void PVSeasonStart(void) {
 #pragma mark - Choosing
 
 static NSArray<NSArray<NSString *> *> *modes(void) {
-    return @[ @[ @"auto", @"Tự động theo ngày", @"calendar" ], @[ @"noel", @"Noel", @"snowflake" ], @[ @"tet", @"Tết", @"sparkles" ], @[ @"off", @"Tắt", @"xmark" ] ];
+    return @[ @[ @"auto", @"Tự động theo ngày", @"calendar" ], @[ @"noel", @"Noel", @"snowflake" ], @[ @"tet", @"Tết", @"sparkles" ], @[ @"dao", @"Đào mai rơi", @"camera.macro" ], @[ @"off", @"Tắt", @"xmark" ] ];
 }
 static NSString *mode(void) { return [prefs() stringForKey:kSeason] ?: @"auto"; }
 NSString *PVSeasonName(void) {
@@ -167,7 +170,7 @@ NSString *PVSeasonName(void) {
         if (!on) clearSky();
     }];
     return @[
-        [PVMenuSection title:nil style:PVMenuRows items:rows footer:@"Tự động: Noel từ 15/12 đến hết tháng 12, Tết từ hai tuần trước đến mùng 10. Trong mùa, bộ cảm xúc đổi theo; hết mùa trở về bộ của bạn."],
+        [PVMenuSection title:nil style:PVMenuRows items:rows footer:@"Tự động: tuyết rơi dịp Noel (15 đến 30/12), đào mai rơi dịp Tết dương (31/12 đến 3/1) và Tết âm (23 tháng Chạp đến mùng 10, theo lịch âm Việt Nam). Noel và Tết âm đổi cả bộ cảm xúc, hết mùa trở về bộ của bạn.\n\nĐào mai rơi: có hoa quanh năm, không đổi bộ cảm xúc."],
         [PVMenuSection title:nil style:PVMenuRows items:@[ fall ] footer:@"Không rơi khi máy bật Giảm chuyển động hoặc Tiết kiệm pin."],
     ];
 }

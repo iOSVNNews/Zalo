@@ -1,15 +1,14 @@
 {
   "app": "zalo",
-  "so": 4,
+  "so": 5,
   "ban_moi": {
-    "ban": "3.37.2",
+    "ban": "3.37.3",
     "moi": [
-      "Hỏi đáp và gửi báo lỗi ngay trong app",
-      "Giữ bình luận bị xoá ở Nhật ký",
-      "Đặt lại mặc định, hoàn tác được",
-      "Đổi biểu tượng app ổn định hơn"
+      "Đào mai rơi dịp Tết dương và Tết âm",
+      "Ghi rõ chỗ bị văng để sửa lỗi cuộc gọi",
+      "Đặt lại mặc định có nút đóng app để áp dụng hết"
     ],
-    "link": "https://github.com/iOSVNNews/Zalo-PV/releases"
+    "link": "https://github.com/iOSVNNews/Zalo/releases"
   },
   "thong_bao": null,
   "bao_loi": "https://v.iosvn.com.vn/bao-loi",
@@ -426,14 +425,17 @@
       "id": "cam-xuc",
       "nhom": "Giao diện",
       "hoi": "Đổi biểu tượng cảm xúc, hiệu ứng mùa, icon app",
-      "dap": "Tất cả ở \"Hình nền và kính\" › Trang trí. Bộ cảm xúc và siêu cảm xúc chỉ máy bạn thấy, người nhận vẫn nhận cảm xúc thường của Zalo.\n\nKhông thấy icon để chọn thì IPA bạn cài không kèm icon của Zalỏ.",
+      "dap": "Tất cả ở \"Hình nền và kính\" › Trang trí. Bộ cảm xúc và siêu cảm xúc chỉ máy bạn thấy, người nhận vẫn nhận cảm xúc thường của Zalo.\n\nKhông thấy icon để chọn thì IPA bạn cài không kèm icon của Zalỏ.\n\nHoa đào hoa mai rơi quanh năm: Hiệu ứng theo mùa › Đào mai rơi.",
       "tu_khoa": [
         "emoji",
         "reaction",
         "noel",
         "tết",
         "tuyết",
-        "biểu tượng"
+        "biểu tượng",
+        "đào",
+        "mai",
+        "hoa rơi"
       ],
       "trang": "giao-dien"
     },
@@ -527,7 +529,7 @@
       "id": "dat-lai",
       "nhom": "Khác",
       "hoi": "Đặt lại toàn bộ cài đặt của Zalỏ về mặc định",
-      "dap": "Mở \"Đặt lại mặc định\" ở phần Riêng tư và dữ liệu, bấm \"Đặt lại toàn bộ cài đặt\", rồi thoát hẳn Zalỏ và mở lại.\n\nTin nhắn, sổ khách, mẫu trả lời, chat đã khoá và bản ghi âm giữ nguyên. Đổi ý thì bấm \"Hoàn tác\" ngay tại trang đó.",
+      "dap": "Mở \"Đặt lại mặc định\" ở phần Riêng tư và dữ liệu, bấm \"Đặt lại toàn bộ cài đặt\", rồi đóng hẳn Zalỏ và mở lại. Chưa mở lại thì hình nền, kính và màu cũ có thể còn trên màn hình.\n\nTin nhắn, sổ khách, mẫu trả lời, chat đã khoá và bản ghi âm giữ nguyên. Đổi ý thì bấm \"Hoàn tác\" ngay tại trang đó.",
       "tu_khoa": [
         "reset",
         "khôi phục cài đặt",
@@ -536,6 +538,20 @@
         "cài lại mod"
       ],
       "trang": "dat-lai"
+    },
+    {
+      "id": "nen-den",
+      "nhom": "Giao diện",
+      "hoi": "Đặt lại mặc định rồi mà nền vẫn đen (OLED)",
+      "dap": "Đóng hẳn Zalỏ rồi mở lại trước, vì nhiều cài đặt chỉ đổi khi mở lại app.\n\nVẫn đen thì đó là giao diện tối của Zalo, Zalỏ không có chế độ OLED riêng nên đặt lại không đổi được. Vào Cài đặt của Zalo › Giao diện và ngôn ngữ, chọn Giao diện sáng.\n\nNếu bạn có ghép thêm mod khác vào IPA thì tắt chế độ đen ở mod đó.",
+      "tu_khoa": [
+        "oled",
+        "nền đen",
+        "đen thui",
+        "giao diện tối",
+        "dark mode",
+        "chế độ tối"
+      ]
     }
   ]
 }

@@ -4,6 +4,7 @@
 #import "PVHelp.h"
 #import "PVRemote.h"
 #import "PVReset.h"
+#import "PVBox.h"
 #import "PVExtras.h"
 #import "PVArt.h"
 #import "PVUtility.h"
@@ -248,7 +249,7 @@ UIViewController *PVReportController(void) { return [PVReportCtl new]; }
         PVResetUndo();
         [weak done:@"Đã trả lại cài đặt cũ"];
     }], nil)];
-    return @[ [PVMenuSection title:nil style:PVMenuRows items:rows footer:@"Đưa mọi công tắc, hình nền, kính, phông chữ, màu và bộ cảm xúc về như lúc mới cài. Ẩn \"Đã xem\" và che màn hình cũng về tắt.\n\nGiữ nguyên: tin nhắn, sổ khách, mẫu trả lời, sản phẩm, tin vắng mặt và câu trả lời tự động, chat đã khoá hoặc đã ẩn, mã PIN, tin đã thu hồi, bản ghi âm, biểu tượng ứng dụng. Cài đặt gốc của Zalo không bị đụng tới."] ];
+    return @[ [PVMenuSection title:nil style:PVMenuRows items:rows footer:@"Đưa mọi công tắc, hình nền, kính, phông chữ, màu và bộ cảm xúc về như lúc mới cài. Ẩn \"Đã xem\" và che màn hình cũng về tắt.\n\nGiữ nguyên: tin nhắn, sổ khách, mẫu trả lời, sản phẩm, tin vắng mặt và câu trả lời tự động, chat đã khoá hoặc đã ẩn, mã PIN, tin đã thu hồi, bản ghi âm, biểu tượng ứng dụng. Cài đặt gốc của Zalo không bị đụng tới. Còn nền đen thì đó là giao diện tối của Zalo: vào Cài đặt › Giao diện và ngôn ngữ để đổi."] ];
 }
 - (void)ask {
     UIAlertController *ask = [UIAlertController alertControllerWithTitle:@"Đặt lại toàn bộ cài đặt của Zalỏ?" message:@"Tin nhắn và dữ liệu bán hàng vẫn giữ nguyên. Bạn hoàn tác được ngay tại trang này." preferredStyle:UIAlertControllerStyleAlert];
@@ -268,8 +269,14 @@ UIViewController *PVReportController(void) { return [PVReportCtl new]; }
     PVFacesChanged();
     [self refresh];
     // Fonts, tabs and the calls' sounds are read once, at the start.
-    UIAlertController *say = [UIAlertController alertControllerWithTitle:title message:@"Thoát hẳn Zalỏ rồi mở lại để áp dụng hết." preferredStyle:UIAlertControllerStyleAlert];
-    [say addAction:[UIAlertAction actionWithTitle:@"Đã hiểu" style:UIAlertActionStyleDefault handler:nil]];
+    UIAlertController *say = [UIAlertController alertControllerWithTitle:title message:@"Cần đóng Zalỏ rồi mở lại để áp dụng hết. Chưa mở lại thì hình nền, kính, màu và phông chữ cũ có thể còn trên màn hình." preferredStyle:UIAlertControllerStyleAlert];
+    [say addAction:[UIAlertAction actionWithTitle:@"Để sau" style:UIAlertActionStyleCancel handler:nil]];
+    [say addAction:[UIAlertAction actionWithTitle:@"Đóng Zalỏ" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *x) {
+        [NSUserDefaults.standardUserDefaults synchronize];
+        PVBoxClosed();
+        [UIApplication.sharedApplication sendAction:NSSelectorFromString(@"suspend") to:UIApplication.sharedApplication from:nil forEvent:nil];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ exit(0); });
+    }]];
     [self presentViewController:say animated:YES completion:nil];
 }
 @end

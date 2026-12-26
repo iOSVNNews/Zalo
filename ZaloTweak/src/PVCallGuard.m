@@ -5,6 +5,7 @@
 #import "PVAutoReply.h"
 #import "PVRecorder.h"
 #import "PVLog.h"
+#import "PVBox.h"
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
 #import <AVFoundation/AVFoundation.h>
@@ -115,6 +116,7 @@ static void writeTraces(mach_port_t mainThread) {
 #pragma mark - The steps of a call
 
 void PVCallStep(NSString *step) {
+    PVBoxStep(step, -1);
     PVLog(@"call: %@ rec=%d app=%ld", step, [NSUserDefaults.standardUserDefaults boolForKey:@"pvcr.enabled"],
           NSThread.isMainThread ? (long)UIApplication.sharedApplication.applicationState : 0L);
 }
@@ -131,6 +133,7 @@ static void noteState(NSString *what, long code) {
     AVAudioSessionPortDescription *out = s.currentRoute.outputs.firstObject;
     int calls = 0;
     for (CXCall *c in gCalls.calls) if (!c.hasEnded) calls++;
+    PVBoxStep(what, calls);
     PVLog(@"call: note %@ code=%ld calls=%d cat=%@ mode=%@ opts=%lu out=%@ other=%d", what, code, calls,
           [s.category stringByReplacingOccurrencesOfString:@"AVAudioSessionCategory" withString:@""] ?: @"-",
           [s.mode stringByReplacingOccurrencesOfString:@"AVAudioSessionMode" withString:@""] ?: @"-",
@@ -630,6 +633,7 @@ static void watchApp(void) {
         double since = 0, last = CACurrentMediaTime(), awake = -1000;
         while (1) @autoreleasepool {
             [NSThread sleepForTimeInterval:1];
+            PVBoxTick();
             double now = CACurrentMediaTime();
             if (now - last > 5) { awake = now; since = now; }   // was frozen by iOS: the clock starts here
             last = now;

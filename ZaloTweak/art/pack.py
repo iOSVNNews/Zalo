@@ -7,6 +7,7 @@ src,more=sys.argv[1:3]; here=os.path.dirname(os.path.abspath(__file__)); all={}
 def webp(f,side=0,q=88):
     b=io.BytesIO(); i=Image.open(f).convert('RGBA'); i=i.resize((side,side),Image.LANCZOS) if side else i; i.save(b,'WEBP',quality=q,alpha_quality=85,method=6); return b.getvalue()
 for f in sorted(glob.glob(src+'/face_*@3x.png')): all[os.path.basename(f)[5:-7]]=webp(f)
+for f in sorted(glob.glob(src+'/petal_*@3x.png')): all[os.path.basename(f)[:-7]]=webp(f,0,90)
 for f in sorted(glob.glob(src+'/turn_*.webp')): all[os.path.basename(f)[:-5]]=open(f,'rb').read()
 for f in sorted(glob.glob(more+'/z_*.png')): all[os.path.basename(f)[:-4]]=webp(f,156,76)
 head=b''; body=b''; known={}
