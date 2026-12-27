@@ -8,6 +8,11 @@ FOUNDATION_EXPORT NSString *const PVOwnCallsKey;
 /// YES when that holds now. A call that came by Apple's call push while Zalo was not open must
 /// still go through iOS, which closes the app otherwise. With Zalo open it does not ask for it.
 FOUNDATION_EXPORT BOOL PVOwnCalls(void);
+/// The same for the call Zalo is setting up now. With Zalo not in front, one that comes in goes
+/// through iOS: on a locked phone only iOS's call screen can be answered. One call keeps its way.
+FOUNDATION_EXPORT BOOL PVOwnCallThisOne(void);
+/// Zalo reported a call to iOS (YES), or iOS lists none any more (NO).
+FOUNDATION_EXPORT void PVOwnCallByIOS(BOOL on);
 /// The call that has begun the own way is told to iOS after all: from here on it is only iOS's.
 FOUNDATION_EXPORT void PVOwnCallGivenAway(void);
 /// Zalo has a call the own way, ringing or connected.

@@ -12,6 +12,7 @@ static BOOL PVCompatLineOK(NSString *body) {
             @"|push kind: type=-?[0-9]{1,8} kind=(-|photo|video|voice|gif|sticker) from=[0-9]{1,3} locked=[01]"
             @"|push held: why=-?[0-9]{1,6} words=[01] gid=[01]"
             @"|push grouplink: quiet=[01] why=-?[0-9]{1,6}"
+            @"|push had: dealt=[01] again=[01] why=-?[0-9]{1,6}"
             @"|push late: (found age=-?[0-9]{1,7} mutable=[01]|read words=[01] quiet=[01]|shown=[01])"
             @"|push before: steps=[a-z]{1,16} ago=-?[0-9]{1,7}|push warm: closed"
             @"|push: Zalo's extension ran out of time)$" options:0 error:nil];

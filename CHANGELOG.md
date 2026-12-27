@@ -1,5 +1,14 @@
 # Các bản Zalỏ
 
+## Bản 3.37.7
+
+- **Tin cũ không báo lại:** Zalỏ chỉ nhớ 10 phút tin nào đã báo, nên gói thông báo Apple gửi trễ làm tin bạn đọc rồi hiện lên lần nữa. Giờ nhớ 48 giờ, giữ cả khi đóng app, và tính cả tin đã nhận lúc bạn đang mở Zalo.
+- **Thông báo cũ không tự nhảy lên:** dòng "Bạn có thông báo mới" được thay bằng nội dung thật ngay trong danh sách, không bật dải thông báo như tin vừa đến.
+- **Nghe máy khi khoá màn hình:** với "Gọi Zalo không lẫn Messenger", chuông trước đây luôn đổ trong Zalo nên khoá máy thì không có chỗ bấm nghe. Giờ đang mở Zalo thì vẫn như cũ, còn khoá máy hoặc ở app khác thì cuộc gọi hiện bằng màn hình gọi của iPhone.
+- **Giữ chạy nền nhường âm thanh trước khi đổ chuông:** âm thanh im lặng để giữ Zalo chạy nền được cất đi ngay khi có cuộc gọi, trả lại đúng chế độ Zalo cần lúc nối máy.
+- **Đang có cuộc gọi của app khác mà iPhone tạm dừng Zalo:** Zalo báo trước cho máy chủ để tin và cuộc gọi đến qua thông báo của Apple, không bị treo ở kết nối cũ.
+- Báo lỗi ghi được cuộc gọi đang đổ chuông là của Zalo hay của app khác. Không có tên hay số.
+
 ## Bản 3.37.6 R2
 
 - Khi bật Liquid Glass ở giao diện sáng, chấm thông báo trống được thu về đường kính 11 pt. Các thông báo có số hoặc biểu tượng vẫn giữ kích thước cũ.

@@ -25,6 +25,9 @@ extern NSString *const PVReplyKeyAlways;   // BOOL, reply even while Zalo is ope
 @property (nonatomic, readonly) BOOL keepsSocket;
 /// Lets Zalo report the background it was kept from reporting. Any thread.
 - (void)tellNetworkTheTruth:(NSString *)why;
+/// Zalo is about to give iOS a call: the silent sound goes and leaves the audio session as Zalo
+/// finds it at its own start. iOS switches on what is set there once the call is answered.
+- (void)callByIOS;
 /// YES while the silent sound keeps Zalo awake in the background.
 @property (atomic, readonly) BOOL holdsAudio;
 /// Forget who was answered lately, so switching on (or testing) starts fresh.

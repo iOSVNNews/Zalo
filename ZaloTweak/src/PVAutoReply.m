@@ -52,6 +52,7 @@ static id PVGet(id obj, NSString *key) {
     BOOL _honest;                 // this time in the background, Zalo's network core knows of it
     NSDate *_ticked; int _mute;   // main thread: the watch below
     CXCallObserver *_calls;
+    UIBackgroundTaskIdentifier _callTask;   // main thread
     NSMutableArray<NSString *> *_log;
     NSMutableSet<NSString *> *_pending;
     NSMutableOrderedSet<NSString *> *_handled;   // messages already looked at
@@ -87,6 +88,7 @@ static id PVGet(id obj, NSString *key) {
     _notified = [NSMutableOrderedSet orderedSet];
     _recentText = [NSMutableDictionary dictionary];
     _calls = [PVCallObserver new];
+    _callTask = UIBackgroundTaskInvalid;
     [_calls setDelegate:self queue:dispatch_get_main_queue()];
     NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
     [nc addObserver:self selector:@selector(enteredBackground) name:UIApplicationDidEnterBackgroundNotification object:nil];
@@ -489,6 +491,7 @@ static BOOL PVIsGenericPushBody(NSString *body) { return PVIsGenericNotice(body)
 - (void)becameActive {
     _honest = NO;
     PVUNoticeFront(YES);
+    PVUNoticeOpened();
     PVUWarmNotices();
     PVUNoticeAwake(NO);
     [self stopSilence];
@@ -509,8 +512,37 @@ static BOOL PVIsGenericPushBody(NSString *body) { return PVIsGenericNotice(body)
     for (CXCall *c in _calls.calls) if (!c.hasEnded) return YES;
     return PVCallNear();
 }
+// With the silent sound gone iOS freezes Zalo some seconds into a call of another app, and the
+// server went on sending to a connection nobody read. Before that it is told the truth.
+- (void)stayForCall {
+    UIApplication *app = UIApplication.sharedApplication;
+    if (_callTask != UIBackgroundTaskInvalid || !self.keepAlive || app.applicationState != UIApplicationStateBackground) return;
+    void (^done)(void) = ^{
+        if (self->_callTask == UIBackgroundTaskInvalid) return;
+        UIBackgroundTaskIdentifier old = self->_callTask;
+        self->_callTask = UIBackgroundTaskInvalid;
+        [UIApplication.sharedApplication endBackgroundTask:old];
+    };
+    _callTask = [app beginBackgroundTaskWithExpirationHandler:done];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 18 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        if ([self inCall]) [self tellNetworkTheTruth:@"call coming"];
+        done();
+    });
+}
+- (void)callByIOS {
+    if (!NSThread.isMainThread) { dispatch_async(dispatch_get_main_queue(), ^{ [self callByIOS]; }); return; }
+    if (!_wantSilence) return;
+    [self stayForCall];
+    [self stopSilence];
+    dispatch_async(PVAudioQueue(), ^{
+        AVAudioSession *s = AVAudioSession.sharedInstance;
+        if (self->_wantSilence || ![s.category isEqualToString:AVAudioSessionCategoryPlayback]) return;
+        [s setCategory:AVAudioSessionCategorySoloAmbient mode:AVAudioSessionModeDefault options:0 error:nil];
+        PVCallNote(@"sound left to the call", 0);
+    });
+}
 - (void)callObserver:(CXCallObserver *)o callChanged:(CXCall *)call {
-    if (!call.hasEnded) { [self stopSilence]; return; }
+    if (!call.hasEnded) { [self stopSilence]; [self stayForCall]; return; }
     if (!self.keepAlive || UIApplication.sharedApplication.applicationState != UIApplicationStateBackground) return;
     // Zalo is still putting the call's audio away, and restarts it when the session changes
     // under it: that could leave its call queue busy when the next call comes. Wait a little.
@@ -704,6 +736,7 @@ static BOOL PVZaloMuted(NSString *thread, BOOL group, id chat) {
 }
 
 - (void)incomingChat:(id)chat {
+    if (chat) PVUNoticeGot([PVGet(chat, @"globalId") longLongValue]);
     [self bannerFor:chat];
     NSString *generation = [NSUserDefaults.standardUserDefaults stringForKey:@"pvar.cancelled"] ?: @"";
     if (!self.enabled || !chat) return;

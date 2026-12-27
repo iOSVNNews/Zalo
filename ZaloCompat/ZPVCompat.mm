@@ -26,6 +26,7 @@
 
 #import "Header.h"
 #import "PVPromo.h"
+#import "PVNoticeCore.h"
 #import "PVFileKind.h"
 #import "PVPushMedia.h"
 
@@ -251,7 +252,7 @@ static NSString *ZCNoticeKey(long long gid, UNNotificationContent *c) {   // the
 	for (; p && *p; p++) sum = (sum ^ (unsigned char)*p) * 1099511628211ull;
 	return [NSString stringWithFormat:@"%lld-%llx", gid, sum];
 }
-// YES for the first push with these words about this message in ten minutes. Two pushes can
+// YES for the first push with these words about this message in two days. Two pushes can
 // be handled at the same moment, before Zalo has noted the first one.
 static BOOL ZCFirstNotice(long long gid, UNNotificationContent *c) {
 	if (gid <= 0) return YES;
@@ -260,10 +261,9 @@ static BOOL ZCFirstNotice(long long gid, UNNotificationContent *c) {
 	ZCUpdateStatus(^(NSMutableDictionary *d) {
 		double now = NSDate.date.timeIntervalSince1970;
 		NSMutableDictionary *up = [d[@"up"] isKindOfClass:NSDictionary.class] ? [d[@"up"] mutableCopy] : [NSMutableDictionary dictionary];
-		for (NSString *k in up.allKeys) if (now - [up[k] doubleValue] > 600) [up removeObjectForKey:k];
 		first = up[key] == nil;
-		if (first && up.count < 300) up[key] = @(now);
-		d[@"up"] = up;
+		if (first) up[key] = @(now);
+		d[@"up"] = PVNoticesKept(up, now);
 	});
 	return first;
 }
@@ -567,6 +567,9 @@ static void ZCShowLate(UNNotificationRequest *old, UNNotificationContent *c) {
 	UNMutableNotificationContent *copy = [c mutableCopy];
 	copy.sound = nil;    // it has rung once
 	copy.badge = nil;
+	// Standing there for up to two days: its words are put right in the list, without a strip
+	// that looks like a new message.
+	if (@available(iOS 15.0, *)) copy.interruptionLevel = UNNotificationInterruptionLevelPassive;
 	NSString *name = [@"zpv-late-" stringByAppendingString:old.identifier];
 	dispatch_semaphore_t done = dispatch_semaphore_create(0);
 	[center addNotificationRequest:[UNNotificationRequest requestWithIdentifier:name content:copy trigger:nil]
@@ -795,7 +798,7 @@ static std::atomic<bool> gGotPush(false);
 		};
 		// Muted, one more photo of an album: silent, but still worth keeping.
 		BOOL silentOnly = held && (why == ZCMuted || why == ZCAlbumSame || why == ZCLessNoise);
-		if (merged || (quiet && !silentOnly) || (held && why == ZCGotAlready)) { hand(); return; }   // nothing to keep, or the app has it
+		if (merged || (quiet && !silentOnly) || (held && (why == ZCGotAlready || why == ZCOpenedAlready))) { hand(); return; }   // nothing to keep, or the app has it
 		// The notice waits a little for its file, since iOS may stop the extension once it is
 		// shown; a longer download goes on beside it as long as iOS allows.
 		dispatch_semaphore_t kept = dispatch_semaphore_create(0);
@@ -819,14 +822,17 @@ static std::atomic<bool> gGotPush(false);
 		// The app has had this message over its own connection, and most often has shown it: a
 		// second notice with the same words was what came up twice. Only when nobody shows it
 		// within two seconds does this one stand.
-		if (held && why == ZCGotAlready && !onPurpose) {
+		// "Opened already" is the same said of a locked message: the app has read it before.
+		if (held && (why == ZCGotAlready || why == ZCOpenedAlready) && !onPurpose) {
 			dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
 				BOOL dealt = ZCAppInFront();
 				for (int i = 0; i < 8 && !dealt; i++) {
 					dealt = ZCAppDealtWith(gid) || ZCStandsAlready(request.identifier, finalOut);
 					if (!dealt) usleep(250000);
 				}
-				deliver(dealt || !ZCFirstNotice(gid, finalOut));
+				BOOL again = !dealt && !ZCFirstNotice(gid, finalOut);
+				ZCLog(@"push had: dealt=%d again=%d why=%ld", dealt, again, why);
+				deliver(dealt || again);
 			});
 			return;
 		}
@@ -908,7 +914,7 @@ __attribute__((constructor)) static void ZPVCompatInit(void) {
 			if (isNSE) {
 				d[@"nseLoaded"] = @([d[@"nseLoaded"] unsignedLongValue] + 1);
 				d[@"nseLoadedAt"] = @(now);
-				d[@"nseBuild"] = @"3.37.6";   // the same as PVVersion(): else the app starts this one anew at each launch
+				d[@"nseBuild"] = @"3.37.7";   // the same as PVVersion(): else the app starts this one anew at each launch
 			} else if (!fbpIsAppExtensionProcess()) {
 				d[@"appLaunchedAt"] = @(now);
 			}

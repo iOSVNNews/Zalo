@@ -11,6 +11,8 @@
 #import "PVCallUI.h"
 #import "../../ZaloCompat/PVPromo.h"
 #import "PVOAds.h"
+#import "PVCallGuard.h"
+#import "../../ZaloCompat/PVNoticeCore.h"
 #import <UserNotifications/UserNotifications.h>
 #import <AVFoundation/AVFoundation.h>
 #import <Photos/Photos.h>
@@ -75,10 +77,16 @@ static NSDictionary *status(void) {
 // which messages it has dealt with (shown, or left out on purpose).
 static void tellExtension(void (^change)(NSMutableDictionary *told)) {
     static dispatch_queue_t q; static NSMutableDictionary *told; static dispatch_once_t once;
-    dispatch_once(&once, ^{ q = dispatch_queue_create("pv.told", DISPATCH_QUEUE_SERIAL); told = [NSMutableDictionary dictionary]; });
+    dispatch_once(&once, ^{ q = dispatch_queue_create("pv.told", DISPATCH_QUEUE_SERIAL); });
     dispatch_async(q, ^{
         NSURL *root = sharedRoot();
         if (!root) return;
+        if (!told) {                             // what the last run of the app has dealt with still counts
+            NSDictionary *before = [NSDictionary dictionaryWithContentsOfURL:[root URLByAppendingPathComponent:@"zalopv-shown.plist"]];
+            NSDictionary *done = [before isKindOfClass:NSDictionary.class] ? before[@"done"] : nil;
+            told = [NSMutableDictionary dictionary];
+            if ([done isKindOfClass:NSDictionary.class]) told[@"done"] = done;
+        }
         change(told);
         NSData *data = [NSPropertyListSerialization dataWithPropertyList:told format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
         [data writeToURL:[root URLByAppendingPathComponent:@"zalopv-shown.plist"]
@@ -93,16 +101,45 @@ void PVUNoticeFront(BOOL front) {
     double now = front ? NSDate.date.timeIntervalSince1970 : 0;
     tellExtension(^(NSMutableDictionary *told) { told[@"front"] = @(now); });
 }
-void PVUNoticeDone(long long gid) {
-    if (gid <= 0) return;
+// Ten minutes were too few: Apple hands a push over hours late when the phone was away, and
+// every message of that time, long read, was announced again.
+static void noticesDone(NSArray<NSNumber *> *gids) {
+    if (!gids.count) return;
     double now = NSDate.date.timeIntervalSince1970;
     tellExtension(^(NSMutableDictionary *told) {
         NSMutableDictionary *done = [told[@"done"] mutableCopy] ?: [NSMutableDictionary dictionary];
-        for (NSString *k in done.allKeys) if (now - [done[k] doubleValue] > 600) [done removeObjectForKey:k];
-        done[[NSString stringWithFormat:@"%lld", gid]] = @(now);
-        told[@"done"] = done;
+        for (NSNumber *gid in gids) done[gid.stringValue] = @(now);
+        told[@"done"] = PVNoticesKept(done, now);
     });
 }
+void PVUNoticeDone(long long gid) { if (gid > 0) noticesDone(@[ @(gid) ]); }
+
+static NSMutableOrderedSet<NSNumber *> *gGot;    // on gotQueue: here, but not known to be seen
+static dispatch_queue_t gotQueue(void) {
+    static dispatch_queue_t q; static dispatch_once_t once;
+    dispatch_once(&once, ^{ q = dispatch_queue_create("pv.got", DISPATCH_QUEUE_SERIAL); gGot = [NSMutableOrderedSet orderedSet]; });
+    return q;
+}
+static void gotSeen(void) {                      // several at once: Zalo fetches them by the hundred
+    static BOOL waiting;                         // on gotQueue
+    if (waiting) return;
+    waiting = YES;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC), gotQueue(), ^{
+        waiting = NO;
+        if (!PVAppInFront()) return;             // left in between: they wait for the next time
+        noticesDone(gGot.array);
+        [gGot removeAllObjects];
+    });
+}
+void PVUNoticeGot(long long gid) {
+    if (gid <= 0) return;
+    dispatch_async(gotQueue(), ^{
+        [gGot addObject:@(gid)];
+        if (gGot.count > PVNoticesMost) [gGot removeObjectAtIndex:0];
+        if (PVAppInFront()) gotSeen();
+    });
+}
+void PVUNoticeOpened(void) { dispatch_async(gotQueue(), ^{ if (gGot.count) gotSeen(); }); }
 // Texts the extension read while the app was closed, handed to Chống thu hồi.
 static void importPushed(void) {
     if (!PVAntiRecall.shared.enabled) return;

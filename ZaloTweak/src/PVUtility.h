@@ -38,5 +38,9 @@ FOUNDATION_EXPORT void PVUChooseMessageSound(UIViewController *from, void (^done
 FOUNDATION_EXPORT NSString *PVUNoticeReport(void);
 FOUNDATION_EXPORT void PVUNoticeAwake(BOOL awake);
 FOUNDATION_EXPORT void PVUNoticeDone(long long gid);
+/// Zalo has this message over its own connection. With Zalo open, or once it is opened, the
+/// owner has had it: a push about it that comes later is an old one. Any thread.
+FOUNDATION_EXPORT void PVUNoticeGot(long long gid);
+FOUNDATION_EXPORT void PVUNoticeOpened(void);
 FOUNDATION_EXPORT void PVUWarmNotices(void);          // starts a newly installed notice extension once
 FOUNDATION_EXPORT void PVUNoticeFront(BOOL front);   // Zalo is open on the screen, or no longer

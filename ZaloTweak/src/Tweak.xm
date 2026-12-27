@@ -182,12 +182,15 @@ static BOOL PVHiddenCall(long long thread, BOOL group, BOOL pushed) {
         return;
     }
     PVCallComing();
+    PVOwnCallByIOS(YES);
+    [PVAutoReply.shared callByIOS];
     [PVAutoReply.shared tellNetworkTheTruth:@"call coming"];
     PVCallStep(@"coming");
     [PVRecorder.shared noteCall:uuid name:PVNameFromUpdate(update)];
     void (^answer)(NSError *) = ^(NSError *error) {   // 0 taken, 2 listed already
         PVCallNote(@"incoming call told to the system", error.code);
         if (!error) PVOwnCallGivenAway();
+        else if (error.code != CXErrorCodeIncomingCallErrorCallUUIDAlreadyExists) PVOwnCallByIOS(NO);
         if (completion) completion(error);
     };
     %orig(uuid, update, answer);
@@ -2295,7 +2298,7 @@ static __thread struct { int count; const uint8_t *from[3]; size_t stride[3], wi
 - (void)providerDidReset:(id)provider { PVCallNote(@"provider reset by the system", 0); %orig; }
 - (void)_initialize { if (!PVCallsMayRegister()) return; PVCallsRegistered(); %orig; }
 - (void)reportNewIncomingCallWithUUID:(id)uuid shouldIncludeInRecents:(BOOL)recents isVideoCall:(BOOL)video update:(id)update source:(long long)source completion:(id)completion {
-    if (PVOwnCalls()) {                          // told what it hears when iOS will not take a call: it rings by itself
+    if (PVOwnCallThisOne()) {                    // told what it hears when iOS will not take a call: it rings by itself
         void (^answer)(NSError *) = completion;
         if (answer) dispatch_async(dispatch_get_main_queue(), ^{ answer([NSError errorWithDomain:CXErrorDomainIncomingCall code:CXErrorCodeIncomingCallErrorUnknown userInfo:nil]); });
         return;
@@ -2340,7 +2343,7 @@ static BOOL PVCallMustNotWait(ZrtpVoipService *service, BOOL always) {
 // Refused by iOS, Zalo asks its server for the call a second time.
 - (void)requestNewVoiceCall {
     static long long last; static CFTimeInterval at;   // Zalo's call queue only
-    if (PVOwnCalls()) {
+    if (PVOwnCallThisOne()) {
         id entity = [self respondsToSelector:NSSelectorFromString(@"callEntity")] ? ((id (*)(id, SEL))objc_msgSend)(self, NSSelectorFromString(@"callEntity")) : nil;
         SEL number = NSSelectorFromString(@"callID");
         long long now = [entity respondsToSelector:number] ? ((long long (*)(id, SEL))objc_msgSend)(entity, number) : 0;
@@ -2388,14 +2391,14 @@ static BOOL gFaceOpening;                        // main thread
 // it off, but all the code behind it is there and is used whenever iOS refuses a call.
 %hook CallEntity
 - (void)setIsUseCallkit:(BOOL)use {
-    BOOL own = PVOwnCalls();
+    BOOL own = PVOwnCallThisOne();
     %orig(use && !own);
     if (own && use) PVOwnCallBegins(NO);
 }
 %end
 %hook GroupCallEntity
 - (void)setIsUseCallkit:(BOOL)use {
-    BOOL own = PVOwnCalls();
+    BOOL own = PVOwnCallThisOne();
     %orig(use && !own);
     if (own && use) PVOwnCallBegins(YES);
 }

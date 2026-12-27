@@ -41,7 +41,7 @@
 #import "PVUtility.h"
 #import "PVHelp.h"
 
-NSString *PVVersion(void) { return @"3.37.6"; }
+NSString *PVVersion(void) { return @"3.37.7"; }
 #import <AVKit/AVKit.h>
 #import <AVFoundation/AVFoundation.h>
 
@@ -708,7 +708,7 @@ NSString *PVSafeLog(void) {
             if (!on) [d setBool:NO forKey:PVRecKeyVideo];
             else if (weak) PVAskFilm(weak, ^(BOOL yes) { [weak refreshSoon]; });
         }],
-        [PVMenuItem toggle:@"Gọi Zalo không lẫn Messenger" symbol:@"phone.arrow.down.left.fill" tone:PVToneGreen detail:PVCallsShareName() ? @"Chuông trong Zalo, không hiện màn hình gọi của iPhone" : @"Máy này không cần: Zalo ký tên riêng" isOn:^BOOL{ return PVCallsShareName() && (![d objectForKey:PVOwnCallsKey] || [d boolForKey:PVOwnCallsKey]); } flip:^(BOOL on) {
+        [PVMenuItem toggle:@"Gọi Zalo không lẫn Messenger" symbol:@"phone.arrow.down.left.fill" tone:PVToneGreen detail:PVCallsShareName() ? @"Đang mở Zalo thì đổ chuông trong app, ngoài ra dùng màn hình gọi của iPhone" : @"Máy này không cần: Zalo ký tên riêng" isOn:^BOOL{ return PVCallsShareName() && (![d objectForKey:PVOwnCallsKey] || [d boolForKey:PVOwnCallsKey]); } flip:^(BOOL on) {
             [d setBool:on forKey:PVOwnCallsKey];
         }],
         [PVMenuItem toggle:@"Giữ chạy nền (tốn pin)" symbol:@"moon.zzz.fill" tone:PVToneTeal detail:nil isOn:^BOOL{ return [d boolForKey:PVNotifyKeyBackground]; } flip:^(BOOL on) {

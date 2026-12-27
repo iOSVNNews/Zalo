@@ -1,12 +1,12 @@
 {
   "app": "zalo",
-  "so": 7,
+  "so": 8,
   "ban_moi": {
-    "ban": "3.37.5",
+    "ban": "3.37.7",
     "moi": [
-      "Trợ lý AI soạn trả lời và ghi nhớ mẫu",
-      "Ẩn tin quảng cáo từ OA",
-      "Kính cho nút xám, nút xanh trong chat OA"
+      "Khoá máy vẫn nghe được cuộc gọi Zalo",
+      "Ghi nợ và nhắc nợ khách",
+      "Trợ lý AI dùng được gói ChatGPT Plus, Pro"
     ],
     "link": "https://github.com/iOSVNNews/Zalo/releases"
   },
@@ -308,12 +308,16 @@
       "id": "goi-lan",
       "nhom": "Cuộc gọi",
       "hoi": "Cuộc gọi Zalo bị lẫn với Messenger",
-      "dap": "Bật ô \"Gọi Zalo không lẫn Messenger\" ở menu chính. Chuông sẽ đổ trong Zalo và không hiện màn hình gọi của iPhone. Máy không gặp lỗi này thì không cần bật.",
+      "dap": "Bật ô \"Gọi Zalo không lẫn Messenger\" ở menu chính. Đang mở Zalo thì chuông đổ trong app. Khoá máy hoặc ở app khác thì cuộc gọi hiện bằng màn hình gọi của iPhone để bấm nghe được.\n\nMáy không gặp lỗi này thì không cần bật.",
       "tu_khoa": [
         "callkit",
         "facetime",
         "gọi nhầm",
-        "messenger"
+        "messenger",
+        "khoá máy",
+        "khoá màn hình",
+        "không nghe máy được",
+        "đang kết nối"
       ]
     },
     {

@@ -143,6 +143,7 @@ static double PVSeconds(uint64_t machDelta) {
     CXCallObserver *_observer;
     NSMutableDictionary<NSUUID *, NSString *> *_names;
     NSUUID *_call;
+    NSUUID *_listed;             // the last one written to the log
     BOOL _outgoing;
     NSThread *_writer;
     NSURL *_work;
@@ -210,6 +211,11 @@ static BOOL PVMayRecord(void) {
 
 - (void)callObserver:(CXCallObserver *)observer callChanged:(CXCall *)call {
     PVCallListed();
+    // Whose call it is: a report that "calls cannot be answered" once held only calls of another app.
+    if (!call.hasEnded && ![_listed isEqual:call.UUID]) {
+        _listed = call.UUID;
+        PVCallNote(PVIsOwnCall(call) ? @"listed, zalo by itself" : PVCallIsOurs(call.UUID) ? @"listed, zalo through ios" : @"listed, another app", call.isOutgoing);
+    }
     if (call.hasEnded) PVCallStep(@"over"); else if (call.hasConnected) PVCallStep(@"connected");
     PVStyleCallsChanged(observer,call);
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;

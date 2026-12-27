@@ -489,6 +489,7 @@ static void beat(void) {
         static int over;
         over = liveCall() || talking() || PVOwnCallOn() ? 0 : over + 1;
         if (over == 3 || over == 6 || over == 10) giveSoundBack(over == 3);
+        if (over == 4) PVOwnCallByIOS(NO);
         if (liveCall()) atomic_store(&gLiveAt, CACurrentMediaTime());
         else if (CACurrentMediaTime() - atomic_load(&gLiveAt) > 12) {
             atomic_store(&gHurt, false); atomic_store(&gMends, 0);

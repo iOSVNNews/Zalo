@@ -53,6 +53,14 @@ BOOL PVOwnCalls(void) {
     if (wish && ![wish boolValue]) return NO;
     return CACurrentMediaTime() - atomic_load(&gPushedAt) > 20;
 }
+static _Atomic double gByIOS = -1e9;             // when Zalo last gave a call to iOS that still goes on
+void PVOwnCallByIOS(BOOL on) { atomic_store(&gByIOS, on ? CACurrentMediaTime() : -1e9); }
+BOOL PVOwnCallThisOne(void) {
+    if (!PVOwnCalls()) return NO;
+    if (current() || PVOwnCallPlacedNow()) return YES;
+    // The limit is only for a call whose end was never heard of.
+    return PVAppInFront() && CACurrentMediaTime() - atomic_load(&gByIOS) > 4 * 3600;
+}
 void PVOwnCallPushed(void) { atomic_store(&gPushedAt, CACurrentMediaTime()); }
 void PVOwnCallPlacing(void) { atomic_store(&gPlacedAt, CACurrentMediaTime()); }
 
