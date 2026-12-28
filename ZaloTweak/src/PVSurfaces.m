@@ -3818,39 +3818,6 @@ static void solidParts(UIView *v, CGFloat width, NSMutableArray<UIView *> *out, 
     for (UIView *sub in v.subviews)
         if (![sub isKindOfClass:PVPane.class]) solidParts(sub,width,out,depth-1);
 }
-void PVXGlassPinned(UIViewController *vc) {
-    if (!vc.viewIfLoaded.window || ![prefs() boolForKey:PVGlassHeaderKey] || !NSClassFromString(@"UIGlassEffect")) return;
-    static char surfaceKey;
-    for (NSString *key in @[ @"pinningItemCategoryView", @"reminderCategoryView" ]) {
-        UIView *card = nil;
-        @try { card = [vc valueForKey:key]; } @catch (NSException *e) {}
-        if (![card isKindOfClass:UIView.class] || card.hidden || card.bounds.size.height < 30) continue;
-        NSMutableArray<UIView *> *solid = [NSMutableArray array];
-        solidParts(card,card.bounds.size.width,solid,4);
-        UIView *surface = solid.firstObject;
-        for (UIView *v in solid) v.backgroundColor = UIColor.clearColor;
-        if (surface) objc_setAssociatedObject(card,&surfaceKey,surface,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        else surface = objc_getAssociatedObject(card,&surfaceKey);
-        CGRect frame = surface && surface != card ? [surface convertRect:surface.bounds toView:card] : CGRectInset(card.bounds,8,3);
-        // Messages scroll under it: a little denser, or their words show through these. As
-        // dense as other bars it looked plain white over a picture.
-        [backing(card,frame,MAX(surface.layer.cornerRadius,14),YES) denseAt:.22];
-        // "Thu gọn" waits behind the card, which used to be solid.
-        for (NSString *name in @[ @"collapseButton", @"editButton" ]) {
-            UIView *button = nil;
-            @try { button = [vc valueForKey:name]; } @catch (NSException *e) {}
-            if (![button isKindOfClass:UIView.class] || !button.superview || [button isDescendantOfView:card]) continue;
-            static char behindKey;
-            BOOL behind = CGRectIntersectsRect(CGRectInset([button convertRect:button.bounds toView:card],4,4),frame);
-            BOOL ours = objc_getAssociatedObject(button,&behindKey) != nil;
-            if (behind && button.layer.opacity > 0) button.layer.opacity = 0;
-            else if (!behind && ours) button.layer.opacity = 1;
-            if (behind != ours) objc_setAssociatedObject(button,&behindKey,behind ? @YES : nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        }
-        static int logged;
-        if (logged++ < 6) PVLog(@"ui: cover pinned=%@ surfaces=%lu", NSStringFromClass(card.class), (unsigned long)solid.count);
-    }
-}
 static UIView *named(UIView *v, NSString *name, int depth) {
     if ([NSStringFromClass(v.class) containsString:name]) return v;
     if (depth <= 0) return nil;

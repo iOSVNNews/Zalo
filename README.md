@@ -17,11 +17,11 @@ Trong cùng bản phát hành còn có:
 - **`.deb`** cho máy đã jailbreak, dùng với Zalo cài từ App Store: `rootless`, `rootfull`, `roothide`. Gói này không kèm biểu tượng riêng và chưa thử trên máy thật.
 - **`ZaloPV.dylib`** và **`ZaloPVCompat.dylib`** để tự tiêm vào IPA Zalo của bạn.
 
-## Mới nhất: 3.37.9
+## Mới nhất: 3.37.10
 
-[Tải IPA 3.37.9](https://github.com/iOSVNNews/Zalo/releases/download/v3.37.9/Zalo-3.37.9.ipa) · [Các gói cài và SHA-256](https://github.com/iOSVNNews/Zalo/releases/tag/v3.37.9)
+[Tải IPA 3.37.10](https://github.com/iOSVNNews/Zalo/releases/download/v3.37.10/Zalo-3.37.10.ipa) · [Các gói cài và SHA-256](https://github.com/iOSVNNews/Zalo/releases/tag/v3.37.10)
 
-Tiếng bíp báo ghi âm cuộc gọi nhỏ hơn nhiều, không còn gắt.
+Mục ghim và nhắc hẹn trong nhóm giữ nền gốc khi bật Liquid Glass.
 Bản này để cuộc gọi đến lúc khoá máy hiện bằng màn hình gọi của iPhone, nghe được ngay không cần mở Zalo trước. Tin cũ đã đọc không còn báo lại.
 Chứng chỉ ký không nhận được thông báo của Apple thì Zalỏ nói rõ lý do và cho bật "Giữ chạy nền" ngay tại chỗ.
 

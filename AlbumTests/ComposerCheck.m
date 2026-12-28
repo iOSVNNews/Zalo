@@ -5,6 +5,7 @@
 static __weak UIWindow *testWindow;
 UIViewController *PVBizTop(void) { return testWindow.rootViewController; }
 void PVLog(NSString *fmt, ...) {}
+NSString *PVVersion(void) { return @"0.0.0"; }
 BOOL PVUHasMessageSound(void) { return NO; }
 void PVUChooseMessageSound(UIViewController *vc, void (^done)(void)) {}
 dispatch_queue_t PVAudioQueue(void) { return dispatch_get_main_queue(); }

@@ -59,7 +59,6 @@ FOUNDATION_EXPORT BOOL PVXGlassPill(UIView *pill, CGFloat radius);
 FOUNDATION_EXPORT void PVXApplyChatWallpaper(UIViewController *chat);
 /// Whole-app wallpaper behind the five tab screens; their lists become see-through.
 FOUNDATION_EXPORT void PVXApplyAppWallpaper(UIViewController *vc);
-FOUNDATION_EXPORT void PVXGlassPinned(UIViewController *vc);
 /// Refresh the primary list after scrolling or row reuse.
 FOUNDATION_EXPORT void PVXTidyNavBar(UINavigationBar *bar);
 FOUNDATION_EXPORT UIColor *PVXHeaderColor(UIView *view, UIColor *color);

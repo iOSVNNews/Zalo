@@ -1678,15 +1678,6 @@ static char kPVStyleReplacedKey;
 }
 %end
 
-%hook ZAPinBoardViewController
-- (void)viewDidLayoutSubviews {
-    %orig;
-    UIViewController *board = (UIViewController *)self;
-    @try { PVXGlassPinned(board); } @catch (NSException *e) {}
-    dispatch_async(dispatch_get_main_queue(), ^{ @try { PVXGlassPinned(board); } @catch (NSException *e) {} });
-}
-%end
-
 %hook ZaloTabBarViewController
 // Ẩn tab: the hidden tabs never reach the bar; indices Zalo asks for are kept in range.
 - (void)setViewControllers:(NSArray *)vcs animated:(BOOL)animated { %orig(PVXFilterTabs(vcs), animated); }

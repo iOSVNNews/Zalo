@@ -1,5 +1,9 @@
 # Các bản Zalỏ
 
+## Bản 3.37.10
+
+- Mục ghim và nhắc hẹn trong nhóm giữ nền gốc để chữ và các nút dễ đọc khi bật Liquid Glass.
+
 ## Bản 3.37.9
 
 - **Tiếng bíp báo ghi âm cuộc gọi nhỏ hơn nhiều:** âm lượng còn khoảng 1/6, lên xuống êm nên không còn tiếng gắt. Giọng của bạn không bị hạ nhỏ một nửa trong lúc bíp như trước.
