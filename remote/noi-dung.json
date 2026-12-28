@@ -1,12 +1,12 @@
 {
   "app": "zalo",
-  "so": 9,
+  "so": 10,
   "ban_moi": {
-    "ban": "3.37.8",
+    "ban": "3.37.9",
     "moi": [
+      "Tiếng bíp báo ghi âm cuộc gọi nhỏ hơn nhiều",
       "Báo rõ vì sao không có thông báo khi đóng Zalo",
-      "Khoá máy vẫn nghe được cuộc gọi Zalo",
-      "Tin cũ không báo lại"
+      "Khoá máy vẫn nghe được cuộc gọi Zalo"
     ],
     "link": "https://github.com/iOSVNNews/Zalo/releases"
   },

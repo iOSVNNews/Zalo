@@ -914,7 +914,7 @@ __attribute__((constructor)) static void ZPVCompatInit(void) {
 			if (isNSE) {
 				d[@"nseLoaded"] = @([d[@"nseLoaded"] unsignedLongValue] + 1);
 				d[@"nseLoadedAt"] = @(now);
-				d[@"nseBuild"] = @"3.37.8";   // the same as PVVersion(): else the app starts this one anew at each launch
+				d[@"nseBuild"] = @"3.37.9";   // the same as PVVersion(): else the app starts this one anew at each launch
 			} else if (!fbpIsAppExtensionProcess()) {
 				d[@"appLaunchedAt"] = @(now);
 			}

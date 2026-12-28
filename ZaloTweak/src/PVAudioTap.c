@@ -163,7 +163,11 @@ static void capture(PVStream s, const AudioStreamBasicDescription *fmt, const Au
 }
 
 // Two short 1 kHz pips mixed into the uplink so the other side hears that the
-// call is being recorded. Written into WebRTC's own capture buffer.
+// call is being recorded. Written into WebRTC's own capture buffer. They lie well
+// under a voice (-26 dBFS; it was -10 with the voice halved) and rise and fall in
+// 20 ms, so nothing clicks. Any lower and the noise suppression would take them away.
+#define PV_NOTICE_LEVEL 0.05
+#define PV_NOTICE_EDGE 0.02
 static void addNotice(const AudioStreamBasicDescription *fmt, AudioBufferList *io, UInt32 frames) {
     uint32_t left = atomic_load_explicit(&gBeepLeft, memory_order_relaxed);
     if (!left || !io || !io->mNumberBuffers || !io->mBuffers[0].mData) return;
@@ -181,12 +185,13 @@ static void addNotice(const AudioStreamBasicDescription *fmt, AudioBufferList *i
         double t = pos / rate;
         bool on = (t < 0.25) || (t >= 0.45 && t < 0.70);
         if (!on) continue;
-        double s = 0.30 * sin(2.0 * M_PI * 1000.0 * (gBeepPhase++ / rate));
+        double into = t < 0.25 ? t : t - 0.45, edge = fmin(into, 0.25 - into) / PV_NOTICE_EDGE;
+        double s = PV_NOTICE_LEVEL * (edge < 1 ? edge : 1) * sin(2.0 * M_PI * 1000.0 * (gBeepPhase++ / rate));
         for (UInt32 c = 0; c < ch; c++) {
             UInt32 idx = i * ch + c;
-            if (isFloat) ((float *)b->mData)[idx] = (float)(((float *)b->mData)[idx] * 0.5 + s);
+            if (isFloat) ((float *)b->mData)[idx] = (float)(((float *)b->mData)[idx] + s);
             else {
-                int v = ((int16_t *)b->mData)[idx] / 2 + (int)(s * 32767.0);
+                int v = ((int16_t *)b->mData)[idx] + (int)(s * 32767.0);
                 ((int16_t *)b->mData)[idx] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
             }
         }

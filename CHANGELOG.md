@@ -1,5 +1,9 @@
 # Các bản Zalỏ
 
+## Bản 3.37.9
+
+- **Tiếng bíp báo ghi âm cuộc gọi nhỏ hơn nhiều:** âm lượng còn khoảng 1/6, lên xuống êm nên không còn tiếng gắt. Giọng của bạn không bị hạ nhỏ một nửa trong lúc bíp như trước.
+
 ## Bản 3.37.8
 
 - **Biết vì sao không có thông báo và cuộc gọi khi đóng Zalo:** Zalỏ tự kiểm tra chứng chỉ ký, tên gói, việc đăng ký với Apple và số thông báo đã nhận. Máy không nhận được thì menu ghi rõ lý do ở dòng đầu, bấm vào là bật "Giữ chạy nền". Lần đầu phát hiện có một bảng hỏi, chỉ hỏi một lần.
