@@ -16,5 +16,6 @@ clang -fobjc-arc -include Foundation/Foundation.h -IZaloTweak/src ZaloTweak/src/
 HOME="$PWD/$out" CFFIXED_USER_HOME="$PWD/$out" "$out/comments"
 clang -fobjc-arc -include Foundation/Foundation.h -IZaloTweak/src AlbumTests/ReplyCheck.m -framework Foundation -o "$out/reply" && "$out/reply"
 clang -fobjc-arc -include Foundation/Foundation.h -IZaloTweak/src AlbumTests/NoticeCheck.m -framework Foundation -o "$out/notice" && "$out/notice"
+clang -fobjc-arc -include Foundation/Foundation.h -IZaloTweak/src AlbumTests/PushCheck.m -framework Foundation -o "$out/push" && "$out/push"
 clang -fobjc-arc -include Foundation/Foundation.h -IZaloTweak/src AlbumTests/DebtCheck.m -framework Foundation -o "$out/debt" && "$out/debt"
 clang -fobjc-arc -include Foundation/Foundation.h -IZaloTweak/src AlbumTests/AICheck.m -framework Foundation -o "$out/ai" && "$out/ai"

@@ -78,6 +78,7 @@ static NSString *PVPublicDiagnostics(NSString *raw) {
             else event = @"notify: error";
         }
         else if ([body isEqualToString:@"push: native request"]) event = body;
+        else if ([body hasPrefix:@"push: fault "] && body.length < 26) event = body;
         else if ([body hasPrefix:@"push: entitlements "] && body.length < 160) event = body;   // flags and counts only
         else if ([body hasPrefix:@"notify: collapsed "] && body.length < 80) event = body;
         else if ([body hasPrefix:@"record: tidied "] && body.length < 30) event = body;

@@ -1,5 +1,12 @@
 # Các bản Zalỏ
 
+## Bản 3.37.8
+
+- **Biết vì sao không có thông báo và cuộc gọi khi đóng Zalo:** Zalỏ tự kiểm tra chứng chỉ ký, tên gói, việc đăng ký với Apple và số thông báo đã nhận. Máy không nhận được thì menu ghi rõ lý do ở dòng đầu, bấm vào là bật "Giữ chạy nền". Lần đầu phát hiện có một bảng hỏi, chỉ hỏi một lần.
+- **Giữ chạy nền trên máy không có thông báo của Apple:** xong một cuộc gọi, Zalo vẫn giữ kết nối để nhận tin và cuộc gọi tiếp theo.
+- **Thanh tìm kiếm với Liquid Glass:** gõ chữ không còn hiện lại nền phẳng, thoát tìm kiếm không còn lớp kính thừa đè lên các nút bên cạnh.
+- **Báo lỗi gửi đi đủ phần quan trọng:** nhật ký và trạng thái thông báo lên trước, danh sách nút của màn hình rút gọn và để cuối.
+
 ## Bản 3.37.7
 
 - **Tin cũ không báo lại:** Zalỏ chỉ nhớ 10 phút tin nào đã báo, nên gói thông báo Apple gửi trễ làm tin bạn đọc rồi hiện lên lần nữa. Giờ nhớ 48 giờ, giữ cả khi đóng app, và tính cả tin đã nhận lúc bạn đang mở Zalo.

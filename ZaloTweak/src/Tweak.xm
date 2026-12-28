@@ -1202,6 +1202,9 @@ static BOOL gMenuOpening;
 - (void)updateSwitchBtn:(BOOL)shown { %orig; PVXShopMenuSoon((UIView *)self); }
 - (void)addSubMenuToMenu:(id)menu { %orig; PVXShopMenuSoon((UIView *)self); }
 %end
+%hook _TtC14ZAGlobalSearch23ZAGlobalSearchTextField
+- (void)layoutSubviews { %orig; PVXSearchField((UIView *)self); }
+%end
 %hook _TtC14ZAGlobalSearch28ZAGlobalSearchViewController
 - (void)viewDidLoad { PVXSearchComing(); %orig; }
 - (void)viewWillAppear:(BOOL)animated { PVXSearchComing(); %orig; }

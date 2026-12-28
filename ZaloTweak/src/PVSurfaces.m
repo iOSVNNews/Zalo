@@ -7,6 +7,7 @@
 #import "PVInk.h"
 #import "PVStyle.h"
 #import "PVDiscCore.h"
+#import "PVReportCore.h"
 #import <AVFoundation/AVFoundation.h>
 #import <VideoToolbox/VideoToolbox.h>
 #import <objc/runtime.h>
@@ -3891,7 +3892,46 @@ static void searchDiscs(UIView *v, UIView *bar, int depth) {
         if (depth < 5) searchDiscs(c,bar,depth+1);
     }
 }
-// Zalo's search field paints a flat dark picture behind the words.
+// Zalo's search field paints a flat picture behind the words while it is used. Its glass was put in
+// and taken out only when a page around it was laid out, and that was missed both ways: with words
+// typed the flat plate stood there again, and after a search the glass stayed in the list's header,
+// as wide as it had been, over the signs beside it. The field looks after it by itself now.
+static void searchFieldLook(UIView *field, BOOL again) {
+    static char lookKey;
+    UITextField *words = [field isKindOfClass:UITextField.class] ? (UITextField *)field : nil;
+    if (!words || !field.window) return;
+    BOOL has = objc_getAssociatedObject(field,&backingKey) != nil;
+    BOOL used = words.isFirstResponder || words.text.length || (searchUp.viewIfLoaded.window && searchUp.viewIfLoaded.window == field.window);
+    if (!has && !used) return;
+    UIImageView *plate = nil;
+    for (UIView *sub in field.subviews)
+        if ([sub isKindOfClass:UIImageView.class] && !sub.hidden && ((UIImageView *)sub).image && sub.bounds.size.width >= field.bounds.size.width*.9 &&
+            sub.bounds.size.height >= 24 && sub.bounds.size.height <= 44) plate = (UIImageView *)sub;
+    unanimated(^{
+        if (!liquidOn()) {
+            if (has) dropBacking(field);
+            if (plate && plate.alpha < .02) plate.alpha = 1;
+        } else if (used && plate) {
+            if (plate.alpha > 0) plate.alpha = 0;
+            if (PVGlassCapsuleBehind(field)) dropBacking(field);
+            else backing(field,plate.frame,plate.bounds.size.height/2,YES);
+        } else if (has) {
+            dropBacking(field);
+            if (!searchUp.viewIfLoaded.window) dropSearchSigns(field.window);
+        }
+    });
+    // The page of a search is still on its way out, or the capsule on its way in, at that moment.
+    if (!again || objc_getAssociatedObject(field,&lookKey)) return;
+    objc_setAssociatedObject(field,&lookKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    __weak UIView *weak = field;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.45*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        UIView *one = weak;
+        if (!one) return;
+        objc_setAssociatedObject(one,&lookKey,nil,OBJC_ASSOCIATION_ASSIGN);
+        searchFieldLook(one,NO);
+    });
+}
+void PVXSearchField(UIView *field) { searchFieldLook(field,YES); }
 static void glassSearchField(UIViewController *vc) {
     BOOL typing = PVXSearchIsEditing(vc);
     // The bar's content sits inside the navigation bar, not directly in the navigation view.
@@ -6811,6 +6851,7 @@ NSString *PVVersion(void);
 // picture in Zalo's own files, the method it calls, and whether glass lies under it. Never a
 // title, a label, a name or a value.
 static NSMutableDictionary<NSString *, NSString *> *buttonShots;
+static NSMutableDictionary<NSString *, NSNumber *> *shotTimes;
 static NSMutableArray<NSString *> *presses;
 static dispatch_queue_t shotQueue(void) {
     static dispatch_queue_t q; static dispatch_once_t once;
@@ -6824,6 +6865,7 @@ static void readButtons(void) {
     if (buttonShots) return;
     NSDictionary *kept = [NSDictionary dictionaryWithContentsOfURL:buttonFile() error:nil];
     buttonShots = [kept[@"v"] isEqual:PVVersion()] && [kept[@"s"] isKindOfClass:NSDictionary.class] ? [kept[@"s"] mutableCopy] : [NSMutableDictionary dictionary];
+    shotTimes = [kept[@"t"] isKindOfClass:NSDictionary.class] ? [kept[@"t"] mutableCopy] : [NSMutableDictionary dictionary];
 }
 static NSString *codeName(NSString *name) {
     static NSCharacterSet *odd; static dispatch_once_t once;
@@ -6937,8 +6979,9 @@ static void takeButtons(UIViewController *vc) {
     if (buttonShots.count >= 90 && !buttonShots[name]) return;
     if (!buttonShots[more] || buttonShots[more].length < all.length) buttonShots[more] = all;
     buttonShots[name] = all;
+    shotTimes[name] = @(NSDate.date.timeIntervalSince1970);
     if ([buttonShots[more] isEqualToString:all]) [buttonShots removeObjectForKey:name];
-    NSDictionary *keep = @{ @"v": PVVersion(), @"s": [buttonShots copy] };
+    NSDictionary *keep = @{ @"v": PVVersion(), @"s": [buttonShots copy], @"t": [shotTimes copy] };
     dispatch_async(shotQueue(),^{ [keep writeToURL:buttonFile() error:nil]; });
 }
 static void takeSoon(double wait) {
@@ -6980,8 +7023,12 @@ NSString *PVXButtonDump(void) {
         readButtons();
         if (!buttonShots.count && !presses.count) return;
         NSMutableString *out = [NSMutableString stringWithString:@"\n=== Các nút của từng màn hình (tên lớp, chỗ, cỡ, màu, lệnh; không có chữ hay tên người) ===\n"];
-        for (NSString *key in [buttonShots.allKeys sortedArrayUsingSelector:@selector(compare:)]) [out appendString:buttonShots[key]];
-        if (presses.count) { [out appendString:@"=== Nút vừa bấm ===\n"]; [out appendString:[presses componentsJoinedByString:@""]]; }
+        NSArray *names = [buttonShots.allKeys sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+            double x = [shotTimes[a] doubleValue], y = [shotTimes[b] doubleValue];   // the fullest list of a page has no time of its own
+            return x > y ? NSOrderedAscending : x < y ? NSOrderedDescending : [a compare:b];
+        }];
+        [out appendString:PVShortShots([buttonShots objectsForKeys:names notFoundMarker:@""],38000)];
+        if (presses.count) [out insertString:[@"\n=== Nút vừa bấm ===\n" stringByAppendingString:[presses componentsJoinedByString:@""]] atIndex:0];
         all = out;
     };
     if (NSThread.isMainThread) read(); else dispatch_sync(dispatch_get_main_queue(),read);

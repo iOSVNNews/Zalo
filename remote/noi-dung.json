@@ -1,12 +1,12 @@
 {
   "app": "zalo",
-  "so": 8,
+  "so": 9,
   "ban_moi": {
-    "ban": "3.37.7",
+    "ban": "3.37.8",
     "moi": [
+      "Báo rõ vì sao không có thông báo khi đóng Zalo",
       "Khoá máy vẫn nghe được cuộc gọi Zalo",
-      "Ghi nợ và nhắc nợ khách",
-      "Trợ lý AI dùng được gói ChatGPT Plus, Pro"
+      "Tin cũ không báo lại"
     ],
     "link": "https://github.com/iOSVNNews/Zalo/releases"
   },
@@ -36,15 +36,18 @@
     {
       "id": "thong-bao",
       "nhom": "Sự cố hay gặp",
-      "hoi": "Không nhận được thông báo tin nhắn",
-      "dap": "Zalỏ cần chứng chỉ ký có ít nhất một App Group thì thông báo mới chạy.\n\n1. Vào Cài đặt của iPhone › Thông báo, xem ứng dụng đã được bật chưa.\n2. Trong Zalỏ Business › Khác, bấm \"Gửi thử một thông báo\".\n3. Vẫn không có thì hỏi nơi bán chứng chỉ xem có App Group không, rồi ký lại IPA.\n\nBật \"Giữ chạy nền\" có thể giúp thêm nhưng tốn pin.",
+      "hoi": "Đóng Zalo là không có thông báo, không ai gọi được",
+      "dap": "Mở menu Zalỏ Business. Nếu có dòng \"Đóng Zalo là không có thông báo\" thì đọc lý do ở đó rồi bấm vào để bật Giữ chạy nền.\n\nBản cài ngoài chỉ nhận được thông báo của Apple khi chứng chỉ ký có quyền thông báo đẩy, đúng loại phát hành, có App Group, và lúc ký không đổi tên gói. Thiếu một thứ thì phải ký lại bằng chứng chỉ khác.\n\nGiữ chạy nền thay được phần này nhưng tốn pin, và đừng vuốt tắt Zalo.\n\nMuốn thử riêng quyền của iPhone: Zalỏ Business › Khác › Gửi thử một thông báo.",
       "tu_khoa": [
         "push",
         "noti",
         "mất thông báo",
         "không báo tin",
         "app group",
-        "chứng chỉ"
+        "chứng chỉ",
+        "không gọi được",
+        "cuộc gọi không tới",
+        "tắt app"
       ]
     },
     {

@@ -45,6 +45,7 @@ FOUNDATION_EXPORT void PVXBounce(UIView *button);   // a small spring under the 
 FOUNDATION_EXPORT void PVXCaptureButtons(UIViewController *vc);
 FOUNDATION_EXPORT void PVXButtonPressed(UIControl *button, SEL action, id target);
 FOUNDATION_EXPORT NSString *PVXButtonDump(void);
+FOUNDATION_EXPORT void PVXSearchField(UIView *field);   // laid out: its glass goes with its use
 FOUNDATION_EXPORT NSURL *PVXWallURL(void);
 FOUNDATION_EXPORT NSURL *PVXWallVideoURL(void);
 FOUNDATION_EXPORT NSURL *PVXAppWallURL(void);

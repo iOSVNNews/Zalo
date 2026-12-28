@@ -19,6 +19,7 @@
 #import <UserNotifications/UserNotifications.h>
 #import "PVLog.h"
 #import "PVDiagnostics.h"
+#import "PVReportCore.h"
 #import "PVRecorder.h"
 #import "PVCallGuard.h"
 #import "PVOwnCall.h"
@@ -41,7 +42,7 @@
 #import "PVUtility.h"
 #import "PVHelp.h"
 
-NSString *PVVersion(void) { return @"3.37.7"; }
+NSString *PVVersion(void) { return @"3.37.8"; }
 #import <AVKit/AVKit.h>
 #import <AVFoundation/AVFoundation.h>
 
@@ -660,7 +661,10 @@ NSString *PVSafeLog(void) {
     NSURL *grp = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:@"group.vn.com.vng.zingalo"];
     NSString *ext = grp ? PVLogRead([grp.URLByDeletingLastPathComponent URLByAppendingPathComponent:@"zalopv-compat.log"]) : nil;
     if (ext.length) raw = [(raw ?: @"") stringByAppendingString:ext];
-    return [[PVLessOfIt(PVPublicDiagnostics(raw)) stringByAppendingString:[PVXUIDump() stringByAppendingString:PVXButtonDump()]] stringByAppendingString:PVUNoticeReport()];
+    // What happened comes first and what the screens look like last: a report has an end.
+    NSString *log = PVLogTail(PVLessOfIt(PVPublicDiagnostics(raw)), 55000), *look = PVXUIDump();
+    if (look.length > 20000) look = [look substringToIndex:[look rangeOfComposedCharacterSequenceAtIndex:20000].location];
+    return [@[ log, PVUNoticeReport(), look, PVXButtonDump() ] componentsJoinedByString:@""];
 }
 
 @interface PVRootController : PVMenuController
@@ -773,6 +777,19 @@ static NSString *PVCount(NSUInteger n, NSString *unit) { return n ? [NSString st
         tap:^(UIView *from) { PVAccountsPresent(weak); }];
     NSArray *news = PVHelpNews(self);
     if (news.count) [all insertObject:[PVMenuSection title:nil style:PVMenuRows items:news footer:nil] atIndex:0];
+    NSString *fault = PVAutoReply.pushFault;
+    BOOL off = [fault isEqualToString:@"off"];
+    if (fault && (off || !PVAutoReply.shared.keepAlive)) {
+        PVMenuItem *row = [PVMenuItem row:off ? @"Thông báo đang tắt" : @"Đóng Zalo là không có thông báo" symbol:@"bell.slash.fill" tone:PVToneRed value:nil tap:^(__unused UIView *from) {
+            if (off) { [UIApplication.sharedApplication openURL:[NSURL URLWithString:UIApplicationOpenSettingsURLString] options:@{} completionHandler:nil]; return; }
+            [NSUserDefaults.standardUserDefaults setBool:YES forKey:PVNotifyKeyBackground];
+            [PVBookUI toast:@"Đã bật giữ chạy nền. Đừng vuốt tắt Zalo"];
+            [weak refreshSoon];
+        }];
+        row.detail = [PVAutoReply.pushFaultWords stringByAppendingString:off ? @" Bấm để mở Cài đặt." : @" Bấm để bật Giữ chạy nền."];
+        row.leaves = off;
+        [all insertObject:[PVMenuSection title:nil style:PVMenuRows items:@[ row ] footer:nil] atIndex:0];
+    }
     [all addObject:[PVMenuSection title:nil style:PVMenuRows items:@[ change, go(@"Hỏi đáp", @"questionmark.bubble.fill", PVToneOrange, nil, ^{ return PVHelpController(); }) ] footer:nil]];
     [all addObject:[PVMenuSection title:@"Bật tắt nhanh" style:PVMenuTiles items:[self tiles] footer:nil]];
     [all addObject:[PVMenuSection title:@"Bán hàng" style:PVMenuShortcuts items:@[

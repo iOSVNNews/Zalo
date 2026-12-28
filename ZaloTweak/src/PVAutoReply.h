@@ -23,6 +23,7 @@ extern NSString *const PVReplyKeyAlways;   // BOOL, reply even while Zalo is ope
 - (void)start;
 /// YES while auto-reply needs Zalo's connection kept open in the background.
 @property (nonatomic, readonly) BOOL keepsSocket;
+@property (nonatomic, readonly) BOOL keepAlive;   // Zalo is kept running in the background, for replies or for notices
 /// Lets Zalo report the background it was kept from reporting. Any thread.
 - (void)tellNetworkTheTruth:(NSString *)why;
 /// Zalo is about to give iOS a call: the silent sound goes and leaves the audio session as Zalo
@@ -40,6 +41,11 @@ extern NSString *const PVReplyKeyAlways;   // BOOL, reply even while Zalo is ope
 /// One line on whether this install can get Zalo's push notifications (shown in the menu).
 + (NSString *)pushSummary;
 + (BOOL)pushWorks;
+/// Why Apple's notifications do not get to this Zalo: a word for it (PVPushCore.h), nil when nothing is known to be wrong.
++ (NSString *)pushFault;
+/// The same for the owner, and for a report: no names, no words of anybody.
++ (NSString *)pushFaultWords;
++ (NSString *)pushReport;
 + (void)checkPermission;
 + (void)notePushToken:(BOOL)ok error:(NSError *)error;
 + (void)wrapNotificationDelegate:(id)delegate;

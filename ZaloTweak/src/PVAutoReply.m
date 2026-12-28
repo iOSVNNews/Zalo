@@ -19,6 +19,8 @@
 #import <AVFoundation/AVFoundation.h>
 #import <CallKit/CallKit.h>
 #import "PVCallGuard.h"
+#import "PVPushCore.h"
+#import "PVBookUI.h"
 #import "PVUtility.h"
 #import "PVMedia.h"
 #import "../../ZaloCompat/PVPromo.h"
@@ -137,7 +139,10 @@ static NSString *gApsEnv;          // aps-environment of the signing profile, ni
 static BOOL gHasProfile;
 static NSString *gAuth = @"?";
 static NSString *gToken = @"chưa đăng ký";
-static BOOL gTokenOK, gAuthOK = YES;
+static BOOL gTokenOK, gTokenFailed, gAuthOK = YES;
+static BOOL gKnowsRights;         // iOS said what this signature grants
+static NSString *gApsRight;       // aps-environment as granted, nil if none
+static NSString *const kPushMissed = @"pvpush.missed", *const kPushLeft = @"pvpush.left", *const kPushAsked = @"pvpush.asked";
 
 + (void)readSigning {
     NSString *path = [NSBundle.mainBundle pathForResource:@"embedded" ofType:@"mobileprovision"];
@@ -168,6 +173,8 @@ extern CFTypeRef SecTaskCopyValueForEntitlement(PVSecTaskRef task, CFStringRef e
         return v ? CFBridgingRelease(v) : nil;
     };
     id aps = ent(@"aps-environment");
+    gApsRight = [aps isKindOfClass:NSString.class] ? aps : nil;
+    gKnowsRights = task != NULL;
     NSArray *groups = ent(@"com.apple.security.application-groups");
     NSArray *chains = ent(@"keychain-access-groups");
     if (task) CFRelease(task);
@@ -268,9 +275,63 @@ static NSString *PVNoticeNumber(UNNotification *n) {
 }
 
 + (void)notePushToken:(BOOL)ok error:(NSError *)error {
-    gTokenOK = ok;
+    gTokenOK = ok; gTokenFailed = !ok;
     gToken = ok ? @"đã đăng ký" : [NSString stringWithFormat:@"lỗi: %@", error.localizedDescription ?: @"?"];
     PVLog(@"push: token %@", gToken);
+}
+
+static PVPushState pushState(void) {
+    long received = PVUNoticesReceived();
+    return (PVPushState){ .knowsRights = gKnowsRights, .allowed = gAuthOK || [gAuth isEqualToString:@"chưa hỏi"], .tokenFailed = gTokenFailed, .counts = received >= 0,
+        .received = (unsigned long)MAX(0, received), .missed = (unsigned long)MAX(0, [NSUserDefaults.standardUserDefaults integerForKey:kPushMissed]) };
+}
++ (NSString *)pushFault { return PVPushFault(gApsRight, NSBundle.mainBundle.bundleIdentifier, pushState()); }
++ (NSString *)pushFaultWords { return PVPushWords(self.pushFault); }
++ (NSString *)pushReport {
+    PVPushState s = pushState();
+    return [NSString stringWithFormat:@"quyền đẩy của chứng chỉ: %@\ntên gói gốc: %@\nđăng ký với Apple: %@\nquyền thông báo: %@\ntin tới lúc đóng app: %lu\ngiữ chạy nền: %@\nchỗ hỏng: %@\n",
+        !s.knowsRights ? @"chưa rõ" : [@[ @"production", @"development" ] containsObject:gApsRight ?: @""] ? gApsRight : @"KHÔNG CÓ",
+        [NSBundle.mainBundle.bundleIdentifier isEqualToString:PVPushName] ? @"có" : @"KHÔNG", gTokenOK ? @"có" : gTokenFailed ? @"LỖI" : @"chưa", s.allowed ? @"có" : @"TẮT", s.missed,
+        PVAutoReply.shared.keepAlive ? @"bật" : @"tắt", self.pushFault ?: @"không thấy"];
+}
+// Messages fetched on opening that came after Zalo was last left. With a first sign-in the whole
+// history comes down: older than that, it does not count.
+static void notePushMissed(id chat) {
+    static BOOL enough;                          // one count is as good as another past this
+    if (enough || PVUNoticesReceived() > 0) { enough = YES; return; }
+    double ts = [PVGet(chat, @"ts") doubleValue], sent = ts > 1e12 ? ts / 1000 : ts, now = NSDate.date.timeIntervalSince1970;
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    double left = [d doubleForKey:kPushLeft];
+    if (left <= 0 || sent < left + 5 || now - sent < 60) return;
+    NSString *from = PVGet(chat, @"fuid"), *thread = PVGet(chat, @"threadId"), *me = PVAntiRecall.shared.myUid;
+    if (![from isKindOfClass:NSString.class] || ![thread isKindOfClass:NSString.class] || from.length < 3 || !me.length || [from isEqualToString:me]) return;
+    if (PVZaloMuted(thread, [PVGet(chat, @"isGroup") boolValue], chat)) return;
+    NSInteger n = [d integerForKey:kPushMissed] + 1;
+    [d setInteger:n forKey:kPushMissed];
+    if (n >= 50) enough = YES;
+}
+// Without Apple's notifications nothing comes once Zalo is closed, calls included. That was found out
+// by missing a call: it is said once, with the one thing that helps.
+- (void)offerAwake {
+    static BOOL waiting;
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    if (waiting || self.keepAlive || [d boolForKey:kPushAsked]) return;
+    waiting = YES;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 9 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        waiting = NO;
+        NSString *fault = PVAutoReply.pushFault;
+        UIViewController *top = PVBizTop();
+        if (!fault || [fault isEqualToString:@"off"] || self.keepAlive || !PVAntiRecall.shared.myUid.length || [self inCall] || !top.view.window ||
+            [top isKindOfClass:UIAlertController.class] || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+        [d setBool:YES forKey:kPushAsked];
+        PVLog(@"push: fault %@", fault);
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Đóng Zalo là không có thông báo"
+            message:[PVAutoReply.pushFaultWords stringByAppendingString:@"\n\nBật \"Giữ chạy nền\" thì tin nhắn và cuộc gọi vẫn tới, đổi lại tốn pin hơn. Đừng vuốt tắt Zalo."]
+            preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:@"Để sau" style:UIAlertActionStyleCancel handler:nil]];
+        [a addAction:[UIAlertAction actionWithTitle:@"Bật giữ chạy nền" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { [d setBool:YES forKey:PVNotifyKeyBackground]; }]];
+        [top presentViewController:a animated:YES completion:nil];
+    });
 }
 
 // Registration and delivery are distinct. Do not report an unverified delivery.
@@ -451,6 +512,7 @@ static BOOL PVIsGenericPushBody(NSString *body) { return PVIsGenericNotice(body)
 // connection) alive while it is in the background. Music in other apps keeps
 // playing; nothing shows on the lock screen.
 - (void)enteredBackground {
+    [NSUserDefaults.standardUserDefaults setDouble:NSDate.date.timeIntervalSince1970 forKey:kPushLeft];
     PVUNoticeFront(NO);
     _ticked = nil; _mute = 0;
     if (!self.keepAlive || [self inCall]) return;
@@ -480,6 +542,9 @@ static BOOL PVIsGenericPushBody(NSString *body) { return PVIsGenericNotice(body)
 - (void)tellNetworkTheTruth:(NSString *)why {
     if (!NSThread.isMainThread) { dispatch_async(dispatch_get_main_queue(), ^{ [self tellNetworkTheTruth:why]; }); return; }
     if (!self.keepsSocket || UIApplication.sharedApplication.applicationState == UIApplicationStateActive) return;
+    // The server would turn to Apple's notifications. Where those do not arrive, the connection is all there is.
+    NSString *fault = [why isEqualToString:@"call coming"] ? PVAutoReply.pushFault : nil;
+    if (fault && ![fault isEqualToString:@"off"]) return;
     _honest = YES;
     PVUNoticeAwake(NO);
     Class c = NSClassFromString(@"ChatSocketStreamManager");
@@ -496,6 +561,7 @@ static BOOL PVIsGenericPushBody(NSString *body) { return PVIsGenericNotice(body)
     PVUNoticeAwake(NO);
     [self stopSilence];
     [PVAutoReply checkPermission];
+    [self offerAwake];
     @try {
         [PVAutoReply wrapNotificationDelegate:UNUserNotificationCenter.currentNotificationCenter.delegate];
     } @catch (NSException *e) {}
@@ -736,7 +802,7 @@ static BOOL PVZaloMuted(NSString *thread, BOOL group, id chat) {
 }
 
 - (void)incomingChat:(id)chat {
-    if (chat) PVUNoticeGot([PVGet(chat, @"globalId") longLongValue]);
+    if (chat) { PVUNoticeGot([PVGet(chat, @"globalId") longLongValue]); notePushMissed(chat); }
     [self bannerFor:chat];
     NSString *generation = [NSUserDefaults.standardUserDefaults stringForKey:@"pvar.cancelled"] ?: @"";
     if (!self.enabled || !chat) return;

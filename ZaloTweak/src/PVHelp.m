@@ -139,7 +139,7 @@ static NSString *phone(void) { struct utsname name; return uname(&name) ? @"?" :
 // All of it, as it goes out: shown before sending, nothing is added afterwards.
 - (NSDictionary *)report {
     NSString *log = _log ?: @"";
-    if (log.length > 120000) log = [log substringFromIndex:[log rangeOfComposedCharacterSequenceAtIndex:log.length - 120000].location];
+    if (log.length > 120000) log = [log substringToIndex:[log rangeOfComposedCharacterSequenceAtIndex:120000].location];
     NSMutableArray *off = [NSMutableArray array];
     for (NSDictionary *one in PVRemoteOff()) if ([one[@"xong"] boolValue]) [off addObject:one[@"khoa"]];
     return @{

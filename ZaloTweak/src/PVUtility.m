@@ -12,6 +12,7 @@
 #import "../../ZaloCompat/PVPromo.h"
 #import "PVOAds.h"
 #import "PVCallGuard.h"
+#import "PVAutoReply.h"
 #import "../../ZaloCompat/PVNoticeCore.h"
 #import <UserNotifications/UserNotifications.h>
 #import <AVFoundation/AVFoundation.h>
@@ -72,6 +73,10 @@ static NSDictionary *status(void) {
     NSURL *root = sharedRoot();
     NSDictionary *d = root ? [NSDictionary dictionaryWithContentsOfURL:[root URLByAppendingPathComponent:@"zalopv-nse-status.plist"]] : nil;
     return [d isKindOfClass:NSDictionary.class] ? d : @{};
+}
+long PVUNoticesReceived(void) {
+    NSDictionary *d = status();
+    return [d[@"nseLoaded"] unsignedLongValue] ? (long)[d[@"nseReceived"] unsignedLongValue] : -1;
 }
 // Told to the notification extension: that the app is awake behind the lock screen, and
 // which messages it has dealt with (shown, or left out on purpose).
@@ -253,6 +258,7 @@ NSString *PVUNoticeReport(void) {
     [s appendFormat:@"iPhone hiện bản xem trước: %@\n", preview == UNShowPreviewsSettingAlways ? @"luôn" : preview == UNShowPreviewsSettingWhenAuthenticated ? @"khi đã mở khoá"
         : preview == UNShowPreviewsSettingNever ? @"KHÔNG BAO GIỜ" : @"chưa rõ"];
     if (d[@"nseCanFilter"]) [s appendFormat:@"quyền lọc thông báo: %@\n", [d[@"nseCanFilter"] boolValue] ? @"còn" : @"không"];
+    [s appendString:PVAutoReply.pushReport];
     double at = [d[@"nseReceivedAt"] doubleValue];
     if (at > 0) [s appendFormat:@"lần nhận cuối: %@\n", PVLogStamp([NSDate dateWithTimeIntervalSince1970:at])];
     NSArray *keys = d[@"infoKeys"];
