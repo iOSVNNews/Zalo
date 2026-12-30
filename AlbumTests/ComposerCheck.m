@@ -157,7 +157,7 @@ static void calls(UIWindow *w, UIImage *picture) {
     [e placePicture];
     EXPECT(e.wall.superview == blue && blue.subviews.count == 1);
     [e clear]; EXPECT(!e.wall && !blue.subviews.count);
-    result(@"PASS native chat glass above video x10, 2 toolbar fills restored, matching header/list crop, loop boundary, editor, keyboard, focus, native touch, resize, replacement, restore, 10 wallpaper cycles, moving video, call-only background, minimize, return and end");
+    result(@"PASS incoming ring ownership, native chat glass above video x10, 2 toolbar fills restored, matching header/list crop, loop boundary, editor, keyboard, focus, native touch, resize, replacement, restore, 10 wallpaper cycles, moving video, call-only background, minimize, return and end");
 }
 static void video(UIWindow *w, UIViewController *chat) {
     NSURL *url = [NSBundle.mainBundle URLForResource:@"test" withExtension:@"mp4"];

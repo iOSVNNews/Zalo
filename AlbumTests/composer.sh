@@ -54,7 +54,9 @@ xcrun simctl terminate "$device" com.iosvn.testing.original || true
 xcrun simctl install "$device" "$app"
 dir="$(xcrun simctl get_app_container "$device" "$id" data)"
 xcrun simctl launch --stderr="$PWD/build/check.log" "$device" "$id"
-for _ in {1..120}; do
+# A loaded simulator can take more than a minute to collect the media fixtures.
+# Keep the same pass criteria and print the app log if it never returns.
+for _ in {1..320}; do
   if [[ -s "$dir/Documents/result" ]]; then break; fi
   sleep .5
 done

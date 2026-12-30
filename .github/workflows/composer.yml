@@ -66,7 +66,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   simulator:
-    runs-on: ${{ (github.ref_name == 'feature/original-photos' || github.ref_name == 'feature/business-33713') && 'macos-15-intel' || 'macos-15' }}
+    runs-on: ${{ github.ref_name == 'feature/original-photos' && 'macos-15-intel' || 'macos-15' }}
     strategy:
       fail-fast: false
       matrix:
