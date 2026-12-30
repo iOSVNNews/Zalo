@@ -20,7 +20,7 @@ static inline NSString *PVReportEvents(NSString *safe) {
     NSMutableString *important = [NSMutableString string];
     [earlier enumerateLinesUsingBlock:^(NSString *line, BOOL *stop) {
         if ([line containsString:@" ai: "] || [line containsString:@" reply: "] || [line containsString:@" call: "] ||
-            [line containsString:@" launch: "] || [line containsString:@" last run: "] || [line containsString:@" crash: "])
+            [line containsString:@" style: ring "] || [line containsString:@" launch: "] || [line containsString:@" last run: "] || [line containsString:@" crash: "])
             [important appendFormat:@"%@\n", line];
     }];
     NSString *extra = PVLogTail(important, 5000);

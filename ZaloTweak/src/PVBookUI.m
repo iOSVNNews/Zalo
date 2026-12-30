@@ -546,7 +546,7 @@ static void PVDebtMenu(UIViewController *on, UIView *from, NSMutableDictionary *
         self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Đóng" style:UIBarButtonItemStylePlain target:self action:@selector(close)];
 }
 - (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
-- (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; self.title = self.customer[@"name"]; [self.tableView reloadData]; }
+- (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; PVDeskCover(self); self.title = self.customer[@"name"]; [self.tableView reloadData]; }
 - (NSMutableDictionary *)c { return self.customer; }
 - (NSMutableArray *)list:(NSString *)k {
     NSMutableArray *m = self.c[k];
@@ -774,7 +774,7 @@ enum { SInfo, STags, SNote, SOrders, SDebts, SAppts, SActions, SCount };
     self.navigationItem.rightBarButtonItems = @[ add, more ];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refilter) name:PVBookDidChange object:nil];
 }
-- (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; [self refilter]; }
+- (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; PVDeskCover(self); [self refilter]; }
 - (void)updateSearchResultsForSearchController:(UISearchController *)s { [self refilter]; }
 - (void)refilter {
     NSString *q = PVBookFold(_search.searchBar.text);
@@ -877,7 +877,7 @@ enum { SInfo, STags, SNote, SOrders, SDebts, SAppts, SActions, SCount };
 @implementation PVApptsController { NSArray *_items; }
 - (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
 - (void)viewDidLoad { [super viewDidLoad]; self.title = @"Lịch hẹn sắp tới"; self.view.tintColor = PVBizOrange(); }
-- (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; _items = PVBook.shared.upcomingAppointments; [self.tableView reloadData]; }
+- (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; PVDeskCover(self); _items = PVBook.shared.upcomingAppointments; [self.tableView reloadData]; }
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return MAX(1, (NSInteger)_items.count); }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s { return @"Thêm lịch hẹn trong hồ sơ từng khách."; }
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
@@ -904,7 +904,7 @@ enum { SInfo, STags, SNote, SOrders, SDebts, SAppts, SActions, SCount };
 @implementation PVDebtsController { NSArray *_items; }
 - (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
 - (void)viewDidLoad { [super viewDidLoad]; self.title = @"Khách còn nợ"; self.view.tintColor = PVBizOrange(); }
-- (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; [self look]; }
+- (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; PVDeskCover(self); [self look]; }
 - (void)look { _items = PVDebtsOpen(PVBook.shared.customers); [self.tableView reloadData]; }
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return MAX(1, (NSInteger)_items.count); }
 - (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { return PVBookUI.debtSummary; }

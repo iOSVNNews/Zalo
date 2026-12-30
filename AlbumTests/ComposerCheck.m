@@ -10,6 +10,14 @@ BOOL PVUHasMessageSound(void) { return NO; }
 void PVUChooseMessageSound(UIViewController *vc, void (^done)(void)) {}
 dispatch_queue_t PVAudioQueue(void) { return dispatch_get_main_queue(); }
 BOOL PVCallNear(void) { return NO; }
+BOOL PVIsOwnCall(CXCall *call) { return NO; }
+@interface FakeRing : NSObject
+@property(nonatomic) BOOL isPlaying;
+@property(nonatomic) NSUInteger stops;
+@end
+@implementation FakeRing
+- (void)stop { self.stops++; self.isPlaying=NO; }
+@end
 CGFloat PVPageInset(UITableView *table) { return 0; }
 @implementation PVBookUI
 + (void)toast:(NSString *)message {}
@@ -98,6 +106,21 @@ static int countTestPanes(UIView *v) {
     return count;
 }
 static void calls(UIWindow *w, UIImage *picture) {
+    FakeRing *app=[FakeRing new], *fallback=[FakeRing new];
+    ringRoute(NO,YES);
+    EXPECT(ringClaim((id)app));
+    EXPECT(!ringClaim((id)fallback));            // pending start
+    app.isPlaying=YES; reservedUntil=0;
+    EXPECT(!ringClaim((id)fallback));            // already sounding
+    ringRoute(YES,NO);                          // CallKit takes over
+    EXPECT(app.stops==1 && !ringClaim((id)fallback));
+    ringRoute(NO,YES);
+    EXPECT(ringClaim((id)fallback));             // next in-app call
+    fallback.isPlaying=YES;
+    EXPECT(!ringClaim((id)app));
+    ringRoute(NO,YES);
+    EXPECT(fallback.stops==1 && ringClaim((id)app));
+    ringRoute(NO,YES);
     UIViewController *chat = [UIViewController new];
     w.rootViewController = chat;
     PVStyleEngine *e = [PVStyleEngine new];

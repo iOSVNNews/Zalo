@@ -153,6 +153,7 @@ static NSArray *shownPins(void);
     bar.selectedSegmentIndex=0; [bar addTarget:self action:@selector(filterChanged:) forControlEvents:UIControlEventValueChanged];
     bar.frame=CGRectMake(0,0,self.tableView.bounds.size.width,40); self.tableView.tableHeaderView=bar;
 }
+- (void)viewDidAppear:(BOOL)animated { [super viewDidAppear:animated]; [self refresh]; }
 - (void)filterChanged:(UISegmentedControl *)bar { self.filter=bar.selectedSegmentIndex; [self refresh]; }
 - (PVMenuItem *)toggle:(NSString *)key title:(NSString *)title {
     __weak typeof(self) weak=self;
@@ -187,7 +188,12 @@ static NSArray *shownPins(void);
         if (items.count) [groups addObject:section(spec[0],items,[spec[0] isEqual:@"Riêng tư"] ? @"Tùy chọn che toàn bộ danh sách trong Riêng tư được ưu tiên. Khóa giới hạn truy cập trên màn hình, không mã hóa tệp." : nil)];
     }
     NSMutableArray *tiles=[NSMutableArray array];
-    for (PVMenuItem *item in self.existing) if (item.isOn && (!self.filter || item.isOn()==(self.filter==1))) [tiles addObject:item];
+    for (PVMenuItem *item in self.existing) if (item.isOn && (!self.filter || item.isOn()==(self.filter==1))) {
+        [tiles addObject:[PVMenuItem toggle:item.title symbol:item.symbol tone:item.tone detail:item.detail isOn:item.isOn flip:^(BOOL on) {
+            if (item.flip) item.flip(on);
+            dispatch_async(dispatch_get_main_queue(), ^{ [weak refresh]; });
+        }]];
+    }
     if (tiles.count) [groups addObject:section(@"Công tắc ở menu chính",tiles,nil)];
     return groups;
 }
@@ -529,13 +535,13 @@ static char guardKey;
 @end
 @implementation PVDGuard
 - (void)open {
-    if (self.asking || self.unlocked || !self.root.viewIfLoaded.window ||
+    if (self.asking || self.unlocked || !self.shield.window ||
         UIApplication.sharedApplication.applicationState!=UIApplicationStateActive) return;
     self.asking=YES; NSUInteger ticket=self.epoch;
     __weak typeof(self) weak=self;
     auth(@"Mở nội dung riêng tư",^(BOOL ok){
         PVDGuard *me=weak; me.asking=NO;
-        if (!ok || !me || ticket!=me.epoch || !me.root.viewIfLoaded.window) return;
+        if (!ok || !me || ticket!=me.epoch || !me.shield.window) return;
         me.unlocked=YES; [me.shield removeFromSuperview];
     });
 }
@@ -584,6 +590,12 @@ void PVDeskCover(UIViewController *vc) {
     NSString *key=[name isEqual:@"PVRecordsController"]?@"lockAudio":
         ([name isEqual:@"PVCustomersController"] || [name isEqual:@"PVCustomerController"] || [name isEqual:@"PVDebtsController"] || [name isEqual:@"PVApptsController"] ? @"lockBook":nil);
     if (!key || !flag(key)) return;
+    // A child of the same protected navigation flow inherits its cover.
+    for (UIViewController *parent in vc.navigationController.viewControllers) {
+        if (parent==vc) break;
+        PVDGuard *outer=objc_getAssociatedObject(parent,&guardKey);
+        if ([outer.key isEqual:key]) { [outer cover]; return; }
+    }
     PVDGuard *g=objc_getAssociatedObject(vc,&guardKey);
     if (!g) {
         g=[PVDGuard new]; g.root=vc; g.key=key;

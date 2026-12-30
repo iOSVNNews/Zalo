@@ -278,7 +278,15 @@ static void ringRoute(BOOL system, BOOL stop) {
 }
 BOOL PVStyleIncomingPlayer(AVAudioPlayer *player) {
     if (!PVRingReplacement(player.url.path)) return YES;
-    if (!ringClaim(player)) return NO;
+    if (!ringClaim(player)) {
+#if !TARGET_OS_SIMULATOR && !defined(PV_STYLE_DEMO)
+        PVLog(@"style: ring duplicate skipped");
+#endif
+        return NO;
+    }
+#if !TARGET_OS_SIMULATOR && !defined(PV_STYLE_DEMO)
+    PVLog(@"style: ring app");
+#endif
     player.volume=PVStyleSetting(PVStyleVolume,0.8f,1.0f);
     return YES;
 }
@@ -713,6 +721,9 @@ static void mountCallArt(UIImageView *wall, UIView *host) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW,350*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
                 if (ticket!=self.generation || self.phase!=PVIncoming || ![identifier isEqual:self.current]) return;
                 @synchronized (AVAudioPlayer.class) { if (viaSystem || incomingPlayer.isPlaying) return; }
+#if !TARGET_OS_SIMULATOR && !defined(PV_STYLE_DEMO)
+                PVLog(@"style: ring fallback");
+#endif
                 [self play:PVRingtone preview:NO];
             });
         } else if (!gZaloWaiting.isPlaying) [self play:PVWaiting preview:NO];

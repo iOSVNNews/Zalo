@@ -2530,7 +2530,6 @@ static BOOL PVIsChatScreen(UIViewController *vc) {
 // Before the first frame, so the screen does not flash solid and then change.
 - (void)viewIsAppearing:(BOOL)animated {
     %orig;
-    PVDeskCover(self);
     if (PVIsChatScreen(self)) { PVXApplyChatWallpaper(self); PVComposerPrepare(self); PVLockChatAppears(self); }
     else PVXApplyAppWallpaper(self);
     PVGlassChatBar(self);

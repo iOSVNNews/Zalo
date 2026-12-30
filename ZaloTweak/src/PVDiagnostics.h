@@ -172,6 +172,7 @@ static NSString *PVPublicDiagnostics(NSString *raw) {
                              options:NSRegularExpressionSearch].location != NSNotFound) event = body;
         else if ([body isEqualToString:@"ui: mirror ready"]) event = body;
         // Call sounds: whether iOS rings with the chosen song, and how late one started.
+        else if ([@[@"style: ring duplicate skipped",@"style: ring app",@"style: ring fallback"] containsObject:body]) event=body;
         else if ([body hasPrefix:@"style: system ring="] || [body hasPrefix:@"style: ready "] || [body hasPrefix:@"style: sound started after "]) event = body;
         // A call: its steps, and what a frozen one stands in. Names of code only; older
         // lines that carry the caller's name do not have this shape.

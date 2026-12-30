@@ -186,6 +186,7 @@ void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
     [self reload];
 }
 
+- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; PVDeskCover(self); }
 - (void)updateBar {
     self.navigationItem.rightBarButtonItem = _items.count
         ? [[UIBarButtonItem alloc] initWithTitle:self.editing ? @"Xong" : @"Chọn" style:self.editing ? UIBarButtonItemStyleDone : UIBarButtonItemStylePlain target:self action:@selector(toggleEditing)]
@@ -703,15 +704,15 @@ NSString *PVSafeLog(void) {
         }],
         [PVMenuItem toggle:@"Tự trả lời" symbol:@"arrowshape.turn.up.left.fill" tone:PVToneBlue detail:nil isOn:^BOOL{ return [d boolForKey:PVReplyKeyEnabled]; } flip:^(BOOL on) {
             if (!on) { PVStopReply(); [weak refreshSoon]; }
-            else if (weak) PVAskReply(weak, ^(BOOL yes) { [weak refreshSoon]; });
+            else if (weak) PVAskReply(weak.navigationController.topViewController ?: weak, ^(BOOL yes) { [weak refreshSoon]; });
         }],
         [PVMenuItem toggle:@"Ghi âm cuộc gọi" symbol:@"record.circle.fill" tone:PVToneRed detail:nil isOn:^BOOL{ return [d boolForKey:PVRecKeyEnabled]; } flip:^(BOOL on) {
             if (!on) [d setBool:NO forKey:PVRecKeyEnabled];
-            else if (weak) PVAskRecord(weak, ^(BOOL yes) { [weak refreshSoon]; });
+            else if (weak) PVAskRecord(weak.navigationController.topViewController ?: weak, ^(BOOL yes) { [weak refreshSoon]; });
         }],
         [PVMenuItem toggle:@"Ghi hình cuộc gọi video" symbol:@"video.fill" tone:PVToneRed detail:nil isOn:^BOOL{ return [d boolForKey:PVRecKeyVideo]; } flip:^(BOOL on) {
             if (!on) [d setBool:NO forKey:PVRecKeyVideo];
-            else if (weak) PVAskFilm(weak, ^(BOOL yes) { [weak refreshSoon]; });
+            else if (weak) PVAskFilm(weak.navigationController.topViewController ?: weak, ^(BOOL yes) { [weak refreshSoon]; });
         }],
         [PVMenuItem toggle:@"Gọi Zalo không lẫn Messenger" symbol:@"phone.arrow.down.left.fill" tone:PVToneGreen detail:PVCallsShareName() ? @"Đang mở Zalo thì đổ chuông trong app, ngoài ra dùng màn hình gọi của iPhone" : @"Máy này không cần: Zalo ký tên riêng" isOn:^BOOL{ return PVCallsShareName() && (![d objectForKey:PVOwnCallsKey] || [d boolForKey:PVOwnCallsKey]); } flip:^(BOOL on) {
             [d setBool:on forKey:PVOwnCallsKey];
