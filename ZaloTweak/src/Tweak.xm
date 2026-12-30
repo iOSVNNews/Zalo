@@ -2618,22 +2618,22 @@ static int PVIgnoringTouches(void) { return UIApplication.sharedApplication.isIg
 
 %ctor {
     PVRemoteStart();   // what is switched off from afar is off before anything reads its settings
-    PVGlassStartSystem();
+    if (!PVLaunchRecovering()) PVGlassStartSystem();
     PVXApplyPendingRestore();   // a restored backup goes in place before Zalo opens its data
     PVXStart();
     PVLockStart();
     PVToolsStart();
-    PVXNoticesStart();
+    if (!PVLaunchRecovering()) PVXNoticesStart();
     PVWallVideoTidy();
-    PVSeasonStart();
+    if (!PVLaunchRecovering()) PVSeasonStart();
     PVHelpStart();
-    PVAppIconStart();
+    if (!PVLaunchRecovering()) PVAppIconStart();
     PVStyleStart();
     PVUStart();
     PVCrashStart();
     PVBoxStart();
     PVDriveStart();
-    PVFontLoad();
+    if (!PVLaunchRecovering()) PVFontLoad();
     PVLog(@"ZaloPV %@ loaded", PVVersion()); PVLog(@"ZaloPV loaded in %@ %@", NSBundle.mainBundle.bundleIdentifier, [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]);
     [PVRecorder.shared start];
     [PVCallUI.shared start];

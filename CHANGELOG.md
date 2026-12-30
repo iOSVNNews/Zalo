@@ -1,5 +1,11 @@
 # Các bản Zalỏ
 
+## Bản thử 3.37.12
+
+- Bỏ qua bước khởi động trước tiện ích thông báo khi không có vùng dùng chung. Bỏ qua thông tin phông chữ sai định dạng khi mở app.
+- Sau hai lần mở liên tiếp bị gián đoạn sớm, lần mở tiếp theo tạm giảm hiệu ứng giao diện. Giữ nguyên cài đặt đã lưu. Báo lỗi có thêm thông tin về lần mở app.
+- Đang kiểm tra lỗi văng khi mở lại trên Zalo 270101. Chưa xác nhận trên thiết bị gặp lỗi.
+
 ## Bản 3.37.11
 
 - **Zalo 270101** (build 270101802). Giữ các tiện ích chia sẻ, thông báo, bộ biểu tượng và cài đặt của Zalỏ.

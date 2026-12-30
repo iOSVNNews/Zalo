@@ -3,6 +3,7 @@
 //
 // PVRemote on its own: what is taken, what is thrown away, what is switched off. AlbumTests/remote.sh runs it.
 #import "PVRemote.h"
+#import "PVLaunch.h"
 #import "PVReset.h"
 #import "PVRemoteKey.h"
 static int bad, all;
@@ -14,6 +15,42 @@ static NSData *file(const char *name) { return [NSData dataWithContentsOfFile:[@
 static NSDate *day(NSString *s) { NSDateFormatter *f = [NSDateFormatter new]; f.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"]; f.dateFormat = @"yyyy-MM-dd HH:mm"; return [f dateFromString:[s stringByAppendingString:@" 12:00"]]; }
 int main(void) {
     @autoreleasepool {
+        if (getenv("VISIT")) {
+            NSString *visit = @(getenv("VISIT"));
+            NSUserDefaults *test = NSUserDefaults.standardUserDefaults;
+            [test setBool:YES forKey:@"pvr.nofetch"];
+            [test setBool:YES forKey:@"pvx.glass.header"];
+            [test setBool:YES forKey:@"pvx.ghost"];
+            PVRemoteStart();
+            PVRemoteStart();  // no double-counting
+            BOOL safe = [visit isEqual:@"recover"];
+            CHECK(PVLaunchRecovering() == safe);
+            CHECK([test boolForKey:@"pvx.glass.header"] == !safe);
+            CHECK([test boolForKey:@"pvx.ghost"]);
+            CHECK([[test persistentDomainForName:@"com.iosvn.testing.remote"][@"pvx.glass.header"] boolValue]);
+            NSString *path = [@(getenv("DIR")) stringByAppendingPathComponent:@"zalopv-launch.plist"];
+            NSInteger expected = safe ? 3 : [visit isEqual:@"second"] ? 2 : 1;
+            CHECK([[NSDictionary dictionaryWithContentsOfFile:path][@"count"] integerValue] == expected);
+            if (safe || [visit isEqual:@"clean"]) {
+                NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+                [center postNotificationName:@"UIApplicationDidEnterBackgroundNotification" object:nil];
+                CHECK(![NSFileManager.defaultManager fileExistsAtPath:path]);
+                [center postNotificationName:@"UIApplicationWillEnterForegroundNotification" object:nil];
+                CHECK([[NSDictionary dictionaryWithContentsOfFile:path][@"count"] integerValue] == 1);
+                [center postNotificationName:@"UIApplicationWillTerminateNotification" object:nil];
+                CHECK(![NSFileManager.defaultManager fileExistsAtPath:path]);
+            }
+            printf("Launch %s: %d checks, %d failed\\n", getenv("VISIT"), all, bad);
+            return bad != 0;
+        }
+        CHECK(PVPreviousStarts(@{@"count": @2, @"at": @100}, 1000) == 2);
+        CHECK(PVPreviousStarts(@{@"count": @2, @"at": @100}, 1001) == 0);
+        CHECK(PVPreviousStarts(@{@"count": @2, @"at": @100}, 99) == 0);
+        CHECK(PVPreviousStarts(@{@"count": @[], @"at": @100}, 105) == 0);
+        CHECK(!PVFontRecordValid(@"bad"));
+        CHECK(!PVFontRecordValid((@{@"family": @"Test", @"files": @"oops"})));
+        CHECK(!PVFontRecordValid((@{@"family": @"Test", @"files": @[@1]})));
+        CHECK(PVFontRecordValid((@{@"family": @"Test", @"files": @[@"Test.ttf"]})));
         NSString *key = PV_REMOTE_KEY;
         // Signature.
         NSDictionary *good = PVRemoteOpen(file("good.txt"), key);

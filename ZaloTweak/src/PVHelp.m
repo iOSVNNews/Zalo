@@ -303,6 +303,8 @@ UIViewController *PVResetController(void) { return [PVResetCtl new]; }
 NSArray<PVMenuItem *> *PVHelpNews(PVMenuController *page) {
     __weak PVMenuController *weak = page;
     NSMutableArray *rows = [NSMutableArray array];
+    if (PVLaunchRecovering()) [rows addObject:plain([PVMenuItem row:@"Đang mở ở chế độ khôi phục" symbol:@"wrench.fill" tone:PVToneOrange value:nil tap:nil],
+        @"Zalỏ tạm giảm hiệu ứng trong lần mở này. Cài đặt vẫn được giữ. Hãy sao lưu và gửi báo lỗi trước khi mở lại.")];
     NSDictionary *new = PVRemoteNewer();
     if (new) [rows addObject:[PVMenuItem row:@"Có bản mới" symbol:@"arrow.down.circle.fill" tone:PVToneGreen value:new[@"ban"] tap:^(__unused UIView *from) { [weak open:[PVNewerCtl new]]; }]];
     NSString *notice = PVRemoteNotice();

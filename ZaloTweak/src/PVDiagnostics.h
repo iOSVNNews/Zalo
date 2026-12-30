@@ -87,7 +87,7 @@ static NSString *PVPublicDiagnostics(NSString *raw) {
             NSString *route = [body substringFromIndex:14];
             if ([@[@"speaker", @"receiver", @"headphones", @"bluetooth", @"other"] containsObject:route]) event = body;
         }
-        else if ([@[ @"push: warm none", @"push: warm started=0", @"push: warm started=1", @"push: warm loaded=0", @"push: warm loaded=1" ] containsObject:body]) event = body;
+        else if ([@[ @"push: warm skipped", @"push: warm none", @"push: warm started=0", @"push: warm started=1", @"push: warm loaded=0", @"push: warm loaded=1" ] containsObject:body]) event = body;
         else if ([body hasPrefix:@"push: permission="]) event = [body hasPrefix:@"push: permission=bật "] ? @"push: allowed" : @"push: check settings";
         else if ([body hasPrefix:@"push: token "]) event = [body containsString:@"đã đăng ký"] ? @"push: registered" : @"push: registration error";
         else if ([body hasPrefix:@"app: active again, top="]) {
@@ -126,6 +126,7 @@ static NSString *PVPublicDiagnostics(NSString *raw) {
                  @"|reply: (step=[a-z-]{2,14}|on=[01] ai=[01] always=[01] keywords=[01] hours=[01]|files sent=[0-9]{1,2} of=[0-9]{1,2}|send failed [A-Za-z]{1,60})"
                  @"|drive: (error -?[0-9]{1,9}|no hook|failed [A-Za-z]{1,60}|up found=[0-9]{1,7} there=[0-9]{1,7} todo=[0-9]{1,7} mb=[0-9]{1,8}|up done sent=[0-9]{1,7} bad=[0-9]{1,7}"
                  @"|down there=[0-9]{1,7} todo=[0-9]{1,7} mb=[0-9]{1,8}|down done got=[0-9]{1,7} bad=[0-9]{1,7}|wiped=[0-9]{1,7} of=[0-9]{1,7})"
+                 @"|launch: (?:prior=[0-3] recovery=[01] resume=[01]|ready)"
                  @"|last run: signal=[0-9]{1,2} front=[01] calls=[0-9] free=[0-9]{1,5} low=[0-9]{1,5} warned=[0-9]{1,3} lasted=[0-9]{1,7} step=[A-Za-z0-9_.-]{0,48}"
                  @"|perf: scroll over16=[0-9]{1,6} over33=[0-9]{1,6} over100=[0-9]{1,6} own=[0-9]{1,7})$"
                  options:NSRegularExpressionSearch].location != NSNotFound) event = body;

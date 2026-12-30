@@ -1,7 +1,7 @@
 name: Chat composer
 on:
   push:
-    branches: [gop/3.35.49, feature/original-photos, fix/composer-334, fix/wall-video-335, fix/glass-wallpaper-335, feature/noi-dung-tu-repo, main]
+    branches: [gop/3.35.49, feature/original-photos, fix/composer-334, fix/wall-video-335, fix/glass-wallpaper-335, feature/noi-dung-tu-repo, fix/reopen-33712, main]
 permissions:
   contents: read
 jobs:

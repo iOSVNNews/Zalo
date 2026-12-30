@@ -1,6 +1,7 @@
 // Zalo PV — iOSVN (iosvn.com.vn)
 // SPDX-License-Identifier: GPL-3.0-or-later
 #import "PVUtility.h"
+#import "PVRemote.h"
 #import "PVExtras.h"
 #import "PVBookUI.h"
 #import "PVAntiRecall.h"
@@ -194,9 +195,11 @@ void PVUWarmNotices(void) {
     if (asked || !NSThread.isMainThread) return;
     asked = YES;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        // The extension cannot see the warm request without a real shared container.
+        if (PVLaunchRecovering() || !sharedRoot()) { PVLog(@"push: warm skipped"); return; }
         if ([status()[@"nseBuild"] isEqual:PVVersion()]) return;
         NSURL *at = [NSBundle.mainBundle.builtInPlugInsURL URLByAppendingPathComponent:@"NotificationServiceExtension.appex"];
-        NSString *name = [NSBundle bundleWithURL:at].bundleIdentifier;
+        NSString *name = at ? [NSBundle bundleWithURL:at].bundleIdentifier : nil;
         Class kind = NSClassFromString(@"NSExtension");
         if (!name.length || ![kind respondsToSelector:@selector(extensionWithIdentifier:error:)]) { PVLog(@"push: warm none"); return; }
         static id extension;                     // kept while it runs

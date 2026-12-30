@@ -14,6 +14,7 @@
 
 #import "PVTile.h"
 #import "PVFont.h"
+#import "PVLaunch.h"
 #import "PVBookUI.h"
 #import "PVLog.h"
 #import <CoreText/CoreText.h>
@@ -86,7 +87,10 @@ static NSURL *PVFontDir(void) {
 }
 NSArray<NSDictionary *> *PVFontInstalled(void) {
     NSArray *a = [NSUserDefaults.standardUserDefaults arrayForKey:kInstalled];
-    return [a isKindOfClass:NSArray.class] ? a : @[];
+    if (![a isKindOfClass:NSArray.class]) return @[];
+    NSMutableArray *valid = [NSMutableArray array];
+    for (id row in a) if (PVFontRecordValid(row)) [valid addObject:row];
+    return valid;
 }
 static NSString *PVFamilyOfFile(NSURL *u) {
     NSArray *descs = CFBridgingRelease(CTFontManagerCreateFontDescriptorsFromURL((__bridge CFURLRef)u));

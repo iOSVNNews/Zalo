@@ -9,6 +9,7 @@
 #import <Foundation/Foundation.h>
 
 FOUNDATION_EXPORT NSString *const PVRemoteChanged;               // posted on the main queue
+FOUNDATION_EXPORT BOOL PVLaunchRecovering(void);
 FOUNDATION_EXPORT void PVRemoteStart(void);                      // before anything reads its settings
 FOUNDATION_EXPORT void PVRemoteCheck(void (^done)(NSString *problem, BOOL fresh));
 

@@ -28,10 +28,12 @@ int main(void) {
         IS(PVLogTail(nil, 10), @"");
         IS(PVReportEvents(@"a\n"), @"a\n");
         NSMutableString *events = [NSMutableString stringWithString:@"t ai: ask status=503\nt call: coming\nt reply: step=in\n"];
+        [events appendString:@"t launch: ready\nt last run: signal=6\nt crash: test\n"];
         for (int i = 0; i < 6000; i++) [events appendString:@"t ui: another screen\n"];
         [events appendString:@"t call: over\n"];
         NSString *report = PVReportEvents(events);
         CHECK([report hasPrefix:@"t ai: ask status=503\nt call: coming\nt reply: step=in\n"]);
+        CHECK([report containsString:@"launch: ready"] && [report containsString:@"last run:"] && [report containsString:@"crash:"]);
         CHECK([report hasSuffix:@"t call: over\n"] && report.length <= 55000);
         NSMutableString *panel = [NSMutableString stringWithString:@"-- Chat · 09:00:00\n"];
         for (int i = 0; i < 60; i++) [panel appendFormat:@"  nút UIButton %d,569 45x45 nền=không gọi=Emoji.tapItem: kính=không trong Emoji\n", i];

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 iOSVN
 // SPDX-License-Identifier: GPL-3.0-or-later
 #import "PVRemote.h"
+#import "PVLaunch.h"
 #import "PVRemoteKey.h"
 #import "PVLog.h"
 #import <Security/Security.h>
@@ -207,10 +208,13 @@ static NSArray<NSDictionary *> *faulty(void) {
 }
 // Laid over the person's own settings for this run (what comes from the command line is asked
 // first), so theirs stay as they were and count again once the fault is mended.
+static BOOL recovering;
+BOOL PVLaunchRecovering(void) { return recovering; }
 static NSDictionary *laid;
 static void lay(void) {
     NSMutableDictionary *off = [NSMutableDictionary dictionary];
     for (NSDictionary *one in faulty()) off[one[@"khoa"]] = switches()[one[@"khoa"]][0];
+    if (recovering) [off addEntriesFromDictionary:PVRecoveryOverrides()];
     if (!off.count && !laid.count) return;
     NSMutableDictionary *all = [[prefs() volatileDomainForName:NSArgumentDomain] mutableCopy] ?: [NSMutableDictionary dictionary];
     [all removeObjectsForKeys:laid.allKeys ?: @[]];
@@ -272,20 +276,60 @@ static void checkIfDue(void) {
     if (next > now && next < now + 86400) return;       // the clock may have been set back
     PVRemoteCheck(nil);
 }
+// Accessed on the launch thread and then the main queue. A timer from a
+// previous visit must never clear the marker for a newer foreground visit.
+static NSURL *attemptURL;
+static NSUInteger generation;
+static BOOL armed;
+
+static void finishAttempt(void) {
+    if (!armed) return;
+    armed = NO;
+    if (attemptURL) [NSFileManager.defaultManager removeItemAtURL:attemptURL error:nil];
+}
+static void beginAttempt(BOOL resume) {
+    if (armed) return;
+    armed = YES;
+    NSUInteger token = ++generation;
+    NSTimeInterval now = NSDate.date.timeIntervalSince1970;
+    NSDictionary *prior = attemptURL ? [NSDictionary dictionaryWithContentsOfURL:attemptURL error:nil] : nil;
+    NSInteger count = PVPreviousStarts(prior, now);
+    if (!resume) {
+        // Migrate the previous release's unfinished-launch counter just once.
+        if (!prior) count = MAX(0, MIN(3, [prefs() integerForKey:kEarly]));
+        [prefs() removeObjectForKey:kEarly];
+        recovering = count >= 2;
+    }
+    if (attemptURL) [@{ @"at": @(now), @"count": @(MIN(3, count + 1)) } writeToURL:attemptURL atomically:YES];
+    PVLog(@"launch: prior=%ld recovery=%d resume=%d", (long)count, recovering, resume);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        if (armed && token == generation) {
+            finishAttempt();
+            PVLog(@"launch: ready");
+        }
+    });
+}
 void PVRemoteStart(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSURL *cache = [NSFileManager.defaultManager URLForDirectory:NSCachesDirectory inDomain:NSUserDomainMask appropriateForURL:nil create:YES error:nil];
+        attemptURL = [cache URLByAppendingPathComponent:@"zalopv-launch.plist"];
+        beginAttempt(NO);
+        NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+        for (NSString *name in @[@"UIApplicationDidEnterBackgroundNotification", @"UIApplicationWillTerminateNotification"]) {
+            [center addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n) {
+                finishAttempt();
+            }];
+        }
+        [center addObserverForName:@"UIApplicationWillEnterForegroundNotification" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n) {
+            beginAttempt(YES);
+        }];
+    });
     lay();
     if (!PVRemoteAllowed()) return;
-    // Two starts in a row that did not last: ask for the switches now instead of later.
-    NSInteger early = [prefs() integerForKey:kEarly];
-    [prefs() setInteger:early + 1 forKey:kEarly];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [prefs() removeObjectForKey:kEarly]; });
-    if (early >= 2) {
-        PVLog(@"remote: %ld short runs, asking at once", (long)early);
+    if (recovering) {
         PVRemoteCheck(^(__unused NSString *problem, BOOL fresh) { if (fresh) lay(); });
     }
-    [NSNotificationCenter.defaultCenter addObserverForName:@"UIApplicationDidEnterBackgroundNotification" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n) {
-        [prefs() removeObjectForKey:kEarly];            // left, not fallen
-    }];
     [NSNotificationCenter.defaultCenter addObserverForName:@"UIApplicationDidBecomeActiveNotification" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ checkIfDue(); });
     }];
