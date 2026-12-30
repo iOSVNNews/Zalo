@@ -20,6 +20,7 @@ FOUNDATION_EXPORT NSString *const PVHoursKeyDays;    // [NSCalendar weekday], de
 
 /// YES when working hours are switched on and now falls inside them.
 FOUNDATION_EXPORT BOOL PVBizInWorkingHours(void);
+FOUNDATION_EXPORT BOOL PVBizResting(void);
 /// "08:00–17:30 · T2–T7", or "Tắt".
 FOUNDATION_EXPORT NSString *PVBizHoursSummary(void);
 

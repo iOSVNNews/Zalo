@@ -1,5 +1,12 @@
 # Các bản Zalỏ
 
+## Bản 3.37.11
+
+- **Zalo 270101** (build 270101802). Giữ các tiện ích chia sẻ, thông báo, bộ biểu tượng và cài đặt của Zalỏ.
+- **Giờ nghỉ mỗi ngày** trong Cài đặt tự trả lời → Giờ làm việc và giờ nghỉ. Bật để dừng gửi mẫu, trả lời bằng AI và giữ chạy nền trong khoảng bạn chọn. Mặc định tắt, giờ gợi ý từ 22:00 đến 06:00. Nếu iOS tạm dừng Zalo, mở lại ứng dụng sau giờ nghỉ.
+- **Giữ chạy nền** tôn trọng lựa chọn tắt ngay cả khi bật tự trả lời. Thông báo của iOS vẫn theo cài đặt của máy.
+- **Trợ lý AI** hướng dẫn khi chưa kết nối và cho nhập tên model khi không tải được danh sách. Báo lỗi ưu tiên giữ lại các sự kiện AI, tự trả lời và cuộc gọi gần đây.
+
 ## Bản 3.37.10
 
 - Mục ghim và nhắc hẹn trong nhóm giữ nền gốc để chữ và các nút dễ đọc khi bật Liquid Glass.

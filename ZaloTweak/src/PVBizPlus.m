@@ -8,6 +8,7 @@
 // version. See the LICENSE file at the root of this repository.
 
 #import "PVTile.h"
+#import "PVSchedule.h"
 #import "PVBizPlus.h"
 #import "PVBook.h"
 #import "PVBookUI.h"
@@ -23,6 +24,10 @@ NSString *const PVHoursKeyOn = @"pvbiz.hours.on";
 NSString *const PVHoursKeyStart = @"pvbiz.hours.start";
 NSString *const PVHoursKeyEnd = @"pvbiz.hours.end";
 NSString *const PVHoursKeyDays = @"pvbiz.hours.days";
+
+static NSString *const kRestOn = @"pvbiz.rest.on";
+static NSString *const kRestStart = @"pvbiz.rest.start";
+static NSString *const kRestEnd = @"pvbiz.rest.end";
 
 static NSString *const kBroadcastTag = @"pvbiz.bc.tag";
 static NSString *const kBroadcastText = @"pvbiz.bc.text";
@@ -47,6 +52,13 @@ static UITableViewCell *PVBCell(UITableViewCellStyle style) {
 static NSString *PVClock(NSInteger minutes) { return [NSString stringWithFormat:@"%02ld:%02ld", (long)(minutes / 60) % 24, (long)minutes % 60]; }
 static NSArray<NSString *> *PVDayNames(void) { return @[ @"CN", @"T2", @"T3", @"T4", @"T5", @"T6", @"T7" ]; }   // index = weekday - 1
 
+BOOL PVBizResting(void) {
+    NSUserDefaults *d = PVD();
+    if (![d boolForKey:kRestOn]) return NO;
+    NSDateComponents *now = [NSCalendar.currentCalendar components:NSCalendarUnitHour | NSCalendarUnitMinute fromDate:NSDate.date];
+    return PVRestAt(now.hour * 60 + now.minute, [d integerForKey:kRestStart], [d integerForKey:kRestEnd]);
+}
+
 BOOL PVBizInWorkingHours(void) {
     NSUserDefaults *d = PVD();
     if (![d boolForKey:PVHoursKeyOn]) return NO;
@@ -62,7 +74,7 @@ BOOL PVBizInWorkingHours(void) {
     return m < end && [days containsObject:@(yesterday)];
 }
 
-NSString *PVBizHoursSummary(void) {
+static NSString *workingSummary(void) {
     NSUserDefaults *d = PVD();
     if (![d boolForKey:PVHoursKeyOn]) return @"Tắt: trả lời mọi lúc";
     NSArray *days = [[d arrayForKey:PVHoursKeyDays] ?: @[] sortedArrayUsingComparator:^NSComparisonResult(NSNumber *a, NSNumber *b) {
@@ -75,16 +87,24 @@ NSString *PVBizHoursSummary(void) {
             names.count ? [names componentsJoinedByString:@" "] : @"chưa chọn ngày"];
 }
 
+NSString *PVBizHoursSummary(void) {
+    NSUserDefaults *d = PVD();
+    if (![d boolForKey:kRestOn]) return workingSummary();
+    NSString *rest = [NSString stringWithFormat:@"Nghỉ %@–%@ mỗi ngày", PVClock([d integerForKey:kRestStart]), PVClock([d integerForKey:kRestEnd])];
+    return [d boolForKey:PVHoursKeyOn] ? [NSString stringWithFormat:@"%@\n%@", workingSummary(), rest] : rest;
+}
+
 @interface PVHoursController : UITableViewController
 @end
 @implementation PVHoursController
 - (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
-- (void)viewDidLoad { [super viewDidLoad]; self.title = @"Giờ làm việc"; self.view.tintColor = PVBizOrange(); }
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 3; }
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == 0 ? 1 : s == 1 ? 2 : 7; }
-- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { return @[ @"", @"Giờ mở cửa", @"Ngày làm việc" ][s]; }
+- (void)viewDidLoad { [super viewDidLoad]; self.title = @"Lịch tự trả lời"; self.view.tintColor = PVBizOrange(); }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 4; }
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == 0 ? 1 : s == 1 ? 2 : s == 2 ? 7 : 3; }
+- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { return @[ @"", @"Giờ mở cửa", @"Ngày làm việc", @"Giờ nghỉ mỗi ngày" ][s]; }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
     if (s == 0) return @"Bật thì trong giờ làm việc Zalỏ không tự trả lời (bạn tự trả lời khách); ngoài giờ và ngày nghỉ mới gửi tin vắng mặt. Cần bật \"Tự trả lời khi vắng\".";
+    if (s == 3) return @"Trong giờ nghỉ, Zalỏ dừng cả tự trả lời và giữ nền, kể cả khi bật trả lời mọi lúc. Chọn cùng giờ để nghỉ cả ngày. Thông báo iOS vẫn theo cài đặt của máy. Nếu iOS tạm dừng Zalo, hãy mở lại sau giờ nghỉ.";
     if (s == 1) return @"Giờ kết thúc nhỏ hơn giờ bắt đầu là ca qua đêm, ví dụ 20:00–02:00.";
     return nil;
 }
@@ -111,7 +131,20 @@ NSString *PVBizHoursSummary(void) {
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *c = PVBCell(UITableViewCellStyleDefault);
     c.selectionStyle = UITableViewCellSelectionStyleNone;
-    if (ip.section == 0) {
+    if (ip.section == 3) {
+        if (ip.row == 0) {
+            c.textLabel.text = @"Dừng tự trả lời và giữ nền";
+            c.imageView.image = PVTile(@"moon.fill");
+            UISwitch *sw = [UISwitch new];
+            sw.onTintColor = PVBizOrange();
+            sw.on = [PVD() boolForKey:kRestOn];
+            [sw addTarget:self action:@selector(restChanged:) forControlEvents:UIControlEventValueChanged];
+            c.accessoryView = sw;
+        } else {
+            c.textLabel.text = ip.row == 1 ? @"Nghỉ từ" : @"Đến";
+            c.accessoryView = [self pickerFor:ip.row == 1 ? kRestStart : kRestEnd];
+        }
+    } else if (ip.section == 0) {
         c.textLabel.text = @"Chỉ tự trả lời ngoài giờ";
         c.imageView.image = PVTile(@"clock.fill");
         UISwitch *sw = [UISwitch new]; sw.onTintColor = PVBizOrange();
@@ -129,6 +162,7 @@ NSString *PVBizHoursSummary(void) {
     }
     return c;
 }
+- (void)restChanged:(UISwitch *)sw { [PVD() setBool:sw.on forKey:kRestOn]; }
 - (void)toggled:(UISwitch *)sw { [PVD() setBool:sw.on forKey:PVHoursKeyOn]; }
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [t deselectRowAtIndexPath:ip animated:YES];
@@ -801,7 +835,7 @@ static NSString *PVCampaign(NSString *tag, NSString *text) { return [NSString st
 
 @implementation PVBizPlus
 + (void)registerDefaults {
-    [PVD() registerDefaults:@{ PVHoursKeyOn: @NO, PVHoursKeyStart: @480, PVHoursKeyEnd: @1050, PVHoursKeyDays: @[ @2, @3, @4, @5, @6, @7 ] }];
+    [PVD() registerDefaults:@{ kRestOn: @NO, kRestStart: @1320, kRestEnd: @360, PVHoursKeyOn: @NO, PVHoursKeyStart: @480, PVHoursKeyEnd: @1050, PVHoursKeyDays: @[ @2, @3, @4, @5, @6, @7 ] }];
 }
 + (UIViewController *)catalogControllerPicking:(BOOL)picking { PVCatalogController *c = [PVCatalogController new]; c.picking = picking; return c; }
 + (UIViewController *)catalogControllerForThread:(NSString *)thread group:(BOOL)group {

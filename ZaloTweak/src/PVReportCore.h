@@ -11,6 +11,21 @@ static inline NSString *PVLogTail(NSString *log, NSUInteger most) {
     return line.location == NSNotFound ? [log substringFromIndex:[log rangeOfComposedCharacterSequenceAtIndex:log.length - most].location]
                                        : [log substringFromIndex:NSMaxRange(line)];
 }
+// Reserve a little space for recent AI, reply and call events if screen or push logs crowd them out.
+// Input has already passed the allowlist, redaction and time limit.
+static inline NSString *PVReportEvents(NSString *safe) {
+    if (safe.length <= 55000) return safe ?: @"";
+    NSString *tail = PVLogTail(safe, 50000);
+    NSString *earlier = [safe substringToIndex:safe.length - tail.length];
+    NSMutableString *important = [NSMutableString string];
+    [earlier enumerateLinesUsingBlock:^(NSString *line, BOOL *stop) {
+        if ([line containsString:@" ai: "] || [line containsString:@" reply: "] || [line containsString:@" call: "])
+            [important appendFormat:@"%@\n", line];
+    }];
+    NSString *extra = PVLogTail(important, 5000);
+    return [extra stringByAppendingString:tail];
+}
+
 // "  nút UIButton 5,569 45x45 nền=… gọi=A.b: …": the class and what it calls.
 static inline NSString *PVButtonKind(NSString *line) {
     NSArray<NSString *> *parts = [line componentsSeparatedByString:@" "];

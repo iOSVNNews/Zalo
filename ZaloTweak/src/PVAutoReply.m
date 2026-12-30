@@ -10,6 +10,7 @@
 #import "PVOwnCall.h"
 #import "PVAutoReply.h"
 #import "PVReply.h"
+#import "PVSchedule.h"
 #import "PVAI.h"
 #import "PVBizPlus.h"
 #import "PVBook.h"
@@ -73,7 +74,6 @@ static id PVGet(id obj, NSString *key) {
     [NSUserDefaults.standardUserDefaults registerDefaults:@{
         PVReplyKeyEnabled : @NO,
         PVReplyKeyAlways : @NO,
-        PVNotifyKeyBackground : @NO,
         PVReplyKeyCooldown : @120,
         PVReplyKeyAway : @"Chào bạn, mình đang bận và sẽ trả lời sớm nhất có thể nhé.",
         PVReplyKeyRules : @[
@@ -104,11 +104,15 @@ static id PVGet(id obj, NSString *key) {
     [nc addObserver:self selector:@selector(interrupted:) name:AVAudioSessionInterruptionNotification object:nil];
 }
 
-- (BOOL)enabled { return [NSUserDefaults.standardUserDefaults boolForKey:PVReplyKeyEnabled]; }
+- (BOOL)enabled { return [NSUserDefaults.standardUserDefaults boolForKey:PVReplyKeyEnabled] && !PVBizResting(); }
 - (BOOL)notifies { return [NSUserDefaults.standardUserDefaults boolForKey:PVNotifyKeyBackground]; }
 /// Zalo has to stay alive in the background for auto-reply or for local banners.
 /// Token registration alone does not confirm VNG APNs delivery to a re-signed IPA.
-- (BOOL)keepAlive { return self.enabled || self.notifies; }
+- (BOOL)backgroundRequested {
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    return PVWantsBackground([d objectForKey:PVNotifyKeyBackground], [d boolForKey:PVReplyKeyEnabled]);
+}
+- (BOOL)keepAlive { return self.backgroundRequested && !PVBizResting(); }
 - (BOOL)always { return [NSUserDefaults.standardUserDefaults boolForKey:PVReplyKeyAlways]; }
 - (BOOL)shouldStayQuiet { return UIApplication.sharedApplication.applicationState == UIApplicationStateActive && !self.always; }
 - (NSArray<NSString *> *)recentLog { return [_log copy]; }
@@ -289,10 +293,10 @@ static PVPushState pushState(void) {
 + (NSString *)pushFaultWords { return PVPushWords(self.pushFault); }
 + (NSString *)pushReport {
     PVPushState s = pushState();
-    return [NSString stringWithFormat:@"quyền đẩy của chứng chỉ: %@\ntên gói gốc: %@\nđăng ký với Apple: %@\nquyền thông báo: %@\ntin tới lúc đóng app: %lu\ngiữ chạy nền: %@\nchỗ hỏng: %@\n",
+    return [NSString stringWithFormat:@"quyền đẩy của chứng chỉ: %@\ntên gói gốc: %@\nđăng ký với Apple: %@\nquyền thông báo: %@\ntin tới lúc đóng app: %lu\ngiữ chạy nền: %@\ntự trả lời=%d, giữ nền đã chọn=%d, giờ nghỉ=%d, giữ âm thanh=%d\nchỗ hỏng: %@\n",
         !s.knowsRights ? @"chưa rõ" : [@[ @"production", @"development" ] containsObject:gApsRight ?: @""] ? gApsRight : @"KHÔNG CÓ",
         [NSBundle.mainBundle.bundleIdentifier isEqualToString:PVPushName] ? @"có" : @"KHÔNG", gTokenOK ? @"có" : gTokenFailed ? @"LỖI" : @"chưa", s.allowed ? @"có" : @"TẮT", s.missed,
-        PVAutoReply.shared.keepAlive ? @"bật" : @"tắt", self.pushFault ?: @"không thấy"];
+        PVAutoReply.shared.keepAlive ? @"bật" : @"tắt", [NSUserDefaults.standardUserDefaults boolForKey:PVReplyKeyEnabled], PVAutoReply.shared.backgroundRequested, PVBizResting(), PVAutoReply.shared.holdsAudio, self.pushFault ?: @"không thấy"];
 }
 // Messages fetched on opening that came after Zalo was last left. With a first sign-in the whole
 // history comes down: older than that, it does not count.
@@ -315,13 +319,13 @@ static void notePushMissed(id chat) {
 - (void)offerAwake {
     static BOOL waiting;
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
-    if (waiting || self.keepAlive || [d boolForKey:kPushAsked]) return;
+    if (waiting || self.backgroundRequested || PVBizResting() || [d boolForKey:kPushAsked]) return;
     waiting = YES;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 9 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         waiting = NO;
         NSString *fault = PVAutoReply.pushFault;
         UIViewController *top = PVBizTop();
-        if (!fault || [fault isEqualToString:@"off"] || self.keepAlive || !PVAntiRecall.shared.myUid.length || [self inCall] || !top.view.window ||
+        if (!fault || [fault isEqualToString:@"off"] || self.backgroundRequested || PVBizResting() || !PVAntiRecall.shared.myUid.length || [self inCall] || !top.view.window ||
             [top isKindOfClass:UIAlertController.class] || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
         [d setBool:YES forKey:kPushAsked];
         PVLog(@"push: fault %@", fault);
@@ -541,7 +545,8 @@ static BOOL PVIsGenericPushBody(NSString *body) { return PVIsGenericNotice(body)
 // the caller, whose phone goes on ringing.
 - (void)tellNetworkTheTruth:(NSString *)why {
     if (!NSThread.isMainThread) { dispatch_async(dispatch_get_main_queue(), ^{ [self tellNetworkTheTruth:why]; }); return; }
-    if (!self.keepsSocket || UIApplication.sharedApplication.applicationState == UIApplicationStateActive) return;
+    if (_honest || UIApplication.sharedApplication.applicationState == UIApplicationStateActive) return;
+    if (![why isEqualToString:@"rest"] && !self.keepAlive) return;
     // The server would turn to Apple's notifications. Where those do not arrive, the connection is all there is.
     NSString *fault = [why isEqualToString:@"call coming"] ? PVAutoReply.pushFault : nil;
     if (fault && ![fault isEqualToString:@"off"]) return;
@@ -659,7 +664,16 @@ static BOOL PVIsGenericPushBody(NSString *body) { return PVIsGenericNotice(body)
     });
     // Whatever stops it (a voice message, another app), start again before iOS freezes Zalo.
     if (!_watch) _watch = [NSTimer scheduledTimerWithTimeInterval:4 repeats:YES block:^(NSTimer *t) {
-        if (UIApplication.sharedApplication.applicationState != UIApplicationStateBackground || !self.keepAlive) return;
+        if (UIApplication.sharedApplication.applicationState != UIApplicationStateBackground) return;
+        if (!self.keepAlive) {
+            // The connection may have been kept in foreground mode before the schedule changed.
+            [t invalidate]; self->_watch = nil;
+            PVUNoticeAwake(NO);
+            [self tellNetworkTheTruth:@"rest"];
+            [self stopSilence];
+            [NSUserDefaults.standardUserDefaults setObject:NSUUID.UUID.UUIDString forKey:@"pvar.cancelled"];
+            return;
+        }
         NSDate *before = self->_ticked;
         self->_ticked = NSDate.date;
         if ([self inCall]) { self->_mute = 0; return; }
@@ -874,7 +888,7 @@ static BOOL PVZaloMuted(NSString *thread, BOOL group, id chat) {
             NSString *name = PVGet(chat, @"displayname");
             if (![name isKindOfClass:NSString.class]) name = @"";
             PVReplySend([PVBook.shared fill:reply[@"text"] name:name], reply[@"files"], thread, NO, ^BOOL {
-                return self.enabled && [generation isEqual:([defaults stringForKey:@"pvar.cancelled"] ?: @"")] && ![self shouldStayQuiet];
+                return self.enabled && [generation isEqual:([defaults stringForKey:@"pvar.cancelled"] ?: @"")] && ![self shouldStayQuiet] && !PVBizInWorkingHours();
             }, ^(NSInteger sent, NSInteger of) {
                 if (sent) { [self note:[NSString stringWithFormat:of > sent ? @"đã trả lời %@, còn %ld mục không gửi được" : @"đã trả lời %@", name.length ? name : thread, (long)(of - sent)]]; return; }
                 [self note:@"  không gửi được"];

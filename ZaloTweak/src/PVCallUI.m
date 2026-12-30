@@ -42,7 +42,7 @@
 #import "PVUtility.h"
 #import "PVHelp.h"
 
-NSString *PVVersion(void) { return @"3.37.10"; }
+NSString *PVVersion(void) { return @"3.37.11"; }
 #import <AVKit/AVKit.h>
 #import <AVFoundation/AVFoundation.h>
 
@@ -147,7 +147,7 @@ static void PVStopReply(void) {
 }
 void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Bật tự trả lời?"
-        message:@"Tài khoản cá nhân tự động gửi tin là trái điều khoản của Zalo và có thể bị hạn chế hoặc khoá. Zalo phải chạy nền (không vuốt tắt) và sẽ hao pin hơn."
+        message:@"Tài khoản cá nhân tự động gửi tin là trái điều khoản của Zalo và có thể bị hạn chế hoặc khoá. Nếu bạn chưa chọn, Zalỏ sẽ bật Giữ chạy nền để trả lời khi vắng và có thể tốn pin hơn. Nếu đã tắt giữ nền, hãy bật lại để trả lời khi iOS tạm dừng Zalo."
         preferredStyle:UIAlertControllerStyleAlert];
     void (^on)(BOOL) = ^(BOOL always) {
         [NSUserDefaults.standardUserDefaults setBool:YES forKey:PVReplyKeyEnabled];
@@ -428,7 +428,7 @@ void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
     return @[ @"Cài đặt", @"Trả lời theo từ khoá", @"Thử", @"Hoạt động gần đây" ][s];
 }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
-    if (s == 0) return @"Trả lời tin 1-1 ngay khi Zalo xuống nền (bấm nút Home hoặc vuốt về màn hình chính), không cần chờ. Đừng vuốt tắt Zalo trong đa nhiệm, khởi động lại máy cũng phải mở Zalo lại. Trong lúc đó bạn bè có thể thấy bạn đang hoạt động. Mỗi người một lần trong khoảng chờ, không trả lời nhóm. Hao pin hơn; nhạc ở app khác vẫn phát bình thường.";
+    if (s == 0) return @"Chỉ trả lời tin 1-1. Nếu tắt Giữ chạy nền, iOS có thể tạm dừng Zalo. Trong giờ nghỉ, cả trả lời theo mẫu và AI đều dừng. Sau khi khởi động lại máy, hãy mở lại Zalo.";
     if (s == 1) return @"Mỗi câu có từ khoá riêng, gửi kèm được ảnh, video, tệp và tắt riêng được. Một tin khớp nhiều câu thì chỉ gửi câu khớp sát nhất.";
     return nil;
 }
@@ -453,7 +453,7 @@ void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
         c.detailTextLabel.text = [self.d stringForKey:PVReplyKeyAway];
         c.imageView.image = PVTile(@"text.bubble.fill");
     } else if (ip.section == 0 && ip.row == 4) {
-        c.textLabel.text = @"Giờ làm việc";
+        c.textLabel.text = @"Giờ làm việc và giờ nghỉ";
         c.detailTextLabel.text = PVBizHoursSummary();
         c.imageView.image = PVTile(@"clock.fill");
         c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
@@ -662,7 +662,7 @@ NSString *PVSafeLog(void) {
     NSString *ext = grp ? PVLogRead([grp.URLByDeletingLastPathComponent URLByAppendingPathComponent:@"zalopv-compat.log"]) : nil;
     if (ext.length) raw = [(raw ?: @"") stringByAppendingString:ext];
     // What happened comes first and what the screens look like last: a report has an end.
-    NSString *log = PVLogTail(PVLessOfIt(PVPublicDiagnostics(raw)), 55000), *look = PVXUIDump();
+    NSString *log = PVReportEvents(PVLessOfIt(PVPublicDiagnostics(raw))), *look = PVXUIDump();
     if (look.length > 20000) look = [look substringToIndex:[look rangeOfComposedCharacterSequenceAtIndex:20000].location];
     return [@[ log, PVUNoticeReport(), look, PVXButtonDump() ] componentsJoinedByString:@""];
 }
@@ -715,8 +715,9 @@ NSString *PVSafeLog(void) {
         [PVMenuItem toggle:@"Gọi Zalo không lẫn Messenger" symbol:@"phone.arrow.down.left.fill" tone:PVToneGreen detail:PVCallsShareName() ? @"Đang mở Zalo thì đổ chuông trong app, ngoài ra dùng màn hình gọi của iPhone" : @"Máy này không cần: Zalo ký tên riêng" isOn:^BOOL{ return PVCallsShareName() && (![d objectForKey:PVOwnCallsKey] || [d boolForKey:PVOwnCallsKey]); } flip:^(BOOL on) {
             [d setBool:on forKey:PVOwnCallsKey];
         }],
-        [PVMenuItem toggle:@"Giữ chạy nền (tốn pin)" symbol:@"moon.zzz.fill" tone:PVToneTeal detail:nil isOn:^BOOL{ return [d boolForKey:PVNotifyKeyBackground]; } flip:^(BOOL on) {
+        [PVMenuItem toggle:@"Giữ chạy nền (tốn pin)" symbol:@"moon.zzz.fill" tone:PVToneTeal detail:PVBizResting() ? @"Đang nghỉ" : nil isOn:^BOOL{ return PVAutoReply.shared.backgroundRequested; } flip:^(BOOL on) {
             [d setBool:on forKey:PVNotifyKeyBackground];
+            if (!on && [d boolForKey:PVReplyKeyEnabled]) [PVBookUI toast:@"Đã tắt giữ nền. Tự trả lời sẽ dừng khi iOS tạm dừng Zalo"];
             if (on) [UNUserNotificationCenter.currentNotificationCenter requestAuthorizationWithOptions:UNAuthorizationOptionAlert | UNAuthorizationOptionSound | UNAuthorizationOptionBadge completionHandler:^(BOOL g, NSError *e) {
                 [PVAutoReply checkPermission];
             }];
@@ -779,7 +780,7 @@ static NSString *PVCount(NSUInteger n, NSString *unit) { return n ? [NSString st
     if (news.count) [all insertObject:[PVMenuSection title:nil style:PVMenuRows items:news footer:nil] atIndex:0];
     NSString *fault = PVAutoReply.pushFault;
     BOOL off = [fault isEqualToString:@"off"];
-    if (fault && (off || !PVAutoReply.shared.keepAlive)) {
+    if (fault && (off || (!PVAutoReply.shared.backgroundRequested && !PVBizResting()))) {
         PVMenuItem *row = [PVMenuItem row:off ? @"Thông báo đang tắt" : @"Đóng Zalo là không có thông báo" symbol:@"bell.slash.fill" tone:PVToneRed value:nil tap:^(__unused UIView *from) {
             if (off) { [UIApplication.sharedApplication openURL:[NSURL URLWithString:UIApplicationOpenSettingsURLString] options:@{} completionHandler:nil]; return; }
             [NSUserDefaults.standardUserDefaults setBool:YES forKey:PVNotifyKeyBackground];

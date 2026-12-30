@@ -874,6 +874,8 @@ void PVAILearnFromChat(void) {
 static NSString *whyQuiet(void) {
     if (!PVAIAlone()) return @"Mục \"AI tự trả lời khách\" đang tắt.";
     if (![prefs() boolForKey:PVReplyKeyEnabled]) return @"Mục \"Tự trả lời\" ở menu chính đang tắt. Bật nó thì AI mới chạy.";
+    if (PVBizResting()) return @"Đang trong giờ nghỉ. Zalỏ tạm dừng tự trả lời và giữ nền.";
+    if (!PVAutoReply.shared.backgroundRequested && ![prefs() boolForKey:PVReplyKeyAlways]) return @"Giữ chạy nền đang tắt. AI chỉ trả lời khi Zalo còn hoạt động ở nền.";
     if (PVBizInWorkingHours()) return @"Đang trong giờ làm việc bạn đặt, nên máy để bạn tự trả lời.";
     if (gTrouble && -gTroubleAt.timeIntervalSinceNow < 1800)
         return [NSString stringWithFormat:@"Lần hỏi AI lúc %@ không được: %@.", [NSDateFormatter localizedStringFromDate:gTroubleAt dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterShortStyle], gTrouble];
@@ -929,7 +931,7 @@ static NSString *whenQuiet(void) {
         NSString *pick = PVAIPick(who, names);
         PVMenuItem *own = [PVMenuItem row:@"Tự gõ tên model" symbol:@"keyboard" tone:PVToneGray value:nil tap:^(UIView *v) { if (weak) type(weak, @"Tên model", nil, model(), nil, NO, take); }];
         own.leaves = NO;
-        if (trouble) { [PVBookUI toast:trouble]; if (![who isEqual:@"other"]) return; }
+        if (trouble) [PVBookUI toast:trouble];  // Manual model selection still works without a model list.
         for (NSString *n in pick ? [@[ pick ] arrayByAddingObjectsFromArray:names] : names) {
             if (rows.count && [n isEqual:pick]) continue;
             PVMenuItem *row = [PVMenuItem row:n symbol:@"cpu" tone:PVToneBlue value:[n isEqual:model()] ? @"Đang dùng" : rows.count ? nil : @"Nên dùng" tap:^(UIView *v) { take(n); }];
@@ -1027,7 +1029,14 @@ static NSString *whenQuiet(void) {
     }
     [all addObject:[PVMenuSection title:@"Kết nối" style:PVMenuRows items:link footer:byPlan() ? @"Tính vào mức dùng có sẵn của gói ChatGPT, không mất thêm tiền API. Đặt giới hạn cho Zalỏ trong Cài đặt ChatGPT. iOSVN không thấy tài khoản và tin nhắn."
         : byShare() ? @"Claude và Gemini chưa cho app khác dùng gói đăng ký của bạn, nên Zalỏ không đăng nhập hộ được. Cách này dùng chính app của họ. Không tự trả lời khách được." : @"Chi phí tính vào tài khoản AI của bạn. iOSVN không thấy key và tin nhắn."]];
-    if (!connected()) return all;
+    if (!connected()) {
+        NSString *hint = !who ? @"Chọn nhà cung cấp AI để bắt đầu." : byPlan() ? @"Đăng nhập ChatGPT để tiếp tục." :
+            !base().length ? @"Nhập địa chỉ máy chủ trước khi chọn model." : @"Chưa có API key. Hãy kết nối tài khoản ở trên.";
+        [all addObject:[PVMenuSection title:@"Tình trạng" style:PVMenuRows items:@[
+            row(@"Chưa kết nối", @"exclamationmark.circle.fill", PVToneOrange, nil, ^(UIView *v) { [PVBookUI toast:hint]; })
+        ] footer:hint]];
+        return all;
+    }
     [all addObject:[PVMenuSection title:@"AI cần biết" style:PVMenuRows items:@[
         row(@"Thông tin shop", @"storefront.fill", PVToneOrange, [prefs() stringForKey:kShop].length ? @"Đã ghi" : @"Chưa có", ^(UIView *v) { [weak write:kShop title:@"Thông tin shop" hint:@"Ghi bảng giá, địa chỉ, giờ mở cửa, phí giao, đổi trả, bảo hành, số tài khoản… Câu nào khách hay hỏi thì ghi vào. AI chỉ nói những gì có ở đây, trong Sản phẩm, Mẫu trả lời và câu đã nhớ."]; }),
         row(@"Xưng hô và giọng văn", @"textformat", PVTonePink, [prefs() stringForKey:kTone].length ? @"Đã ghi" : nil, ^(UIView *v) { [weak write:kTone title:@"Xưng hô và giọng văn" hint:@"Ví dụ: Xưng em, gọi khách là anh chị. Ngắn gọn, thân thiện, mở đầu bằng Dạ."]; }),

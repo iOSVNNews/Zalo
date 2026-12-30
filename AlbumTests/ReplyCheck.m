@@ -2,12 +2,20 @@
 //
 // Which automatic answer a message gets, and which names on Google Drive are taken. AlbumTests/remote.sh runs it.
 #import "PVReplyCore.h"
+#import "PVSchedule.h"
 #import "PVDriveCore.h"
 static int bad, all;
 #define CHECK(x) do { all++; if (!(x)) { bad++; printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)
 static NSString *say(NSArray *rules, NSString *text) { return PVReplyFind(rules, text)[@"text"]; }
 int main(void) {
     @autoreleasepool {
+        CHECK(!PVRestAt(1319, 1320, 360) && PVRestAt(1320, 1320, 360));
+        CHECK(PVRestAt(1439, 1320, 360) && PVRestAt(0, 1320, 360));
+        CHECK(PVRestAt(359, 1320, 360) && !PVRestAt(360, 1320, 360));
+        CHECK(PVRestAt(600, 600, 720) && !PVRestAt(720, 600, 720));
+        CHECK(PVRestAt(42, 0, 0) && !PVRestAt(42, -1, 0));
+        CHECK(!PVWantsBackground(nil, NO) && PVWantsBackground(nil, YES));
+        CHECK(!PVWantsBackground(@NO, YES) && PVWantsBackground(@YES, NO));
         NSArray *old = @[ @{ @"keywords": @"giá, bao nhiêu, bn", @"text": @"A" }, @{ @"keywords": @"ship, phí giao", @"text": @"B" } ];   // as written by earlier builds
         CHECK([say(old, @"Shop ơi áo này GIA sao?") isEqual:@"A"]);
         CHECK([say(old, @"phi giao bao nhiêu") isEqual:@"A"]);           // the longer keyword

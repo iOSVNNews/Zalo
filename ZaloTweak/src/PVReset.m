@@ -13,7 +13,7 @@ static NSArray<NSString *> *keys(void) {
     static NSArray *all; static dispatch_once_t once;
     dispatch_once(&once, ^{ all = @[
         @"pvrc.enabled", @"pvrc.comments", @"pvads.block", @"pvmedia.save", @"pvmedia.original", @"pvstory.anon", @"pvlink.safari", @"pv.photo.full", @"pv.photo.albumfiles",
-        @"pvar.enabled", @"pvar.always", @"pvar.onlyrules", @"pvar.cooldown", @"pvai.auto", @"pvai.book", @"pvai.notell", @"pvai.nolearn", @"pvai.nomenu", @"pvbiz.hours.on", @"pvbiz.hours.start", @"pvbiz.hours.end", @"pvbiz.hours.days",
+        @"pvar.enabled", @"pvar.always", @"pvar.onlyrules", @"pvar.cooldown", @"pvai.auto", @"pvai.book", @"pvai.notell", @"pvai.nolearn", @"pvai.nomenu", @"pvbiz.hours.on", @"pvbiz.hours.start", @"pvbiz.hours.end", @"pvbiz.hours.days", @"pvbiz.rest.on", @"pvbiz.rest.start", @"pvbiz.rest.end",
         @"pvbiz.floatbutton", @"pvbiz.quickbutton", @"pvbiz.floatpos",
         @"pvcr.enabled", @"pvcr.outgoing", @"pvcr.video", @"pvcr.button", @"pvcall.own", @"pvnotify.awake",
         @"pvu.nodelivered", @"pvu.hidelist", @"pvu.awake", @"pvu.seconds", @"pvu.tapcopy", @"pvu.msgsound",

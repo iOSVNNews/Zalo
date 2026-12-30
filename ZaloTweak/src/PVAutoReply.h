@@ -23,6 +23,7 @@ extern NSString *const PVReplyKeyAlways;   // BOOL, reply even while Zalo is ope
 - (void)start;
 /// YES while auto-reply needs Zalo's connection kept open in the background.
 @property (nonatomic, readonly) BOOL keepsSocket;
+@property (nonatomic, readonly) BOOL backgroundRequested;
 @property (nonatomic, readonly) BOOL keepAlive;   // Zalo is kept running in the background, for replies or for notices
 /// Lets Zalo report the background it was kept from reporting. Any thread.
 - (void)tellNetworkTheTruth:(NSString *)why;
