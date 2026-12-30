@@ -1,14 +1,14 @@
 {
   "app": "zalo",
-  "so": 10,
+  "so": 11,
   "ban_moi": {
-    "ban": "3.37.9",
+    "ban": "3.37.11",
     "moi": [
-      "Tiếng bíp báo ghi âm cuộc gọi nhỏ hơn nhiều",
-      "Báo rõ vì sao không có thông báo khi đóng Zalo",
-      "Khoá máy vẫn nghe được cuộc gọi Zalo"
+      "Nâng lên Zalo 270101, giữ nền gốc cho mục ghim và nhắc hẹn",
+      "Thêm giờ nghỉ hằng ngày cho tự trả lời và giữ chạy nền",
+      "Tôn trọng lựa chọn tắt giữ nền, hỗ trợ nhập tên model AI khi không tải được danh sách"
     ],
-    "link": "https://github.com/iOSVNNews/Zalo/releases"
+    "link": "https://github.com/iOSVNNews/Zalo/releases/tag/v3.37.11"
   },
   "thong_bao": null,
   "bao_loi": "https://v.iosvn.com.vn/bao-loi",
