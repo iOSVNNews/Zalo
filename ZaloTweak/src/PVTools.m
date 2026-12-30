@@ -5,6 +5,8 @@
 #import "PVLunar.h"
 #import "PVMenu.h"
 #import "PVBookUI.h"
+#import "PVDesk.h"
+#import "PVListen.h"
 #import "PVKeep.h"
 #import "PVCallGuard.h"
 #import "PVRecorder.h"
@@ -41,7 +43,7 @@ NSArray *PVVoiceMenu(NSArray *items, id chat) {
     Class ink = NSClassFromString(@"ZDSColor");
     id word = ask(ink, @"text_primary"), blue = ask(ink, @"accent_green_icon");
     if (!word || !blue) return items;
-    NSDictionary *look = @{ @"setText:": @"Lưu tin thoại", @"setIconImage:": [UIImage systemImageNamed:@"square.and.arrow.down"] ?: [UIImage new], @"setTextColor:": word, @"setIconColor:": blue,
+    NSDictionary *look = @{ @"setText:": PVDeskOn(@"voice") ? @"Nghe nhanh / Lưu" : @"Lưu tin thoại", @"setIconImage:": [UIImage systemImageNamed:@"square.and.arrow.down"] ?: [UIImage new], @"setTextColor:": word, @"setIconColor:": blue,
                             @"setDisabledTextColor:": ask(ink, @"text_disabled") ?: word, @"setDisabledIconColor:": ask(ink, @"icon_disabled") ?: blue };
     SEL number = NSSelectorFromString(@"setMenuType:");
     if (![item respondsToSelector:number]) return items;
@@ -52,7 +54,7 @@ NSArray *PVVoiceMenu(NSArray *items, id chat) {
     [menu insertObject:item atIndex:MIN((NSUInteger)3, menu.count)];
     return menu;
 }
-void PVVoiceExport(id chat) {
+static void takeVoice(id chat, BOOL listen) {
     NSDictionary *media = [PVKeep describe:chat];
     if (![media[@"kind"] isEqualToString:@"voice"]) { [PVBookUI toast:@"Không đọc được tin thoại này"]; return; }
     id sent = ask(chat, @"createdate");
@@ -64,6 +66,10 @@ void PVVoiceExport(id chat) {
         PVLog(@"voice: export ok=%d", file != nil);
         if (!file) { [PVBookUI toast:@"Tin thoại này đã hết hạn hoặc chưa tải được. Nghe thử một lần rồi lưu lại"]; return; }
         UIViewController *top = PVBizTop();
+        if (listen) {
+            PVListen *p=[[PVListen alloc] initWithFile:file name:@"Tin thoại" date:[sent isKindOfClass:NSDate.class]?sent:NSDate.date canPlay:^BOOL{ return !PVRecorder.shared.recording; }];
+            p.temporaryVoice=file; [top presentViewController:p animated:YES completion:nil]; return;
+        }
         UIActivityViewController *s = [[UIActivityViewController alloc] initWithActivityItems:@[ file ] applicationActivities:nil];
         s.popoverPresentationController.sourceView = top.view;
         s.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(top.view.bounds), CGRectGetMaxY(top.view.bounds) - 80, 1, 1);
@@ -71,6 +77,13 @@ void PVVoiceExport(id chat) {
         [top presentViewController:s animated:YES completion:nil];
         if ([file.pathExtension isEqualToString:@"amr"]) [PVBookUI toast:@"Tin thoại kiểu cũ (AMR): cần VLC để nghe tệp này"];
     }];
+}
+
+void PVVoiceExport(id chat) {
+    if (!PVDeskOn(@"voice")) { takeVoice(chat, NO); return; }
+    PVMenuItem *play=[PVMenuItem row:@"Nghe và chọn tốc độ" symbol:@"play.circle" tone:PVToneBlue value:nil tap:^(__unused UIView *v){ takeVoice(chat,YES); }];
+    PVMenuItem *save=[PVMenuItem row:@"Lưu hoặc chia sẻ" symbol:@"square.and.arrow.up" tone:PVToneGreen value:nil tap:^(__unused UIView *v){ takeVoice(chat,NO); }];
+    PVMenuPresent(PVBizTop(),@"Tin thoại",@[ [PVMenuSection title:nil style:PVMenuRows items:@[play,save] footer:@"Tốc độ được nhớ cho lần nghe sau."] ]);
 }
 
 #pragma mark - Screenshots of a profile photo

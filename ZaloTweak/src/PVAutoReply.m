@@ -185,7 +185,7 @@ extern CFTypeRef SecTaskCopyValueForEntitlement(PVSecTaskRef task, CFStringRef e
     NSArray *modes = NSBundle.mainBundle.infoDictionary[@"UIBackgroundModes"];
     NSString *plugins = NSBundle.mainBundle.builtInPlugInsPath;
     NSString *nse = [plugins stringByAppendingPathComponent:@"NotificationServiceExtension.appex/NotificationServiceExtension"];
-    BOOL nsePresent = [NSFileManager.defaultManager fileExistsAtPath:nse];
+    BOOL nsePresent = nse.length && [NSFileManager.defaultManager fileExistsAtPath:nse];
     BOOL nseCompat = NO;
     if (nsePresent) {
         NSData *head = [[NSFileHandle fileHandleForReadingAtPath:nse] readDataOfLength:65536];
@@ -291,6 +291,18 @@ static PVPushState pushState(void) {
 }
 + (NSString *)pushFault { return PVPushFault(gApsRight, NSBundle.mainBundle.bundleIdentifier, pushState()); }
 + (NSString *)pushFaultWords { return PVPushWords(self.pushFault); }
+// Only categorical results leave this class. Never expose a device token.
++ (NSArray<NSString *> *)pvPushSteps {
+    NSString *path = [NSBundle.mainBundle.builtInPlugInsPath stringByAppendingPathComponent:@"NotificationServiceExtension.appex"];
+    BOOL nse = path.length && [NSFileManager.defaultManager fileExistsAtPath:path];
+    BOOL shared = PVUSharedAvailable();
+    return @[
+        !gKnowsRights ? @"Chưa đọc được quyền" : [gApsRight isEqual:@"production"] ? @"Có quyền nhận Push" : gApsRight.length ? @"Quyền thử nghiệm" : @"Thiếu quyền nhận Push",
+        gTokenOK ? @"Đã đăng ký" : gTokenFailed ? @"Đăng ký lỗi" : @"Đang chờ",
+        [NSBundle.mainBundle.bundleIdentifier isEqual:PVPushName] ? @"Mã gói gốc" : @"Mã gói khác",
+        [NSString stringWithFormat:@"Tiện ích %@ · App Group %@", nse ? @"có" : @"thiếu", shared ? @"có" : @"thiếu"]
+    ];
+}
 + (NSString *)pushReport {
     PVPushState s = pushState();
     return [NSString stringWithFormat:@"quyền đẩy của chứng chỉ: %@\ntên gói gốc: %@\nđăng ký với Apple: %@\nquyền thông báo: %@\ntin tới lúc đóng app: %lu\ngiữ chạy nền: %@\ntự trả lời=%d, giữ nền đã chọn=%d, giờ nghỉ=%d, giữ âm thanh=%d\nchỗ hỏng: %@\n",

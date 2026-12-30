@@ -33,6 +33,7 @@
 #import "PVAI.h"
 #import "PVBook.h"
 #import "PVBookUI.h"
+#import "PVDesk.h"
 #import "PVAntiRecall.h"
 #import "PVMedia.h"
 #import "PVAlbum.h"
@@ -42,7 +43,7 @@
 #import "PVUtility.h"
 #import "PVHelp.h"
 
-NSString *PVVersion(void) { return @"3.37.12"; }
+NSString *PVVersion(void) { return @"3.37.13"; }
 #import <AVKit/AVKit.h>
 #import <AVFoundation/AVFoundation.h>
 
@@ -752,6 +753,8 @@ static NSString *PVCount(NSUInteger n, NSString *unit) { return n ? [NSString st
                 [weak dismissViewControllerAnimated:YES completion:^{ if (open) [PVVoice offerFrom:open]; }];
             }] atIndex:0];
         }
+        PVMenuItem *pin=PVDeskPin(thread,group,chatName);
+        if (pin) [now addObject:pin];
         NSString *verb = group ? nil : PVOAVerb(thread), *oa = thread, *oaName = chatName;
         if (verb) [now insertObject:[PVMenuItem row:verb symbol:@"nosign" tone:PVToneRed value:nil tap:^(UIView *from) {
             [weak dismissViewControllerAnimated:YES completion:^{ PVOAFlip(oa, oaName); }];
@@ -811,15 +814,14 @@ static NSString *PVCount(NSUInteger n, NSString *unit) { return n ? [NSString st
         go(@"Tải ảnh, video, Story", @"arrow.down.circle.fill", PVToneGreen, PVCount(PVMedia.shared.recentVideos.count, @"video"), ^{ return [PVMedia videosController]; }),
     ] footer:nil]];
     [all addObject:[PVMenuSection title:@"Giao diện" style:PVMenuRows items:@[
+        go(@"Công cụ và riêng tư", @"slider.horizontal.3", PVToneTeal, nil, ^{ return PVDeskPage([weak tiles]); }),
         go(@"Hình nền và kính", @"photo.fill", PVToneBlue, nil, ^{ return PVXLookController(); }),
         go(@"Phông chữ và cỡ chữ", @"textformat.size", PVTonePink, PVFontCurrentName(), ^{ return PVFontPicker(); }),
         go(@"Nhạc chuông và cuộc gọi", @"music.note", PVTonePurple, nil, ^{ return PVStyleController(); }),
     ] footer:nil]];
-    PVMenuItem *test = [PVMenuItem row:@"Gửi thử một thông báo" symbol:@"bell.fill" tone:PVToneTeal value:nil tap:^(UIView *from) {
-        [PVAutoReply sendTestNotification:^(NSString *msg, BOOL ok) { [PVBookUI toast:msg]; }];
-    }];
+    PVMenuItem *test = go(@"Kiểm tra thông báo", @"bell.fill", PVToneTeal, @"5 bước", ^{ return PVPushPage(); });
     PVMenuItem *log = [PVMenuItem row:@"Xuất nhật ký lỗi" symbol:@"doc.text.magnifyingglass" tone:PVToneGray value:nil tap:^(UIView *from) { [weak exportLog:from]; }];
-    test.leaves = log.leaves = NO;
+    log.leaves = NO;
     [all addObject:[PVMenuSection title:@"Riêng tư và dữ liệu" style:PVMenuRows items:@[
         go(@"Riêng tư", @"lock.fill", PVTonePurple, nil, ^{ return PVXPrivacyController(); }),
         go(@"Quảng cáo từ OA", @"nosign", PVToneRed, nil, ^{ return PVOAController(); }),

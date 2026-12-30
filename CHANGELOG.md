@@ -1,5 +1,13 @@
 # Các bản Zalỏ
 
+## Bản thử 3.37.13
+
+- Chỉ để một trình phát nhạc chuông tùy chỉnh hoạt động khi có cuộc gọi đến. Hủy phát dự phòng khi chuyển trạng thái cuộc gọi.
+- Kiểm tra thông báo theo năm bước, thanh chat ghim, mẫu kèm ảnh QR và thanh soạn tin có thể sắp xếp.
+- Lọc công tắc, tạm dừng giao diện mới, tách tùy chọn che ảnh, tên và tin gần nhất. Khóa màn hình sổ khách và kho ghi âm bằng xác thực iPhone.
+- Điều chỉnh tốc độ khi nghe tin thoại, cỡ chữ tin nhắn, nền bong bóng kính và tự thu thanh tab.
+- Nhớ ngôn ngữ nhận từng chat, xem lại bản dịch trước khi chèn. Không tự gửi tin.
+
 ## Bản thử 3.37.12
 
 - Bỏ qua bước khởi động trước tiện ích thông báo khi không có vùng dùng chung. Bỏ qua thông tin phông chữ sai định dạng khi mở app.

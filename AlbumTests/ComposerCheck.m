@@ -281,3 +281,6 @@ extern void keepCheck(void (^done)(NSString *wrong));
 }
 @end
 int main(int argc,char **argv) { @autoreleasepool { return UIApplicationMain(argc,argv,nil,NSStringFromClass(CheckApp.class)); } }
+
+// The isolated glass fixture has no app settings bundle.
+BOOL PVDeskOn(NSString *key) { return [NSUserDefaults.standardUserDefaults boolForKey:[@"pvdesk." stringByAppendingString:key]]; }

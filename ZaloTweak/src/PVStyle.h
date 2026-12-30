@@ -16,6 +16,7 @@ FOUNDATION_EXPORT void PVStyleStart(void);
 FOUNDATION_EXPORT NSURL *PVStyleReplaceSoundURL(NSURL *url);
 FOUNDATION_EXPORT NSURL *PVStyleReplaceBundleResource(NSString *name, NSString *ext);
 /// Zalo's replaced player starts: go on from where our own is. Returns the volume.
+FOUNDATION_EXPORT BOOL PVStyleIncomingPlayer(AVAudioPlayer *player);
 FOUNDATION_EXPORT float PVStyleTakeOver(AVAudioPlayer *next);
 /// Puts the chosen ringtone into what Zalo registers with iOS, so it also rings
 /// in the background and on the lock screen.

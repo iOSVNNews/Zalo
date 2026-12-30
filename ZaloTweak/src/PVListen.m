@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #import "PVListen.h"
+#import "PVDeskCore.h"
 #import <AVFoundation/AVFoundation.h>
 #import <math.h>
 #import <QuartzCore/QuartzCore.h>
@@ -177,6 +178,11 @@ static NSString *PVClock(NSTimeInterval t) {
     controls.distribution = UIStackViewDistributionFillEqually;
     UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[title,_detail,_wave,_slider,time,controls]];
     stack.axis = UILayoutConstraintAxisVertical; stack.spacing = 5;
+    UISegmentedControl *speed=[[UISegmentedControl alloc] initWithItems:@[@"1×",@"1.25×",@"1.5×",@"2×"]];
+    speed.accessibilityLabel=@"Tốc độ nghe";
+    speed.selectedSegmentIndex=[@[ @1,@1.25,@1.5,@2 ] indexOfObject:@(PVDeskRate([NSUserDefaults.standardUserDefaults floatForKey:@"pvdesk.rate"]))];
+    [speed addTarget:self action:@selector(changeSpeed:) forControlEvents:UIControlEventValueChanged];
+    [stack addArrangedSubview:speed];
     [stack setCustomSpacing:15 afterView:_detail];
     [stack setCustomSpacing:12 afterView:time];
     UIScrollView *scroll = [UIScrollView new];
@@ -214,6 +220,8 @@ static NSString *PVClock(NSTimeInterval t) {
             if (!player || player.duration <= 0 || !isfinite(player.duration)) {
                 owner->_detail.text = @"Không đọc được bản ghi này."; return;
             }
+            player.enableRate=YES;
+            player.rate=PVDeskRate([NSUserDefaults.standardUserDefaults floatForKey:@"pvdesk.rate"]);
             owner->_player = player; player.delegate = owner;
             owner->_slider.maximumValue = player.duration;
             owner->_slider.enabled = owner->_back.enabled = owner->_ahead.enabled = owner->_play.enabled = YES;
@@ -278,6 +286,12 @@ static NSString *PVClock(NSTimeInterval t) {
     _player.currentTime = _ended ? 0 : t;
     [self refresh];
 }
+- (void)changeSpeed:(UISegmentedControl *)bar {
+    if (bar.selectedSegmentIndex<0 || bar.selectedSegmentIndex>3) return;
+    float rate=[@[ @1,@1.25,@1.5,@2 ][bar.selectedSegmentIndex] floatValue];
+    [NSUserDefaults.standardUserDefaults setFloat:rate forKey:@"pvdesk.rate"];
+    _player.rate=rate;
+}
 - (void)skipBack { [self seek:(_ended ? _player.duration : _player.currentTime)-10]; }
 - (void)skipAhead { [self seek:(_ended ? _player.duration : _player.currentTime)+10]; }
 - (void)beginDrag {
@@ -322,5 +336,5 @@ static NSString *PVClock(NSTimeInterval t) {
     }
     _hasSession = NO;
 }
-- (void)dealloc { [_display invalidate]; [_player stop]; }
+- (void)dealloc { [_display invalidate]; [_player stop]; if (_temporaryVoice) [NSFileManager.defaultManager removeItemAtURL:_temporaryVoice error:nil]; }
 @end

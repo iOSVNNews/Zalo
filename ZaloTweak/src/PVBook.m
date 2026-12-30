@@ -332,7 +332,14 @@ static NSMutableDictionary *PVCleanCustomer(id raw) {
             NSString *text = PVCleanStr(t[@"text"], 4000), *title = PVCleanStr(t[@"title"], 80);
             if (!text.length || [texts containsObject:text]) continue;
             [texts addObject:text];
-            [_templates addObject:[@{ @"title": title.length ? title : @"Mẫu", @"text": text } mutableCopy]];
+            NSMutableDictionary *entry=[@{ @"title": title.length ? title : @"Mẫu", @"text": text } mutableCopy];
+            NSString *encoded=t[@"qrJPEG"];
+            if ([encoded isKindOfClass:NSString.class] && encoded.length<=700000) {
+                NSData *jpeg=[[NSData alloc] initWithBase64EncodedString:encoded options:0];
+                if (jpeg.length>=4 && jpeg.length<=524288 && ((const unsigned char *)jpeg.bytes)[0]==0xff &&
+                    ((const unsigned char *)jpeg.bytes)[1]==0xd8) entry[@"qrJPEG"]=encoded;
+            }
+            [_templates addObject:entry];
         }
     }
     if (![self persistBook]) {

@@ -49,6 +49,7 @@ static NSURL *sharedRoot(void) {
     if (docs.length && [mapped.path hasPrefix:docs]) return nil;   // private stand-in, not shared
     return mapped.URLByDeletingLastPathComponent;
 }
+BOOL PVUSharedAvailable(void) { return sharedRoot() != nil; }
 static NSURL *appSoundURL(void) {
     return [PVXWallURL().URLByDeletingLastPathComponent URLByAppendingPathComponent:@"message-sound.caf"];
 }
@@ -341,7 +342,7 @@ static char kMaskKey;
 void PVUMaskInboxCell(UIView *cell) {
     UIVisualEffectView *mask = objc_getAssociatedObject(cell, &kMaskKey);
     if (!on(PVUKeyHideList)) {
-        if (mask) { [mask removeFromSuperview]; objc_setAssociatedObject(cell, &kMaskKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+        if (mask) { cell.accessibilityElementsHidden = NO; [mask removeFromSuperview]; objc_setAssociatedObject(cell, &kMaskKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
         return;
     }
     UIView *host = [cell respondsToSelector:@selector(contentView)] ? [(UITableViewCell *)cell contentView] : cell;

@@ -1,12 +1,32 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Why no notifications arrive, and a report that keeps what matters. AlbumTests/remote.sh runs it.
 #import "PVPushCore.h"
+#import "PVDeskCore.h"
+#import "PVRingCore.h"
 #import "PVReportCore.h"
 static int bad, all;
 #define CHECK(x) do { all++; if (!(x)) { bad++; printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)
 #define IS(x, y) CHECK([(x) ?: @"" isEqualToString:y])
 int main(void) {
     @autoreleasepool {
+        for (int ios=0;ios<2;ios++) for (int own=0;own<2;own++) for (int busy=0;busy<2;busy++)
+            CHECK(PVRingCanStart(ios,own,busy)==(!busy && (own || !ios)));
+        CHECK(PVRingReplacement(@"/Library/PVAppearance/ring-ready-123.caf"));
+        CHECK(PVRingReplacement(@"/Library/PVAppearance/ring.mp3"));
+        CHECK(!PVRingReplacement(@"/Library/PVAppearance/wait-ready-123.caf"));
+        CHECK(!PVRingReplacement(@"/Documents/ring.mp3"));
+        CHECK(!PVRingReplacement(nil));
+        IS(PVDeskID(@"123",NO),@"u123"); IS(PVDeskID(@"g123",YES),@"g123");
+        CHECK(!PVDeskID(@"g123",NO)); CHECK(!PVDeskID(@"",YES)); CHECK(!PVDeskID(@"../12",YES));
+        CHECK(!PVDeskID((id)@123,YES)); CHECK(!PVDeskID(@"0",NO));
+        CHECK(PVDeskRate(1.5)==1.5); CHECK(PVDeskRate(20)==1); CHECK(PVDeskRate(0)==1);
+        NSArray *keys=@[@"a",@"b",@"c"], *saved=@[@"b",@"z",@"b",@"a"];
+        CHECK([PVDeskOrder(saved,keys) isEqual:(@[ @"b",@"a",@"c" ])]);
+        CHECK([PVDeskOrder(nil,keys) isEqual:keys]);
+        CHECK(PVDeskSameDraft(@"1",@"1",@"2",@"2",@"a",@"a"));
+        CHECK(!PVDeskSameDraft(@"1",@"2",@"2",@"2",@"a",@"a"));
+        CHECK(!PVDeskSameDraft(@"1",@"1",@"2",@"3",@"a",@"a"));
+        CHECK(!PVDeskSameDraft(@"1",@"1",@"2",@"2",@"a",@"b"));
         PVPushState fine = { .knowsRights = YES, .allowed = YES, .counts = YES, .received = 0, .missed = 0 }, s = fine;
         CHECK(!PVPushFault(@"production", PVPushName, fine));                       // just installed: nothing to say yet
         IS(PVPushFault(nil, PVPushName, fine), @"none");

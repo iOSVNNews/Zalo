@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #import "PVTile.h"
 #import "PVStyle.h"
+#import "PVRingCore.h"
+#ifndef PV_STYLE_DEMO
+#import "PVOwnCall.h"
+#endif
 #ifndef PV_STYLE_DEMO
 #import "PVUtility.h"
 #import "PVExtras.h"
@@ -252,6 +256,32 @@ static __weak AVAudioPlayer *gZaloWaiting;   // Zalo's own player, playing our w
 // the system to read it, which also works for a file the app stores.
 static id gZaloRing;
 static BOOL gSystemRings;
+static __weak AVAudioPlayer *incomingPlayer;
+static double reservedUntil;
+static BOOL viaSystem;
+static BOOL ringClaim(AVAudioPlayer *candidate) {
+    @synchronized (AVAudioPlayer.class) {
+        AVAudioPlayer *previous=incomingPlayer;
+        BOOL occupied=previous && (previous.isPlaying || reservedUntil>CACurrentMediaTime());
+        if (!PVRingCanStart(viaSystem, NO, occupied)) return NO;
+        incomingPlayer=candidate; reservedUntil=CACurrentMediaTime()+.4;
+        return YES;
+    }
+}
+static void ringRoute(BOOL system, BOOL stop) {
+    AVAudioPlayer *old=nil;
+    @synchronized (AVAudioPlayer.class) {
+        viaSystem=system;
+        if (system || stop) { old=incomingPlayer; incomingPlayer=nil; reservedUntil=0; }
+    }
+    [old stop];
+}
+BOOL PVStyleIncomingPlayer(AVAudioPlayer *player) {
+    if (!PVRingReplacement(player.url.path)) return YES;
+    if (!ringClaim(player)) return NO;
+    player.volume=PVStyleSetting(PVStyleVolume,0.8f,1.0f);
+    return YES;
+}
 static NSHashTable<CXProvider *> *gProviders;
 static NSURL *PVRingURL(id value) {
     if ([value isKindOfClass:NSURL.class]) return value;
@@ -477,6 +507,11 @@ static NSString *const PVPreviewChanged = @"PVStylePreviewChanged";
                 [self applyHiFiRingbackSession];
             }   // an incoming call: the session is iOS's to switch, the song just plays in it
             if (token != self.audition) return;
+            if (!preview && asset==PVRingtone && !ringClaim(player)) {
+                dispatch_async(dispatch_get_main_queue(),^{ if (token==self.audition) [self silence]; });
+                return;
+            }
+            if (token != self.audition) return;
             player.currentTime = 0;
             BOOL ok = [player play];
             dispatch_async(dispatch_get_main_queue(), ^{
@@ -673,9 +708,14 @@ static void mountCallArt(UIImageView *wall, UIView *host) {
         });
     }
     if (phase != PVConnected) {
-        // iOS is already ringing with the same song; a second one would echo.
-        BOOL skipDup = (phase == PVIncoming && gSystemRings) || (phase == PVOutgoing && gZaloWaiting.isPlaying);
-        if (!skipDup) [self play:(phase == PVIncoming ? PVRingtone : PVWaiting) preview:NO];
+        if (phase==PVIncoming) {
+            // Let the regular call player take the first turn. Invalidate on answer or replacement.
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,350*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+                if (ticket!=self.generation || self.phase!=PVIncoming || ![identifier isEqual:self.current]) return;
+                @synchronized (AVAudioPlayer.class) { if (viaSystem || incomingPlayer.isPlaying) return; }
+                [self play:PVRingtone preview:NO];
+            });
+        } else if (!gZaloWaiting.isPlaying) [self play:PVWaiting preview:NO];
     }
 }
 - (void)refresh {
@@ -686,6 +726,13 @@ static void mountCallArt(UIImageView *wall, UIView *host) {
         live = c; count++;
     }
     _blocked = count > 0;
+    if (count==1 && [_known containsObject:live.UUID] && !live.isOutgoing && !live.hasConnected && !live.isOnHold) {
+        BOOL inApp=NO;
+#ifndef PV_STYLE_DEMO
+        inApp=PVIsOwnCall(live);
+#endif
+        ringRoute(!PVRingCanStart(gSystemRings,inApp,NO), NO);
+    } else if (!count) ringRoute(NO, NO);
     if (count != 1 || live.isOnHold || ![_known containsObject:live.UUID] ||
         ![NSUserDefaults.standardUserDefaults boolForKey:PVStyleActive] ||
         UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
@@ -721,6 +768,8 @@ void PVStyleCallsChanged(CXCallObserver *calls, CXCall *changed) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,7*NSEC_PER_SEC),dispatch_get_main_queue(),^{
             if (engine.phase == PVIdle && !PVCallNear()) [engine preloadAudio];
         });
+    if ([engine.known containsObject:changed.UUID] && !changed.isOutgoing &&
+        (changed.hasEnded || changed.hasConnected || changed.isOnHold)) ringRoute(NO,YES);
     if (changed.hasEnded) [engine.known removeObject:changed.UUID];
     if (changed.hasEnded || changed.hasConnected || changed.isOnHold) [engine silence];
     [engine refresh];

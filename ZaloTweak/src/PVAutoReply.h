@@ -46,6 +46,7 @@ extern NSString *const PVReplyKeyAlways;   // BOOL, reply even while Zalo is ope
 + (NSString *)pushFault;
 /// The same for the owner, and for a report: no names, no words of anybody.
 + (NSString *)pushFaultWords;
++ (NSArray<NSString *> *)pvPushSteps;
 + (NSString *)pushReport;
 + (void)checkPermission;
 + (void)notePushToken:(BOOL)ok error:(NSError *)error;

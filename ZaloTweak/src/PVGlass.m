@@ -2,6 +2,7 @@
 // Copyright (C) 2026 iOSVN
 // SPDX-License-Identifier: GPL-3.0-or-later
 #import "PVGlass.h"
+#import "PVDesk.h"
 #import "PVInk.h"
 #import "PVExtras.h"
 #import "PVLog.h"
@@ -483,6 +484,8 @@ static PVGlassLook *PVAttachGlass(UIButton *b, UIView *cell) {
     g.kind = out ? PVGlassOutgoing : PVGlassIncoming;
     // The size can still be zero here; the glass grows with the button and is rounded on layout.
     CGRect body = PVBubbleBody(b);
+    if (body.size.height > 30 && body.size.width > 52 && PVDeskOn(@"compact") &&
+        [cell isKindOfClass:NSClassFromString(@"ALMessageTableItemCell")]) body = CGRectInset(body,3,2);
     CGSize s = body.size;
     [UIView performWithoutAnimation:^{
         if (g.superview != b) PVInsertAtBack(b, g);

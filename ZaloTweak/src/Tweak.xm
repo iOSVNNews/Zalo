@@ -32,6 +32,7 @@
 #import "PVAutoReply.h"
 #import "PVBook.h"
 #import "PVBookUI.h"
+#import "PVDesk.h"
 #import "PVAntiRecall.h"
 #import "PVBizPlus.h"
 #import "PVFont.h"
@@ -1457,6 +1458,7 @@ static id PVResolved(id value) {
     %orig;
     PVLockRow((UIView *)self);
     PVUMaskInboxCell((UIView *)self);
+    PVDeskRow((UIView *)self);
     PVXRowLight((UIView *)self);
 }
 - (void)configSubtitleView:(id)view item:(id)item { %orig; if (PVLockCount()) [(UIView *)self setNeedsLayout]; }
@@ -1580,7 +1582,9 @@ static char kPVStyleReplacedKey;
     return obj;
 }
 - (BOOL)play {
-    if (objc_getAssociatedObject(self, &kPVStyleReplacedKey)) {
+    // The bundle lookup can already have replaced phone2 before initWithURL.
+    if (!PVStyleIncomingPlayer(self)) return YES;
+    if (objc_getAssociatedObject(self, &kPVStyleReplacedKey) && ![self.url.lastPathComponent hasPrefix:@"ring"]) {
         self.volume = PVStyleTakeOver(self);
     }
     return %orig;
@@ -1598,10 +1602,12 @@ static char kPVStyleReplacedKey;
 - (void)layoutSubviews {
     PVGlassTabBar(self);
     %orig;
+    PVDeskTabs(self);
 }
 - (void)didMoveToWindow {
     %orig;
     if (self.window) PVAttachTabPress(self);
+    PVDeskTabs(self);
 }
 %end
 
@@ -2107,9 +2113,11 @@ static void PVCloseWeb(UIViewController *vc, int tries) {
     PVXGlassChatButtons((UIView *)self);
     PVXGlassNames((UIView *)self);
     PVXBubbleWords((UIView *)self);
+    PVDeskBubble((UIView *)self, NO);
     PVUTapCopy((UIView *)self);
 }
 - (void)prepareForReuse {
+    PVDeskBubble((UIView *)self, YES);
     [PVAntiRecall.shared restoreCell:(UIView *)self];
     %orig;
     PVGlassBubbleReuse((UIView *)self);
@@ -2522,6 +2530,7 @@ static BOOL PVIsChatScreen(UIViewController *vc) {
 // Before the first frame, so the screen does not flash solid and then change.
 - (void)viewIsAppearing:(BOOL)animated {
     %orig;
+    PVDeskCover(self);
     if (PVIsChatScreen(self)) { PVXApplyChatWallpaper(self); PVComposerPrepare(self); PVLockChatAppears(self); }
     else PVXApplyAppWallpaper(self);
     PVGlassChatBar(self);
@@ -2529,6 +2538,7 @@ static BOOL PVIsChatScreen(UIViewController *vc) {
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
     PVStyleScreenAppeared(self);
+    PVDeskScreen(self);
     PVXSurfaceReturned(self);
     PVGlassHeader(self);
     PVXCaptureUI(self);

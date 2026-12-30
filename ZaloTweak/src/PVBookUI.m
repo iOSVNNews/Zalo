@@ -13,6 +13,7 @@
 #import "PVLogo.h"
 #import "PVExtras.h"
 #import "PVBookUI.h"
+#import "PVDesk.h"
 #import "PVLock.h"
 #import "PVInk.h"
 #include <math.h>
@@ -457,6 +458,7 @@ static void PVDebtMenu(UIViewController *on, UIView *from, NSMutableDictionary *
     NSDictionary *m = self.items[ip.row];
     c.textLabel.text = m[@"title"];
     c.detailTextLabel.text = self.picking ? [PVBook.shared fill:m[@"text"] name:self.name] : m[@"text"];
+    if (m[@"qrJPEG"]) c.textLabel.text=[@"▣  " stringByAppendingString:m[@"title"] ?: @"Mẫu"];
     PVSetIcon(c, @"text.bubble.fill");
     c.accessoryType = self.picking ? UITableViewCellAccessoryNone : UITableViewCellAccessoryDisclosureIndicator;
     return c;
@@ -488,7 +490,16 @@ static void PVDebtMenu(UIViewController *on, UIView *from, NSMutableDictionary *
 }
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [t deselectRowAtIndexPath:ip animated:YES];
-    if (!self.picking) { [self editAt:ip.row]; return; }
+    if (!self.picking) {
+        NSMutableDictionary *m=self.items[ip.row]; __weak typeof(self) weak=self;
+        UIAlertController *options=[UIAlertController alertControllerWithTitle:m[@"title"] message:@"Ảnh đi cùng mẫu trong bản sao lưu sổ khách." preferredStyle:UIAlertControllerStyleActionSheet];
+        [options addAction:[UIAlertAction actionWithTitle:@"Sửa nội dung" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [weak editAt:ip.row]; }]];
+        [options addAction:[UIAlertAction actionWithTitle:@"Chọn ảnh hoặc mã QR" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ PVDeskQR(weak,m,^{ [weak.tableView reloadData]; }); }]];
+        if (m[@"qrJPEG"]) [options addAction:[UIAlertAction actionWithTitle:@"Gỡ ảnh khỏi mẫu" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a){ [m removeObjectForKey:@"qrJPEG"]; [PVBook.shared save]; [weak.tableView reloadData]; }]];
+        [options addAction:[UIAlertAction actionWithTitle:@"Hủy" style:UIAlertActionStyleCancel handler:nil]];
+        options.popoverPresentationController.sourceView=[t cellForRowAtIndexPath:ip];
+        [self presentViewController:options animated:YES completion:nil]; return;
+    }
     NSString *text = [PVBook.shared fill:self.items[ip.row][@"text"] name:self.name];
     NSString *thread = self.thread ?: PVChat.threadId;   // under a full screen page no chat is "open"
     BOOL group = self.thread ? self.group : PVChat.isGroup;
@@ -498,6 +509,11 @@ static void PVDebtMenu(UIViewController *on, UIView *from, NSMutableDictionary *
     };
     // Outside a chat there is nobody to send to: copy straight away.
     if (!thread.length) { copy(@"Đã sao chép"); return; }
+    NSString *jpeg=self.items[ip.row][@"qrJPEG"];
+    if ([jpeg isKindOfClass:NSString.class] && jpeg.length<=700000) {
+        NSData *data=[[NSData alloc] initWithBase64EncodedString:jpeg options:0];
+        if (data.length) { PVDeskPreview(self,data,text,thread,group,self.name); return; }
+    }
     // In a chat: two choices only, quick send or copy.
     UIAlertController *s = [UIAlertController alertControllerWithTitle:self.items[ip.row][@"title"] message:text preferredStyle:UIAlertControllerStyleActionSheet];
     [s addAction:[UIAlertAction actionWithTitle:@"Gửi nhanh" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
@@ -1044,6 +1060,8 @@ static UIView *barIn(UIView *v, int depth, int *left) {
         tc.picking = YES; tc.name = name; tc.thread = thread; tc.group = group;
         [PVBizTop() presentViewController:[[UINavigationController alloc] initWithRootViewController:tc] animated:YES completion:nil];
     }]];
+    PVMenuItem *pin = PVDeskPin(thread,group,name);
+    if (pin) [items addObject:pin];
     if (thread.length)
         [items addObject:[PVMenuItem row:@"Gửi sản phẩm" symbol:@"shippingbox.fill" tone:PVToneTeal value:nil tap:^(UIView *from) {
             [PVBizTop() presentViewController:[[UINavigationController alloc] initWithRootViewController:[PVBizPlus catalogControllerForThread:thread group:group]] animated:YES completion:nil];
@@ -1113,6 +1131,7 @@ static UIView *PVFloatHost(UIViewController *chat) {
     return host;
 }
 + (void)attachFloatButtonTo:(UIViewController *)chat {
+    PVDeskChat(chat, YES);
     PVFloatButton *b = objc_getAssociatedObject(chat, &kFloatKey);
     BOOL want = [NSUserDefaults.standardUserDefaults boolForKey:PVBizKeyFloatButton];
     if (!want) { [b removeFromSuperview]; return; }
@@ -1149,6 +1168,7 @@ static UIView *PVFloatHost(UIViewController *chat) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [PVBookUI floatButtonMakeRoom]; });
 }
 + (void)detachFloatButtonFrom:(UIViewController *)chat {
+    PVDeskChat(chat, NO);
     PVFloatButton *b = objc_getAssociatedObject(chat, &kFloatKey);
     if (b.superview && b.superview != chat.view) [b removeFromSuperview];
 }

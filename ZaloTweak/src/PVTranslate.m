@@ -5,6 +5,9 @@
 #import "PVMenu.h"
 #import "PVBook.h"
 #import "PVBookUI.h"
+#import "PVDesk.h"
+#import "PVDeskCore.h"
+#import "PVLock.h"
 #import "PVComposer.h"
 #import "PVLog.h"
 #import <AVFoundation/AVFoundation.h>
@@ -52,7 +55,14 @@ static NSString *appleCode(NSString *code) {
 static NSString *commonCode(NSString *code) {
     return [code isEqualToString:@"zh-Hans"] ? @"zh-CN" : [code isEqualToString:@"zh-Hant"] ? @"zh-TW" : code;
 }
-static NSString *theirs(void) { return [prefs() stringForKey:kTheirs] ?: @"vi"; }
+static NSString *receiveKey(NSString *thread) {
+    NSString *uid=PVDeskOwner();
+    return uid.length && thread.length ? [NSString stringWithFormat:@"pvdesk.receive.%@.%@",uid,thread] : nil;
+}
+static NSString *theirs(NSString *thread) {
+    NSString *key=receiveKey(thread);
+    return (key ? [prefs() stringForKey:key] : nil) ?: [prefs() stringForKey:kTheirs] ?: @"vi";
+}
 static NSString *mine(NSString *thread) {
     NSString *own = thread ? [prefs() dictionaryForKey:kChats][thread] : nil;
     return [own isKindOfClass:NSString.class] ? own : [prefs() stringForKey:kMine] ?: @"en";
@@ -278,11 +288,13 @@ static void withEngine(UIViewController *from, void (^go)(void)) {
     look.imagePlacement = NSDirectionalRectEdgeTrailing; look.imagePadding = 6;
     look.contentInsets = NSDirectionalEdgeInsetsMake(6, 0, 6, 0);
     _into.configuration = look;
-    _into.accessibilityHint = @"Đổi ngôn ngữ dịch sang";
+    _into.accessibilityHint = @"Chọn ngôn ngữ nhận cho riêng chat này";
     _into.menu = languageMenu(self.to, ^(NSString *code) {
         PVTranslateCard *me = weak;
         if (!me) return;
         me->_chosen = YES; me.to = code;
+        NSString *key=receiveKey(me.thread);
+        if (key) [prefs() setObject:code forKey:key];
         [me run];
     });
     [_voice stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
@@ -330,7 +342,7 @@ void PVTranslateMessage(id chat) {
     withEngine(from, ^{
         PVTranslateCard *card = [PVTranslateCard new];
         card.text = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        card.to = theirs(); card.thread = thread;
+        card.to = theirs(thread); card.thread = thread;
         UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:card];
         UISheetPresentationController *sheet = nav.sheetPresentationController;
         sheet.detents = @[ UISheetPresentationControllerDetent.mediumDetent, UISheetPresentationControllerDetent.largeDetent ];
@@ -547,6 +559,7 @@ static UIButtonConfiguration *glassLook(void) {
 }
 - (void)run:(NSString *)own {
     if (_busy || !own.length) return;
+    if (PVDeskOn(@"review")) { PVDeskCompose(@"translate"); return; }
     _busy = YES;
     [self sync];
     NSString *was = written(editor(self.chat));
@@ -661,3 +674,59 @@ __attribute__((constructor)) static void PVTranslateListen(void) {
 }
 @end
 UIViewController *PVTranslateController(void) { return [PVTranslateCtl new]; }
+
+// Delayed results are valid only for the exact account, recipient and draft.
+static char savedDraft;
+void PVDeskCompose(NSString *action) {
+    UIViewController *chat=PVChat.current;
+    UITextView *view=editor(chat);
+    if (!view.window || !chat || PVLockCovers(chat) || view.markedTextRange) { [PVBookUI toast:@"Chạm vào ô soạn tin trước"]; return; }
+    NSString *original=[written(view) copy] ?: @"", *owner=PVDeskOwner(), *thread=PVChat.threadId;
+    BOOL group=PVChat.isGroup;
+    if (!owner.length || !thread.length) { [PVBookUI toast:@"Chưa nhận diện được cuộc trò chuyện"]; return; }
+    __weak UIViewController *weak=chat;
+    BOOL (^valid)(void)=^BOOL{
+        UIViewController *vc=weak;
+        return vc && PVChat.current==vc && PVChat.isGroup==group && !PVLockCovers(vc) && editor(vc).window &&
+            PVDeskSameDraft(owner,PVDeskOwner(),thread,PVChat.threadId,original,written(editor(vc)) ?: @"");
+    };
+    void (^insert)(NSString *)=^(NSString *s){
+        if (!valid()) { [PVBookUI toast:@"Chat hoặc bản nháp đã đổi. Giữ nguyên nội dung hiện tại."]; return; }
+        if (s) { fillIn(weak,editor(weak),s); PVTranslateSync(); }
+    };
+    if ([action isEqual:@"paste"]) {
+        NSString *paste=UIPasteboard.generalPasteboard.string;
+        if (paste.length) [view insertText:paste]; else [PVBookUI toast:@"Chưa có chữ để dán"];
+    } else if ([action isEqual:@"clear"]) {
+        if (!original.length) return;
+        objc_setAssociatedObject(chat,&savedDraft,@[owner,thread,@(group),original],OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        insert(@"");
+    } else if ([action isEqual:@"undo"]) {
+        NSArray *old=objc_getAssociatedObject(chat,&savedDraft);
+        if (original.length || !old || ![old[0] isEqual:owner] || ![old[1] isEqual:thread] || [old[2] boolValue]!=group) {
+            [PVBookUI toast:@"Chỉ hoàn tác vào ô trống của chính chat này"]; return;
+        }
+        insert(old[3]); objc_setAssociatedObject(chat,&savedDraft,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } else if ([action isEqual:@"expand"]) {
+        PVTextEditController *edit=[PVTextEditController new]; edit.text=original; edit.title=@"Soạn tin";
+        edit.hint=@"Lưu để đưa về ô soạn, chưa gửi."; __weak PVTextEditController *page=edit;
+        edit.onSave=^(NSString *newText){ [page dismissViewControllerAnimated:YES completion:^{ insert(newText); }]; };
+        edit.navigationItem.leftBarButtonItem=[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel primaryAction:[UIAction actionWithHandler:^(__unused UIAction *a){ [page dismissViewControllerAnimated:YES completion:nil]; }]];
+        [chat presentViewController:[[UINavigationController alloc] initWithRootViewController:edit] animated:YES completion:nil];
+    } else if ([action isEqual:@"translate"]) {
+        if (!hasWords(original) || original.length>4500) { [PVBookUI toast:@"Nhập câu cần dịch, tối đa 4.500 ký tự"]; return; }
+        NSString *code=mine(thread);
+        withEngine(chat,^{
+            if (!valid()) return;
+            translate(original,code,^(NSString *result,NSString *source,NSString *problem){
+                if (!valid() || weak.presentedViewController) return;
+                if (!result.length) { [PVBookUI toast:problem ?: @"Chưa dịch được"]; return; }
+                UIAlertController *a=[UIAlertController alertControllerWithTitle:[@"Duyệt · " stringByAppendingString:nameOf(code)]
+                    message:[NSString stringWithFormat:@"%@\n\n↓\n\n%@",original,result] preferredStyle:UIAlertControllerStyleAlert];
+                [a addAction:[UIAlertAction actionWithTitle:@"Chèn bản dịch" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *x){ insert(result); }]];
+                [a addAction:[UIAlertAction actionWithTitle:@"Giữ bản gốc" style:UIAlertActionStyleCancel handler:nil]];
+                [weak presentViewController:a animated:YES completion:nil];
+            });
+        });
+    }
+}
