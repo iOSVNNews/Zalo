@@ -7,7 +7,7 @@ permissions:
 jobs:
   iphone:
     if: "!startsWith(github.event.head_commit.message, 'Tests only')"
-    runs-on: ${{ github.ref_name == 'feature/original-photos' && 'macos-15-intel' || 'macos-15' }}
+    runs-on: ${{ (github.ref_name == 'feature/original-photos' || github.ref_name == 'feature/business-33713') && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -21,6 +21,10 @@ jobs:
             build/iphoneos/lib
             build/iphoneos/include
           key: pv-local-ios-7.1.6-1
+      - name: Check chat tools on iPhone SDK
+        if: github.ref_name == 'feature/business-33713'
+        run: |
+          xcrun --sdk iphoneos clang -target arm64-apple-ios15.1 -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" -Wno-deprecated-declarations -fobjc-arc -fsyntax-only ZaloTweak/src/{PVDesk,PVStyle,PVBookUI,PVListen,PVCallUI,PVTranslate,PVAutoReply,PVTools,PVUtility}.m
       - name: Check signed content
         continue-on-error: true
         run: bash AlbumTests/remote.sh
@@ -62,7 +66,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   simulator:
-    runs-on: ${{ github.ref_name == 'feature/original-photos' && 'macos-15-intel' || 'macos-15' }}
+    runs-on: ${{ (github.ref_name == 'feature/original-photos' || github.ref_name == 'feature/business-33713') && 'macos-15-intel' || 'macos-15' }}
     strategy:
       fail-fast: false
       matrix:
