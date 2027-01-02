@@ -201,7 +201,7 @@ static BOOL ZCAppInFront(void) {   // open on the screen, by its own word of the
 }
 static BOOL ZCAppDealtWith(long long gid) {
 	NSDictionary *done = ZCAppNotices()[@"done"];
-	return [done isKindOfClass:NSDictionary.class] && done[[NSString stringWithFormat:@"%lld", gid]] != nil;
+	return [done isKindOfClass:NSDictionary.class] && PVRecentNotice(done[[NSString stringWithFormat:@"%lld", gid]], NSDate.date.timeIntervalSince1970);
 }
 
 // Switches set in the app ("Tiện ích thêm"); all off when the file is missing.
@@ -261,7 +261,7 @@ static BOOL ZCFirstNotice(long long gid, UNNotificationContent *c) {
 	ZCUpdateStatus(^(NSMutableDictionary *d) {
 		double now = NSDate.date.timeIntervalSince1970;
 		NSMutableDictionary *up = [d[@"up"] isKindOfClass:NSDictionary.class] ? [d[@"up"] mutableCopy] : [NSMutableDictionary dictionary];
-		first = up[key] == nil;
+		first = !PVRecentNotice(up[key],now);
 		if (first) up[key] = @(now);
 		d[@"up"] = PVNoticesKept(up, now);
 	});
@@ -701,7 +701,8 @@ static std::atomic<bool> gGotPush(false);
 		UNNotificationContent *words = empty && hadText ? ZCReadyWords(service, incoming) : nil;
 		UNNotificationContent *finalOut = (empty && hadText) ? (words ?: incoming) : out;
 		// muted, already read, taken back; and what never had anything to show
-		BOOL onPurpose = empty && held && (ZCHeldOnPurpose(why) || (why == ZCSilent && !words));
+		BOOL read = held && (why == ZCOpenedAlready || why == ZCReadAlready || why == ZCReadOnPC);
+        BOOL onPurpose = read || (empty && held && (ZCHeldOnPurpose(why) || (why == ZCSilent && !words)));
 		BOOL generic = ZCIsGenericText(finalOut.body) || (empty && hadText && !words && !incoming.title.length);
 		ZCUpdateStatus(^(NSMutableDictionary *d) {
 			d[@"nseCallbacks"] = @([d[@"nseCallbacks"] unsignedLongValue] + 1);
@@ -723,6 +724,8 @@ static std::atomic<bool> gGotPush(false);
 		long long gid = ZCGlobalID(service);
 		ZCRecordPush(gid, finalOut.title, finalOut.body, generic || (held && why == ZCTakenBack), [opts[@"keepText"] boolValue]);
 		void (^deliver)(BOOL) = ^(BOOL merged) {
+        if (!merged && !onPurpose && gid > 0 && (finalOut.title.length || finalOut.body.length))
+            merged = ZCAppDealtWith(gid) || !PVNoticeClaim(getAppGroupPathIfExists(),gid,NO);
 		// One that goes away again carries no words: the app must not take it for the notice to keep.
 		UNNotificationContent *give = (merged || onPurpose || ([opts[@"quietHidden"] boolValue] && ZCHiddenChat(service))) && hadText ? incoming : finalOut;
 		// Promotions: dropped when iOS lets this build do that, otherwise
@@ -732,7 +735,7 @@ static std::atomic<bool> gGotPush(false);
 		BOOL quiet = merged || onPurpose || hiddenChat || ([opts[@"quietPromo"] boolValue] && PVIsPromoTitle(give.title)) || ZCOfficialAd(opts, give);
 		BOOL drop = quiet && ZCCanFilter();
 		NSURL *group = getAppGroupPathIfExists();
-		if ((generic || words) && gid > 0 && !quiet) {   // so the app can still pair the two later
+		if (gid > 0 && !quiet) {   // so the app can still pair the two later
 			UNMutableNotificationContent *marked = [give mutableCopy];
 			NSMutableDictionary *info = [marked.userInfo mutableCopy] ?: [NSMutableDictionary dictionary];
 			info[@"pvgid"] = [NSString stringWithFormat:@"%lld", gid];
@@ -741,8 +744,13 @@ static std::atomic<bool> gGotPush(false);
 		}
 		BOOL ownSound = !quiet && [opts[@"msgSound"] boolValue] && give.sound && gid > 0 &&
 		    [NSFileManager.defaultManager fileExistsAtPath:[group URLByAppendingPathComponent:@"Library/Sounds/zpv-msg.caf"].path];
-		if (drop) {
-			give = [UNNotificationContent new];
+		if (!quiet && !give.badge && incoming.badge && incoming.badge.integerValue >= 0) {
+            UNMutableNotificationContent *counted = [give mutableCopy];
+            counted.badge = incoming.badge;
+            give = counted;
+        }
+        if (drop) {
+            give = [UNNotificationContent new];
 		} else if (quiet || ownSound) {
 			UNMutableNotificationContent *copy = [give mutableCopy];
 			if (quiet) {
@@ -914,7 +922,7 @@ __attribute__((constructor)) static void ZPVCompatInit(void) {
 			if (isNSE) {
 				d[@"nseLoaded"] = @([d[@"nseLoaded"] unsignedLongValue] + 1);
 				d[@"nseLoadedAt"] = @(now);
-				d[@"nseBuild"] = @"3.37.13";   // the same as PVVersion(): else the app starts this one anew at each launch
+				d[@"nseBuild"] = @"3.37.14";   // the same as PVVersion(): else the app starts this one anew at each launch
 			} else if (!fbpIsAppExtensionProcess()) {
 				d[@"appLaunchedAt"] = @(now);
 			}

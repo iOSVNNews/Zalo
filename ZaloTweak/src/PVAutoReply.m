@@ -60,7 +60,6 @@ static id PVGet(id obj, NSString *key) {
     NSMutableSet<NSString *> *_pending;
     NSMutableOrderedSet<NSString *> *_handled;   // messages already looked at
     NSMutableOrderedSet<NSString *> *_notified;  // messages already shown as a banner
-    NSMutableDictionary<NSString *, NSNumber *> *_recentText;   // thread|sender|text → when shown
     NSMutableDictionary<NSString *, NSMutableArray<NSString *> *> *_asked;   // main thread: waiting for the assistant
 }
 
@@ -88,7 +87,6 @@ static id PVGet(id obj, NSString *key) {
     _pending = [NSMutableSet set];
     _handled = [NSMutableOrderedSet orderedSet];
     _notified = [NSMutableOrderedSet orderedSet];
-    _recentText = [NSMutableDictionary dictionary];
     _calls = [PVCallObserver new];
     _callTask = UIBackgroundTaskInvalid;
     [_calls setDelegate:self queue:dispatch_get_main_queue()];
@@ -769,17 +767,13 @@ static BOOL PVZaloMuted(NSString *thread, BOOL group, id chat) {
     // The wordless push about a message left out on purpose is left out as well.
     if (PVZaloMuted(thread, group, chat)) { PVUNoticeDone(number); PVLog(@"notify: muted chat"); return; }   // respect "Tắt thông báo"
     if (PVMedia.shared.blockAds && PVXPromoChat(chat)) { PVUNoticeDone(number); return; }
-    NSString *mkey = [NSString stringWithFormat:@"%@|%lld|%lld", thread, [PVGet(chat, @"globalId") longLongValue], [PVGet(chat, @"clientId") longLongValue]];
-    // The same message can reach us twice (first without its server id, then
-    // with it): the same sender and text within 20 s is shown once.
-    id rawText = PVGet(chat, @"message");
-    NSString *tkey = [NSString stringWithFormat:@"%@|%@|%@", thread, from, [rawText isKindOfClass:NSString.class] ? rawText : @""];
+    long long client = [PVGet(chat, @"clientId") longLongValue];
+    // A client id survives acknowledgement. Never fold different IDs just because the text matches.
+    NSString *mkey = client > 0 ? [NSString stringWithFormat:@"%@|%@|c%lld",thread,from,client] :
+        number > 0 ? [NSString stringWithFormat:@"%@|g%lld",thread,number] :
+        [NSString stringWithFormat:@"%@|%@|t%.3f|%p",thread,from,secs,chat];
     @synchronized (self) {
         if ([_notified containsObject:mkey]) return;
-        NSNumber *last = _recentText[tkey];
-        if (last && NSDate.date.timeIntervalSince1970 - last.doubleValue < 20) { PVUNoticeDone(number); PVLog(@"notify: same text again"); return; }
-        _recentText[tkey] = @(NSDate.date.timeIntervalSince1970);
-        if (_recentText.count > 200) [_recentText removeAllObjects];
         [_notified addObject:mkey];
         if (_notified.count > 300) [_notified removeObjectAtIndex:0];
     }
@@ -811,10 +805,14 @@ static BOOL PVZaloMuted(NSString *thread, BOOL group, id chat) {
                 NSString *ident = n.request.identifier ?: @"";
                 if ([ident hasPrefix:@"pv"] || PVIsStub(n.request.content)) continue;
                 NSString *theirs = PVNoticeNumber(n);
-                if (-n.date.timeIntervalSinceNow < 120 && (theirs && mark.length ? [theirs isEqualToString:mark] : PVSameMessage(n, thread, title, body))) { PVLog(@"notify: native already shown"); return; }
+                if (-n.date.timeIntervalSinceNow < 120 && (theirs && mark.length ? [theirs isEqualToString:mark] : PVSameMessage(n, thread, title, body))) { PVUNoticeDone(number); PVLog(@"notify: native already shown"); return; }
             }
+            if (!self.notifies || !gAuthOK || PVAppInFront() || !PVUClaimBanner(number, NO)) return;
             [nc addNotificationRequest:r withCompletionHandler:^(NSError *e) {
-                if (e) { PVLog(@"notify: error %ld", (long)e.code); return; }
+                if (e) {
+                    PVUClaimBanner(number, YES);
+                    @synchronized (self) { [self->_notified removeObject:mkey]; }
+                    PVLog(@"notify: error %ld", (long)e.code); return; }
                 PVUNoticeDone(number);
                 PVLog(@"notify: scheduled");
                 // Zalo's push can land a few seconds after ours: look again, keep one.

@@ -25,6 +25,8 @@ NSString *const PVRecKeyEnabled = @"pvcr.enabled";
 NSString *const PVRecKeyOutgoing = @"pvcr.outgoing";
 NSString *const PVRecKeyVideo = @"pvcr.video";
 NSString *const PVRecKeyButton = @"pvcr.button";
+NSString *const PVRecFolder = @"pvcr.copyFolder";
+NSString *const PVRecCopyError = @"pvcr.copyFailed";
 NSString *const PVRecKeyDays = @"pvcr.days";
 NSString *const PVRecKeyMaxMB = @"pvcr.maxmb";
 NSString *const PVRecorderDidChange = @"PVRecorderDidChange";
@@ -409,16 +411,45 @@ static NSString *PVRecordingName(NSString *name, NSDate *date) {
     return [NSString stringWithFormat:@"%@ %@", safe.length ? safe : @"Cuoc goi", [f stringFromDate:date ?: [NSDate date]]];
 }
 
+// Already on the export queue. Never move the private recording out of the app.
+static void PVCopyToChosenFolder(NSURL *source) {
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    NSData *bookmark = [d dataForKey:PVRecFolder];
+    if (!bookmark.length) return;
+    BOOL stale = NO;
+    NSURL *folder = [NSURL URLByResolvingBookmarkData:bookmark options:NSURLBookmarkResolutionWithoutUI relativeToURL:nil bookmarkDataIsStale:&stale error:nil];
+    __block BOOL copied = NO;
+    if (folder.isFileURL && !stale && [folder startAccessingSecurityScopedResource]) {
+        @try {
+            NSString *base = source.URLByDeletingPathExtension.lastPathComponent;
+            NSString *suffix = [NSUUID.UUID.UUIDString substringToIndex:8];
+            NSURL *file = [folder URLByAppendingPathComponent:[NSString stringWithFormat:@"%@-%@.%@", base,suffix,source.pathExtension]];
+            NSFileCoordinator *writer = [[NSFileCoordinator alloc] initWithFilePresenter:nil];
+            [writer coordinateWritingItemAtURL:file options:0 error:nil byAccessor:^(NSURL *target) {
+                if ([[d dataForKey:PVRecFolder] isEqual:bookmark])
+                    copied = [NSFileManager.defaultManager copyItemAtURL:source toURL:target error:nil];
+            }];
+        } @finally { [folder stopAccessingSecurityScopedResource]; }
+    }
+    if ([[d dataForKey:PVRecFolder] isEqual:bookmark]) [d setBool:!copied forKey:PVRecCopyError];
+}
+
 /// A finished file goes in with its details already beside it, so a clean-up
 /// running at that moment never meets a recording without a date (it took
 /// such a file for the oldest one and deleted it).
 - (BOOL)storeFile:(NSURL *)file as:(NSString *)title meta:(NSDictionary *)meta {
-    NSURL *out = [[PVRecorder folder] URLByAppendingPathComponent:[title stringByAppendingPathExtension:file.pathExtension.length ? file.pathExtension : @"m4a"]];
+    NSString *dir = [meta[@"direction"] isEqual:@"out"] ? @"Gọi đi" : @"Gọi đến";
+    NSString *ext = file.pathExtension.length ? file.pathExtension : @"m4a";
+    if ([title lengthOfBytesUsingEncoding:NSUTF8StringEncoding] > 185) title = [title substringToIndex:[title rangeOfComposedCharacterSequencesForRange:NSMakeRange(0,MIN(36,title.length))].length];
+    NSString *stem = [NSString stringWithFormat:@"%@ - %@ - %@",title,dir,[NSUUID.UUID.UUIDString substringToIndex:8]];
+    NSURL *out = [[PVRecorder folder] URLByAppendingPathComponent:[stem stringByAppendingPathExtension:ext]];
     NSURL *side = [out URLByAppendingPathExtension:@"json"];
     NSFileManager *fm = NSFileManager.defaultManager;
     [[NSJSONSerialization dataWithJSONObject:meta options:0 error:nil] writeToURL:side atomically:YES];
-    [fm removeItemAtURL:out error:nil];
-    if ([fm moveItemAtURL:file toURL:out error:nil]) return YES;
+    if ([fm moveItemAtURL:file toURL:out error:nil]) {
+        PVCopyToChosenFolder(out);
+        return YES;
+    }
     [fm removeItemAtURL:side error:nil];
     return NO;
 }

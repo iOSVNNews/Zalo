@@ -49,6 +49,16 @@ static NSURL *sharedRoot(void) {
     if (docs.length && [mapped.path hasPrefix:docs]) return nil;   // private stand-in, not shared
     return mapped.URLByDeletingLastPathComponent;
 }
+BOOL PVUClaimBanner(long long gid, BOOL cancel) {
+    if (gid <= 0) return YES;
+    NSURL *root = sharedRoot();
+    if (!cancel && root) {
+        NSDictionary *d = [NSDictionary dictionaryWithContentsOfURL:[root URLByAppendingPathComponent:@"zalopv-shown.plist"]];
+        NSDictionary *done = d[@"done"];
+        if ([done isKindOfClass:NSDictionary.class] && PVRecentNotice(done[@(gid).stringValue],NSDate.date.timeIntervalSince1970)) return NO;
+    }
+    return PVNoticeClaim(root,gid,cancel);
+}
 BOOL PVUSharedAvailable(void) { return sharedRoot() != nil; }
 static NSURL *appSoundURL(void) {
     return [PVXWallURL().URLByDeletingLastPathComponent URLByAppendingPathComponent:@"message-sound.caf"];

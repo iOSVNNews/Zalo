@@ -1786,14 +1786,14 @@ static id PVEmptyLike(id r) {
 // "Gốc" belongs to a paid zCloud plan and the server decides: asked for without one, the
 // photo came out worse than HD. Zalo's own answer (canSendOriginal) is followed.
 #define PV_FULL (PVOriginal.fullPhotos)
-#define PV_ORIG (PVMedia.shared.sendOriginal || PV_FULL)
+#define PV_ORIG ((PVMedia.shared.sendOriginal && [PVOriginal cloudAvailable]) || PV_FULL)
 #define kPVQualityOriginal [PVOriginal albumQuality]
 
 %hook UXMediaPickerUnities
 + (long long)getSavedPickerQuality { return PV_ORIG ? kPVQualityOriginal : %orig; }
 + (long long)getCurrentChatPickerQuality { return PV_ORIG ? kPVQualityOriginal : %orig; }
 + (id)getSendingInfoPhotoItem:(id)item pickerType:(unsigned long long)type pickerQuality:(long long)q ownerId:(id)owner toUserId:(id)to isSendToGroup:(BOOL)group shouldRemoveEditPhoto:(BOOL)remove {
-    return %orig(item, type, PV_ORIG ? kPVQualityOriginal : q, owner, to, group, remove);
+    return %orig(item, type, PV_ORIG && q < 2 ? kPVQualityOriginal : q, owner, to, group, remove);
 }
 + (int)autoTrimVideoIfNeed:(id)item isHighQuality:(BOOL)hq { return %orig(item, PV_ORIG ? YES : hq); }
 %end
@@ -1808,7 +1808,7 @@ static id PVEmptyLike(id r) {
 - (long long)getCurrentPhotoPickerQuality { return PV_ORIG ? kPVQualityOriginal : %orig; }
 %end
 
-// "Ép gửi ảnh gốc". HD is Zalo's own way for a large photo and needs no plan: only the phone
+// "HD đủ độ phân giải". HD is Zalo's own way for a large photo and needs no plan: only the phone
 // makes it small, 2560 pixels on the long side, and compresses it. Neither is done here. The
 // largest file the server takes for HD (its setting maxHDSize) is kept to: compression goes
 // up step by step until the photo fits, and only then does Zalo shrink it.
@@ -1845,22 +1845,22 @@ static id PVEmptyLike(id r) {
 %end
 
 %hook UXChatPickerViewController
-- (void)setPickerQuality:(long long)q { %orig(PV_ORIG ? kPVQualityOriginal : q); }
+- (void)setPickerQuality:(long long)q { %orig(PV_ORIG && q < 2 ? kPVQualityOriginal : q); }
 %end
 %hook UXChatPickerFullViewController
-- (void)setPickerQuality:(long long)q { %orig(PV_ORIG ? kPVQualityOriginal : q); }
+- (void)setPickerQuality:(long long)q { %orig(PV_ORIG && q < 2 ? kPVQualityOriginal : q); }
 - (BOOL)mediaPickerPageView:(id)view isHighQualityForItem:(id)item { return PV_ORIG ? YES : %orig; }
 %end
 %hook ResourceUploadInfo
-- (void)setPickerQuality:(long long)q { %orig(PV_ORIG ? kPVQualityOriginal : q); }
+- (void)setPickerQuality:(long long)q { %orig(PV_ORIG && q < 2 ? kPVQualityOriginal : q); }
 %end
 %hook UploadResourceRequest
-- (void)setPickerQuality:(long long)q { %orig(PV_ORIG ? kPVQualityOriginal : q); }
+- (void)setPickerQuality:(long long)q { %orig(PV_ORIG && q < 2 ? kPVQualityOriginal : q); }
 %end
 
 %hook ResourceExportUploader
 - (id)preUploadForAsset:(id)asset pickerQuality:(long long)q withMessageType:(unsigned long long)type toUserId:(id)to isE2eeChat:(BOOL)e2ee andRegisterDelegateForObject:(id)obj {
-    return %orig(asset, PV_ORIG ? kPVQualityOriginal : q, type, to, e2ee, obj);
+    return %orig(asset, PV_ORIG && q < 2 ? kPVQualityOriginal : q, type, to, e2ee, obj);
 }
 %end
 

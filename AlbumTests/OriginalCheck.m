@@ -73,6 +73,9 @@ static void exercise(Receiver *chat) {
     CHECK(!PVStoreOriginal(b,@"invalid.jpg",job.folder,NO));
     CHECK(!PVStoreOriginal(nil,nil,job.folder,NO));
     job.files = [@[one,two,three] mutableCopy];
+    job.files = [@[one,[input URLByAppendingPathComponent:@"missing.png"]] mutableCopy];
+    [job send]; CHECK(!chat.received && !job.handedOff);
+    job.files = [@[one,two,three] mutableCopy];
     thread = @"chat-B";
     [job send]; CHECK(!chat.received && !job.handedOff);
     thread = @"chat-A";

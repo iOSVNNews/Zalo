@@ -869,7 +869,7 @@ static void PVModelURLs(void *obj, int depth, NSMutableArray<NSURL *> *out, NSMu
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == 0 ? 5 : MAX(1, (NSInteger)_items.count); }
 - (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { return s == 0 ? @"Story, ảnh, video Nhật ký" : @"Video vừa xem trong Zalo"; }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
-    if (s == 0) return @"Bật để ưu tiên Gốc trong album chat khi Zalo cho phép. Nếu tài khoản chưa có quyền gửi Gốc, album dùng HD. Ép gửi ảnh gốc: Zalo HD thu ảnh còn 2560 điểm ảnh; bật mục này thì ảnh giữ đủ độ phân giải của máy và gần như không nén, vẫn hiện là ảnh trong chat. Người nhận mở ảnh rồi chọn HD để xem bản lớn. Gửi lâu hơn và tốn dữ liệu hơn. Cần đúng từng byte thì dùng nút cặp, Gửi ảnh gốc (dạng tệp). Khi xem Story, ảnh hay video toàn màn hình sẽ có nút ⬇︎ để tải về Ảnh. Xem Story ẩn danh: người đăng không thấy bạn trong danh sách đã xem (bật trước khi mở Story; lượt xem đã gửi trước đó không gỡ được).";
+    if (s == 0) return @"Gửi ảnh gốc không nén bằng nút cặp trong chat. Chọn Gửi ảnh gốc để lấy bản gốc từ Ảnh hoặc Ảnh từ Tệp để gửi đúng tệp đã chọn. Trong album, Gốc cần tài khoản được Zalo hỗ trợ. HD vẫn có thể nén ảnh dù giữ đủ kích thước. Khi xem Story, ảnh hay video toàn màn hình sẽ có nút ⬇︎ để tải về Ảnh. Xem Story ẩn danh: người đăng không thấy bạn trong danh sách đã xem (bật trước khi mở Story; lượt xem đã gửi trước đó không gỡ được).";
     return @"Kiểm tra thời gian và nguồn trước khi chọn. Danh sách gần đây có thể chứa clip tải trước. Nút Tệp cho phép chọn video gốc để lưu vào Ảnh.";
 }
 - (void)safariToggled:(UISwitch *)sw { [NSUserDefaults.standardUserDefaults setBool:sw.on forKey:PVLinkKeySafari]; }
@@ -884,9 +884,9 @@ static void PVModelURLs(void *obj, int depth, NSMutableArray<NSURL *> *out, NSMu
     c.detailTextLabel.textColor = UIColor.secondaryLabelColor;
     c.imageView.tintColor = PVBizOrange();
     if (ip.section == 0 && ip.row == 3) {
-        c.textLabel.text = @"Ép gửi ảnh gốc";
+        c.textLabel.text = @"HD đủ độ phân giải";
         c.detailTextLabel.numberOfLines = 0;
-        c.detailTextLabel.text = @"Gửi thành ảnh, đủ độ phân giải, không cần zCloud";
+        c.detailTextLabel.text = @"Vẫn là ảnh HD, có thể bị nén";
         c.imageView.image = PVTile(@"photo.stack.fill");
         UISwitch *sw = [UISwitch new]; sw.onTintColor = PVBizOrange();
         sw.on = PVOriginal.fullPhotos;
@@ -911,7 +911,8 @@ static void PVModelURLs(void *obj, int depth, NSMutableArray<NSURL *> *out, NSMu
             @"Album chỉ có HD. Dùng nút cặp để gửi tệp gốc.";
         c.imageView.image = PVTile(@"photo.badge.checkmark");
         UISwitch *sw = [UISwitch new]; sw.onTintColor = PVBizOrange();
-        sw.on = PVMedia.shared.sendOriginal;
+        sw.enabled = [PVOriginal cloudAvailable];
+        sw.on = sw.enabled && PVMedia.shared.sendOriginal;
         [sw addTarget:self action:@selector(originalToggled:) forControlEvents:UIControlEventValueChanged];
         c.accessoryView = sw; c.selectionStyle = UITableViewCellSelectionStyleNone;
         return c;

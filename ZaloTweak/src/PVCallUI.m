@@ -43,7 +43,7 @@
 #import "PVUtility.h"
 #import "PVHelp.h"
 
-NSString *PVVersion(void) { return @"3.37.13"; }
+NSString *PVVersion(void) { return @"3.37.14"; }
 #import <AVKit/AVKit.h>
 #import <AVFoundation/AVFoundation.h>
 
@@ -164,7 +164,8 @@ void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
 
 #pragma mark - List
 
-@interface PVRecordsController : UITableViewController
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+@interface PVRecordsController : UITableViewController <UIDocumentPickerDelegate>
 @end
 
 @implementation PVRecordsController {
@@ -277,11 +278,11 @@ void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 2; }
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == 0 ? 6 : MAX(1, (NSInteger)_items.count); }
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == 0 ? 7 : MAX(1, (NSInteger)_items.count); }
 - (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { return s == 0 ? @"Cài đặt" : @"Bản ghi trên máy"; }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
     if (s == 0) return @"Ba công tắc ghi độc lập với nhau. Chỉ bật ghi hình thì cuộc gọi thường không bị ghi; chỉ bật ghi âm thì cuộc gọi video chỉ ghi tiếng. Đầu bên kia nghe hai tiếng bíp báo cuộc gọi đang được ghi. Hãy báo cho người nghe và chỉ dùng bản ghi đúng mục đích. Bản ghi quá số ngày đã chọn tự bị xoá; khi vượt dung lượng, bản cũ nhất bị ghi đè. Ghi hình lấy hình người bên kia, kèm hình của bạn ở góc, khoảng 15 MB mỗi phút; thu nhỏ cuộc gọi trên app khác vẫn ghi tiếp.";
-    return @"Chạm để nghe hoặc chia sẻ. Vuốt sang trái để xoá nhanh, hoặc bấm \"Chọn\" ở góc trên để xoá nhiều bản / xoá hết. Bản ghi chỉ nằm trên iPhone này.";
+    return @"Chạm để nghe hoặc chia sẻ. Vuốt sang trái để xoá nhanh, hoặc bấm \"Chọn\" ở góc trên để xoá nhiều bản / xoá hết. Bản sao trong Tệp nằm ngoài khóa ứng dụng và không tự xóa cùng bản ghi.";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
@@ -289,6 +290,16 @@ void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
     c.textLabel.font = [UIFont systemFontOfSize:18 weight:UIFontWeightSemibold];
     c.detailTextLabel.font = [UIFont systemFontOfSize:15];
     c.detailTextLabel.textColor = UIColor.secondaryLabelColor;
+    if (ip.section == 0 && ip.row == 6) {
+        NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+        c.textLabel.text = @"Thư mục sao chép bản ghi";
+        c.detailTextLabel.numberOfLines = 0;
+        c.detailTextLabel.text = ![d dataForKey:PVRecFolder] ? @"Tắt · Chỉ lưu trong ứng dụng" :
+            [d boolForKey:PVRecCopyError] ? @"Chép lỗi. Bản ghi vẫn ở đây. Chọn lại thư mục." : @"Tự chép bản ghi mới vào thư mục đã chọn";
+        c.imageView.image = [UIImage systemImageNamed:@"folder"];
+        c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return c;
+    }
     if (ip.section == 0 && ip.row >= 4) {
         UITableViewCell *v = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
         v.textLabel.font = [UIFont systemFontOfSize:18 weight:UIFontWeightSemibold];
@@ -338,10 +349,42 @@ void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
     c.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@ · %d:%02d",
                               [r.direction isEqualToString:@"out"] ? @"Gọi đi" : @"Gọi đến",
                               r.date ? [f stringFromDate:r.date] : @"", secs / 60, secs % 60];
-    c.imageView.image = PVTile(r.video ? @"video.fill" : [r.direction isEqualToString:@"out"] ? @"phone.arrow.up.right.fill" : @"phone.arrow.down.left.fill");
-    c.imageView.tintColor = PVOrange();
+    BOOL outgoing = [r.direction isEqualToString:@"out"];
+    c.imageView.image = [UIImage systemImageNamed:outgoing ? @"phone.arrow.up.right" : @"phone.arrow.down.left"];
+    c.imageView.tintColor = outgoing ? UIColor.systemBlueColor : UIColor.systemGreenColor;
+    if (r.video) c.detailTextLabel.text = [@"Video · " stringByAppendingString:c.detailTextLabel.text];
     c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     return c;
+}
+
+- (void)chooseCopyFolder {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Sao chép bản ghi mới?"
+        message:@"Tệp có tên người gọi và có thể đồng bộ lên đám mây. Khóa và tự xóa trong ứng dụng không áp dụng cho bản sao. Chọn Trên iPhone nếu muốn giữ ở máy."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Chọn thư mục" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+        UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeFolder] asCopy:NO];
+        picker.delegate = self;
+        [self presentViewController:picker animated:YES completion:nil];
+    }]];
+    if ([NSUserDefaults.standardUserDefaults dataForKey:PVRecFolder])
+        [a addAction:[UIAlertAction actionWithTitle:@"Dừng sao chép" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x) {
+            [NSUserDefaults.standardUserDefaults removeObjectForKey:PVRecFolder];
+            [self.tableView reloadData];
+        }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Hủy" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+- (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    NSURL *url = urls.firstObject;
+    NSData *data = nil;
+    if (url.isFileURL && [url startAccessingSecurityScopedResource]) {
+        data = [url bookmarkDataWithOptions:NSURLBookmarkCreationMinimalBookmark includingResourceValuesForKeys:nil relativeToURL:nil error:nil];
+        [url stopAccessingSecurityScopedResource];
+    }
+    if (!data.length) { [PVBookUI toast:@"Không mở được thư mục. Cài đặt cũ được giữ nguyên."]; return; }
+    [NSUserDefaults.standardUserDefaults setObject:data forKey:PVRecFolder];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:PVRecCopyError];
+    [self.tableView reloadData];
 }
 
 - (void)toggled:(UISwitch *)sw {
@@ -359,6 +402,7 @@ void PVAskReply(UIViewController *from, void (^done)(BOOL on)) {
         return;
     }
     [t deselectRowAtIndexPath:ip animated:YES];
+    if (ip.section == 0 && ip.row == 6) { [self chooseCopyFolder]; return; }
     if (ip.section == 0 && ip.row >= 4) { [self pickLimit:ip.row == 4 from:[t cellForRowAtIndexPath:ip]]; return; }
     if (ip.section != 1 || _items.count == 0) return;
     PVRecording *r = _items[ip.row];
@@ -744,7 +788,10 @@ static NSString *PVCount(NSUInteger n, NSString *unit) { return n ? [NSString st
         UIViewController *chat = _open;
         if (chat) {
             __weak UIViewController *target = chat;
-            [now insertObject:[PVMenuItem row:@"Gửi ảnh gốc" symbol:@"photo.on.rectangle.angled" tone:PVToneBlue value:@"dạng tệp" tap:^(UIView *from) {
+            [now insertObject:[PVMenuItem row:@"Ảnh từ Tệp" symbol:@"folder" tone:PVToneBlue value:@"không nén" tap:^(UIView *from) {
+                [weak dismissViewControllerAnimated:YES completion:^{ if (target) [PVOriginal filesFrom:target]; }];
+            }] atIndex:0];
+            [now insertObject:[PVMenuItem row:@"Gửi ảnh gốc" symbol:@"photo.on.rectangle.angled" tone:PVToneBlue value:@"không nén" tap:^(UIView *from) {
                 [weak dismissViewControllerAnimated:YES completion:^{ if (target) [PVOriginal offerFrom:target]; }];
             }] atIndex:0];
         }

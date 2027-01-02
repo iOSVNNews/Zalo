@@ -1051,9 +1051,11 @@ static UIView *barIn(UIView *v, int depth, int *left) {
     UIViewController *chat = PVChat.current;
     __weak UIViewController *open = chat;
     if (chat)
-        [items addObject:[PVMenuItem row:@"Gửi ảnh gốc" symbol:@"photo.on.rectangle.angled" tone:PVToneBlue value:@"dạng tệp" tap:^(UIView *from) { if (open) [PVOriginal offerFrom:open]; }]];
+        [items addObject:[PVMenuItem row:@"Gửi ảnh gốc" symbol:@"photo.on.rectangle.angled" tone:PVToneBlue value:@"không nén" tap:^(UIView *from) { if (open) [PVOriginal offerFrom:open]; }]];
     if (chat)
-        [items addObject:[PVMenuItem toggle:@"Ép gửi ảnh gốc" symbol:@"photo.stack.fill" tone:PVToneBlue detail:@"Gửi thành ảnh, giữ đủ độ phân giải"
+        [items addObject:[PVMenuItem row:@"Ảnh từ Tệp" symbol:@"folder" tone:PVToneBlue value:@"không nén" tap:^(UIView *from) { if (open) [PVOriginal filesFrom:open]; }]];
+    if (chat)
+        [items addObject:[PVMenuItem toggle:@"HD đủ độ phân giải" symbol:@"photo.stack.fill" tone:PVToneBlue detail:@"Ảnh trong album vẫn có thể bị nén"
             isOn:^BOOL { return PVOriginal.fullPhotos; } flip:^(BOOL on) { PVOriginal.fullPhotos = on; }]];
     [items addObject:[PVMenuItem row:@"Mẫu trả lời" symbol:@"text.bubble.fill" tone:PVToneBlue value:nil tap:^(UIView *from) {
         PVTemplatesController *tc = [PVTemplatesController new];

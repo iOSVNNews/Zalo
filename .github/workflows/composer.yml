@@ -1,13 +1,13 @@
 name: Chat composer
 on:
   push:
-    branches: [gop/3.35.49, feature/original-photos, fix/composer-334, fix/wall-video-335, fix/glass-wallpaper-335, feature/noi-dung-tu-repo, fix/reopen-33712, feature/business-33713, main]
+    branches: [gop/3.35.49, feature/original-photos, fix/composer-334, fix/wall-video-335, fix/glass-wallpaper-335, feature/noi-dung-tu-repo, fix/reopen-33712, feature/business-33713, fix/notifications-33714, main]
 permissions:
   contents: read
 jobs:
   iphone:
     if: "!startsWith(github.event.head_commit.message, 'Tests only')"
-    runs-on: ${{ (github.ref_name == 'feature/original-photos' || github.ref_name == 'feature/business-33713') && 'macos-15-intel' || 'macos-15' }}
+    runs-on: ${{ (github.ref_name == 'feature/original-photos' || (github.ref_name == 'feature/business-33713' || github.ref_name == 'fix/notifications-33714')) && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -22,9 +22,13 @@ jobs:
             build/iphoneos/include
           key: pv-local-ios-7.1.6-1
       - name: Check chat tools on iPhone SDK
-        if: github.ref_name == 'feature/business-33713'
+        if: (github.ref_name == 'feature/business-33713' || github.ref_name == 'fix/notifications-33714')
         run: |
           xcrun --sdk iphoneos clang -target arm64-apple-ios15.1 -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" -Wno-deprecated-declarations -fobjc-arc -fsyntax-only ZaloTweak/src/{PVDesk,PVStyle,PVBookUI,PVListen,PVCallUI,PVTranslate,PVAutoReply,PVTools,PVUtility}.m
+      - name: Test local and push notification coordination
+        run: |
+          clang -fobjc-arc -include Foundation/Foundation.h AlbumTests/NoticeCheck.m -framework Foundation -o "$RUNNER_TEMP/notices"
+          "$RUNNER_TEMP/notices"
       - name: Check signed content
         continue-on-error: true
         run: bash AlbumTests/remote.sh
@@ -65,7 +69,17 @@ jobs:
             build/component.sha256
           retention-days: 7
           if-no-files-found: error
+  original:
+    if: github.ref_name == 'fix/notifications-33714'
+    runs-on: macos-15
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash AlbumTests/original.sh
   simulator:
+    if: github.ref_name != 'fix/notifications-33714'
     runs-on: ${{ github.ref_name == 'feature/original-photos' && 'macos-15-intel' || 'macos-15' }}
     strategy:
       fail-fast: false

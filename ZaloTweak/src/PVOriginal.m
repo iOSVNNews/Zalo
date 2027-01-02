@@ -75,17 +75,20 @@ static NSURL *PVStoreOriginal(NSURL *source, NSString *suggested, NSURL *folder,
     if (!ok) return nil;
     NSNumber *written = nil;
     [target getResourceValue:&written forKey:NSURLFileSizeKey error:nil];
-    return [size isEqual:written] ? target : nil;
+    // File picker imports are copies. Verify their bytes, not just the length.
+    // PhotoKit writes the master directly and we only rename it in the same folder.
+    if (![size isEqual:written] || (!move && ![fm contentsEqualAtPath:source.path andPath:target.path])) return nil;
+    return target;
 }
 
-@interface PVOriginal () <PHPickerViewControllerDelegate>
+@interface PVOriginal () <PHPickerViewControllerDelegate, UIDocumentPickerDelegate>
 @property(nonatomic,weak) UIViewController *chat;
 @property(nonatomic,copy) NSString *thread;
 @property(nonatomic,strong) NSURL *folder;
 @property(nonatomic,strong) NSMutableArray<NSURL *> *files;
 @property(nonatomic,copy) NSArray<PHPickerResult *> *results;
 @property(nonatomic,weak) UIAlertController *progress;
-@property(nonatomic) BOOL cancelled, handedOff;
+@property(nonatomic) BOOL cancelled, handedOff, fromFiles;
 @property(nonatomic,strong) NSProgress *load;
 @end
 
@@ -113,6 +116,41 @@ static NSString *const PVFullKey = @"pv.photo.full";
     config.selection = PHPickerConfigurationSelectionOrdered;
     config.preferredAssetRepresentationMode = PHPickerConfigurationAssetRepresentationModeCurrent;
     return config;
+}
+
++ (void)filesFrom:(UIViewController *)chat {
+    if (!chat || PVChat.current != chat || !chat.viewIfLoaded.window || chat.presentedViewController || !PVChat.threadId.length) {
+        [PVBookUI toast:@"Mở lại cuộc trò chuyện rồi chọn tệp."]; return;
+    }
+    PVOriginal *job = [PVOriginal new];
+    job.chat = chat; job.thread = PVChat.threadId; job.fromFiles = YES;
+    UIDocumentPickerViewController *vc = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeImage] asCopy:YES];
+    vc.allowsMultipleSelection = YES;
+    vc.delegate = job;
+    objc_setAssociatedObject(vc,&ownerKey,job,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [chat presentViewController:vc animated:YES completion:nil];
+}
+- (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    if (!urls.count || urls.count > 10) { [PVBookUI toast:@"Chọn tối đa 10 ảnh mỗi lần."]; return; }
+    if (![self sameChat]) return;
+    self.folder = PVOriginalFolder();
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        NSMutableArray *batch = [NSMutableArray array];
+        if (self.folder) for (NSURL *url in urls) {
+            NSURL *copy = PVStoreOriginal(url,url.lastPathComponent,self.folder,NO);
+            if (!copy) break;
+            [batch addObject:copy];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (batch.count != urls.count || ![self sameChat]) {
+                [PVBookUI toast:@"Không thể chuẩn bị đủ ảnh hoặc đã đổi cuộc trò chuyện. Chưa gửi tệp nào."]; return;
+            }
+            self.files = batch;
+            void (^show)(void) = ^{ if ([self sameChat] && !self.chat.presentedViewController) [self confirm]; };
+            if (picker.presentingViewController) [picker dismissViewControllerAnimated:YES completion:show];
+            else show();
+        });
+    });
 }
 
 + (void)offerFrom:(UIViewController *)chat {
@@ -217,6 +255,12 @@ static NSString *const PVFullKey = @"pv.photo.full";
         ![self.chat respondsToSelector:@selector(didPickDocumentAtURLs:)]) {
         [PVBookUI toast:@"Không còn đúng cuộc trò chuyện. Chưa gửi tệp."]; return;
     }
+    for (NSURL *file in self.files) {
+        NSNumber *length = nil;
+        if (![file getResourceValue:&length forKey:NSURLFileSizeKey error:nil] || !length.unsignedLongLongValue) {
+            [PVBookUI toast:@"Tệp gốc không còn sẵn sàng. Chưa gửi ảnh nào."]; return;
+        }
+    }
     self.handedOff = YES;
     [(id<PVDocumentTarget>)self.chat didPickDocumentAtURLs:self.files.copy];
 }
@@ -233,7 +277,7 @@ static NSString *const PVFullKey = @"pv.photo.full";
     BOOL direct = self.thread.length && [self.chat respondsToSelector:@selector(didPickDocumentAtURLs:)];
     NSString *title = direct ? [NSString stringWithFormat:@"Gửi %lu tệp ảnh đến %@?",(unsigned long)self.files.count,
         PVChat.displayName ?: @"cuộc trò chuyện này"] : @"Lưu ảnh vào Tệp";
-    NSString *note = @"Dùng bản gốc trước khi cắt hoặc chỉnh sửa.";
+    NSString *note = self.fromFiles ? @"Giữ nguyên tệp đã chọn, không mã hóa lại ảnh." : @"Dùng bản gốc trước khi cắt hoặc chỉnh sửa.";
     NSString *message = [NSString stringWithFormat:@"%@ · %@\n%@\nẢnh có thể chứa vị trí chụp. Live Photo chỉ gửi phần ảnh tĩnh.%@",
         count, self.files.count == 1 ? self.files.firstObject.lastPathComponent : @"Không nén lại", note,
         direct ? @"" : @"\nChat này chưa hỗ trợ gửi trực tiếp. Sau khi lưu, chọn Gửi tệp trong Zalo."];

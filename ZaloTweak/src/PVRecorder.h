@@ -13,6 +13,8 @@ extern NSString *const PVRecKeyEnabled;   // auto-record calls (default NO)
 extern NSString *const PVRecKeyOutgoing;  // include calls you start (default YES)
 extern NSString *const PVRecKeyVideo;     // record video calls, picture and sound (default NO)
 extern NSString *const PVRecKeyButton;    // a button in the call to start at any moment (default NO)
+extern NSString *const PVRecFolder;
+extern NSString *const PVRecCopyError;
 extern NSString *const PVRecKeyDays;      // delete recordings older than N days (default 30, 0 = never)
 extern NSString *const PVRecKeyMaxMB;     // keep at most this many MB, oldest overwritten (default 500)
 extern NSString *const PVRecorderDidChange; // posted on main when state or the list changes
